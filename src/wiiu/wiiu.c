@@ -1,4 +1,5 @@
 #include "wiiu.h"
+#include "metrics.h"
 
 #include <stdlib.h>
 #include <stdio.h>
@@ -100,10 +101,12 @@ void wiiu_stream_draw(void)
   yuv_texture_t* tex = get_frame();
   if (tex) {
     if (++currentFrame <= nextFrame - NUM_BUFFERS) {
-      // display thread is behind decoder, skip frame
+      metrics_drop(1);
     }
     else {
+      uint64_t begin = metrics_us();
       WHBGfxBeginRender();
+      uint64_t ready = metrics_us();
 
       // TV
       WHBGfxBeginRenderTV();
@@ -122,6 +125,7 @@ void wiiu_stream_draw(void)
       GX2SetAttribBuffer(0, ATTRIB_SIZE, ATTRIB_STRIDE, tvAttribs);
       GX2DrawEx(GX2_PRIMITIVE_MODE_QUADS, 4, 0, 1);
 
+      metrics_draw(false);
       WHBGfxFinishRenderTV();
 
       // DRC
@@ -141,9 +145,11 @@ void wiiu_stream_draw(void)
       GX2SetAttribBuffer(0, ATTRIB_SIZE, ATTRIB_STRIDE, drcAttribs);
       GX2DrawEx(GX2_PRIMITIVE_MODE_QUADS, 4, 0, 1);
       
+      metrics_draw(true);
       WHBGfxFinishRenderDRC();
 
       WHBGfxFinishRender();
+      metrics_present(tex->frame_number, begin, ready);
     }
   }
 }
