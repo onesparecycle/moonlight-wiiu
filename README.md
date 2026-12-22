@@ -6,6 +6,8 @@ A wired GamePad test build based on [GaryOderNichts/moonlight-wiiu](https://gith
 
 ## First launch
 
+The [T01 executable](releases/T01/moonlight-t01.wuhb) is packaged for Aroma. A [SHA-256 checksum](releases/T01/SHA256SUMS) is included.
+
 1. Keep a backup of your current executable and configuration. Copy the WUHB to `sd:/wiiu/apps/moonlight/moonlight-t01.wuhb`. Keep your existing `keys/` folder. This test build and stock Moonlight share the same config and keys. Move any existing moonlight.conf aside if you want the new defaults.
 2. Launch **Moonlight T01** with Aroma. The first run can create keys. If there is no configuration file, press **Y** to edit the host IPv4 address. Left and right select the octet, up and down adjust by one and L/R adjust by ten. A applies and connects. Use a trusted local network.
 3. Press **A** to pair and enter the displayed PIN in Sunshine. After pairing use **X** to choose an app. If a game is already running, A resumes it. End the host session before switching to another app.
