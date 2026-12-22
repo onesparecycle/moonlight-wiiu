@@ -15,3 +15,5 @@ sending input to the host again.
 
 The volume starts at 100% for each stream. The HUD starts in the configured
 state. Quick controls leave the saved profile settings in place.
+
+The panel uses GamePad buttons. It does not pause the game. If the saved overlay is off, the HUD row reads Disabled. Earlier shoulder presses can reach the game before the full shortcut is recognized. After recognition all game input routes receive neutral reports or remain silent until release. Use the panel's Disconnect action to override quit-on-exit for this session. Keep `quitappafter = false` for the same behavior on the old shortcut.

@@ -36,7 +36,7 @@ Use the same 60-second moving sequence per change. Run the default, GamePad only
 2. **Steam playback.** Replay valid session transitions and interrupted media. Accept a reference frame with previously validated parameter sets where appropriate. Recover from a resolution change by draining, renegotiating and reallocating. Test audio before video, repeated stalls, HID triggers, rumble duration and a locked desktop.
 3. **Audio.** Compare SDL with an opt-in AX backend under identical traffic. Test 48 kHz stereo channel identity, endian conversion, drift, underruns, reconnect and system return. Keep SDL until the measured delay and dropout rate improve. Do not copy Toffee's ADPCM-specific workarounds.
 4. **DSU.** Confirm pad zero, all corners, gyro axes and sign, drift, disconnect and receiver expiry on two actual emulators. Validate battery and charge reporting against the GamePad. Gate any return rumble on a documented receiver and negotiated support. Never enable an unauthenticated WAN listener.
-5. **Compatibility.** Revisit outstanding [donor findings](donor-steam-relay.md) on the pinned sources. Keep host drivers, firmware fixes and emulator-specific keyboard defects in the host test matrix. Test microphone support only with a real end-to-end voice path and explicit opt-in.
+5. **Compatibility.** Revisit outstanding donor findings in `docs/donor-register.md` on the pinned sources. Keep host drivers, firmware fixes and emulator-specific keyboard defects in the host test matrix. Test microphone support only with a real end-to-end voice path and explicit opt-in.
 
 ## Phase 4 · RC5 · repeatability and tuning
 
@@ -57,3 +57,35 @@ Use the same 60-second moving sequence per change. Run the default, GamePad only
 | Distribution | Match WUHB and RPX, test a fresh card and upgrade, include corresponding source and notices, sanitize examples, confirm no pairing data and document known limitations. |
 
 Publish the actual matrix with failures and exclusions. Mark a protocol experimental if it lacks host or hardware evidence. Return to the last passing candidate when a mandatory gate fails. Do not promote solely on synthetic throughput or coverage percentages.
+
+## Progress on 22 December 2026
+
+RC2 and RC3 are built candidates for console testing. The test gates below distinguish the code exercised by host tests from the remaining physical observations. RC4, RC5 and 1.0 are plans. No measured GamePad latency or hardware frame rate is available yet.
+
+| Phase | Test evidence | Next decision |
+|---|---|---|
+| RC2 | `tests/media` exercises 400,000 ownership transitions, missing or delayed output and a burst of old P frames. `tests/jobs` cancels a real loopback HTTP request and permits one short rollback. `tests/telemetry` counts a zero-output second. The Steam lifecycle fixture holds video while audio drains. | On Wii U verify the actual Y/UV layout and callback timing. One delayed frame is supported. A second missing output or unexpected destination requests resynchronization. If startup repeats, capture numeric events and compare RC1 before tuning bitrate. |
+| RC3 | `tests/config`, `tests/menu`, `tests/session`, `tests/wake` and `tests/quick` cover profile selection, tap edges, six-card paging, PNG errors, wake packets, neutral input routes, local audio gain and explicit quit. | Verify real stylus, calibration, HDMI, SD speed, external pads and LAN wake. Check that a quick panel opens during video loss and that application selection survives reboot. |
+| RC4 | Start with captured, consented, sanitized device observations and turn each unexpected result into a failing fixture. | Prioritize demonstrable failures before optional microphone, TV-only mode, custom host port or standalone controller work. Keep platform drivers, remote firmware, host desktop management and Toffee-specific transport outside the client. |
+| RC5 | Replay one fixture per failure against the latest candidate and the last working package. Record both distributions, sample sizes and negative results. | Promote a tuning change only after paired runs improve latency without losing stability. Keep a baseline preset on every candidate. |
+| 1.0 | Check every gate in Phase 5, publish a per-host matrix and record failures. | Ship a narrow, verified Sunshine core if it qualifies. Leave unqualified features experimental. Hold release if any core gate is red. |
+
+### TV and GamePad test sequence
+
+Use a frame counter and test chart with thin borders, four distinct corners, a moving vertical line and grayscale steps. Use a known stereo click aligned to a visible flash. Begin with the TV in game mode. Record HDMI output selection, source refresh, encoded dimensions and the panel being observed separately.
+
+| Phase | Failing observation to reproduce | Change and passing test |
+|---|---|---|
+| RC2 | A moving line skips on both screens or one output crops a border. | Compare 854 × 480 at 60 fps with both displays and with GamePad only. Require all four markers and correct range. Correlate queue, decode, GX2 wait, SD and audio events. GamePad-only must clear the TV during play and restore the menu on exit. |
+| RC3 | The overlay obscures actions, a quick menu flashes between video frames or touch misses on one page. | Repeat Home, keyboard, app grid, settings, resume, panel and quit confirmation at actual display size. No menu flashes on ordinary 16.7 ms gaps. Test 720p60 with the tv-quality preset as a separate experiment. It requests a 1280 × 720 stream and still draws to both screens. |
+| RC4 | A source switches sizes midstream or audio drifts after an external display change. | Reject or safely renegotiate the new geometry. Repeat ten changes without stale buffers or stretched chroma. Compare HDMI audio with the handheld speaker and headphones. Record click-to-flash offset at start and end. |
+| RC5 | A 59.94 Hz source slowly loses cadence against a 60 Hz target. | Compare 30, 59.94 and 60 Hz sources over the same sequence. Record repeat/drop patterns, raw counts and p95/p99 intervals. Compare the host, TV and GamePad in a single camera view. Treat local draw timing and visible light as separate measurements. |
+| 1.0 | A mode passes short runs but fails after repeated reconnects. | Apply motion, endurance, recovery and latency gates to every advertised mode. Publish a separate supported or experimental status for 480p dual display, GamePad-only and 720p dual display. |
+
+### Release procedure and rollback
+
+1. In the checkout run `bash tests/rc.sh`, `python3 tools/check_donors.py`, `make clean && make -j4 dist` and `python3 tools/verify_wuhb.py moonlight.wuhb --rpx moonlight.rpx`. Repeat the build from a clean archive. Verify the WUHB against the SHA256SUMS file for that branch.
+2. Back up the entire SD app directory. Compare both candidates with a flat file before switching to RC3 named sections. Preserve the flat backup and matching pairing files for a rollback. Never copy a sectioned file to an older client. Exit before removing the card.
+3. On the official wired Wii U adapter, start with H.264 SDR, stereo, 854 × 480 at 60 fps, 3500 kbps, 1392 bytes. Keep logs and overlay at 2 for diagnosis. Run 75 seconds with motion, then analyze the trailing minute using `python3 tools/inspect_logs.py PATH --seconds 60 --html report.html`. Whole summary windows may extend the requested interval. Check final zero-output windows and the stop event separately.
+4. Keep a row for each repetition with build digest, platform, capture source, encoder, preset, duration, effective FPS, p95/p99 interval, worst gap, decode time, queue age, draw time, empty-audio observations, lost telemetry, visible faults and result. Treat missing evidence as unverified. Restore the last working package and config if output goes black or keys fail to load.
+5. The offline tracker snapshot in `docs/donor-register.md` covers 91 Moonlight Wii U items, 202 Lichii items and one Steam Link item. It maps 161 issues and 133 PRs to review notes and actions. Moonlight #61 and one comment each on #60 and #64 were unavailable. Re-query all three indexes including closed and merged entries, compare update timestamps, review changed discussions and adjust the snapshot and tests before each candidate.

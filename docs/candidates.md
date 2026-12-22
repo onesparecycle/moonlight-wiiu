@@ -13,3 +13,23 @@ python3 tools/inspect_logs.py /path/to/logs --seconds 60 --html report.html
 ```
 
 The inspector keeps whole summary windows that overlap the interval. Check the duration it prints. Empty windows at the end of playback after the last drawn frame are excluded from effective FPS. Check the graph and termination events separately for a terminal freeze.
+
+## RC3
+
+Use the same compiler and host suite. Add the libpng 16 runtime. Run `bash tests/rc.sh /tmp/rc3-previews` to capture host-rendered screens and gcov output. The renderer uses DejaVu Sans on the test host. The menu routes use scripted buttons and calibrated touch fixtures. The quick panel uses the actual drawing code over a transparent test surface. Physical screen scaling, font appearance, pen accuracy, readability and radio behavior still require a console.
+
+| Test area | Observed host result |
+|---|---|
+| Menu | Each pass renders 397 frames and checks 11,042 labels for bounds, visibility and overlap. The app grid, keyboard, menu, quick panel and quit confirmation are included. |
+| Instrumented lines | In the menu harness, menu.c reached 562/562, menu_touch.c 14/14 and font.c 150/150. Branch outcomes taken in menu.c reached 93.44%. Coverage applies only to the instrumented files in this host run. |
+| Local controls | Separate tests check repeated buttons, release gating, disabled overlay, gain limits, concurrency and suppression across Steam, DSU, Moonlight, view only, touch and external pads. The media fixture covers idle and normally spaced frames. |
+| Config and storage | Named defaults, missing addresses, invalid protocols, backup recovery, flat compatibility and per-host save/reload passed. PNG tests include invalid dimensions, corrupt files and page cache invalidation. The wake test intercepts the packet instead of sending a broadcast. |
+| Recovery | A host drop must leave the app running. The panel disconnect overrides quit-on-exit. A confirmed quit closes the app only on the Sunshine path. Cancellation is cooperative. A failed cleanup may leave pairing pending on the host. |
+
+### First physical trials
+
+1. Compare RC2 and RC3 with exactly the same flat config. Verify the four corners, gradients, audio and a stable moving sequence. Exit through the quick panel while holding a direction, then reconnect. Measure with the overlay hidden and then shown.
+2. Select two named profiles with different apps and protocols. Switch back and forth, save, restart and verify the correct app, controller route, audio values and active host. Keep a flat backup for RC2.
+3. Exercise the keyboard using only the D-pad and then only the stylus. Turn app pages with L/R and footer taps. Check that bad artwork cannot block selection. Verify the named PC wakes on a trusted LAN after ZL. Wake delivery is unverified until the PC responds.
+4. Test quick controls during a deliberate host video stall. After 100 ms without a draw, the client can show the panel over a blank background. The game continues while the menu is open. Inspect the host for input leaks and confirm the screen clears properly on resume.
+5. The Steam, relay and TV presets are trials. Verify real pairing, audio, input, video and recovery on the intended device before relying on them. Keep experimental settings disabled if a required check fails.
