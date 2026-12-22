@@ -20,7 +20,7 @@ REGIONS = [
 
 HOST = r'''
 #include "config.h"
-#include "dsu_wire.h"
+#include "dsu_server.h"
 #include "font.h"
 #include "quick.h"
 #include "steam_pad.h"
@@ -100,7 +100,8 @@ static void dsu_pad_sample(DsuSample *out, const VPADStatus *sample, bool motion
     *out = (DsuSample){.lx = 192, .ly = 64, .rx = 192, .ry = 64, .touching = true};
 }
 
-static void dsu_tick(const DsuSample *sample, uint64_t time) {
+enum DsuStatus dsu_status(void) { assert(!"input must not query the display"); return DSU_INACTIVE; }
+void dsu_tick(const DsuSample *sample, uint64_t time) {
     assert(time == metrics_us() && sample);
     ++seen.dsu;
     seen.active_dsu += sample->buttons || sample->home || sample->touching ||

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "quick.h"
+#include "dsu_server.h"
 #include "system_ui.h"
 
 #include <stdatomic.h>
@@ -107,10 +108,18 @@ int quick_stop(void) {
 
 enum { PANEL_X = 624, PANEL_Y = 74, PANEL_WIDTH = 592, PANEL_HEIGHT = 572 };
 
-static void draw_panel(struct quick_state state) {
+static void draw_panel(struct quick_state state, enum DsuStatus dsu) {
   static const char *titles[] = { "Resume", "Performance HUD", "Volume", "Disconnect", "Quit host app" };
   int x = PANEL_X;
-  Font_Label(x + 32, PANEL_Y + 67, 43, PANEL_WIDTH - 64, UI_INK, "Quick controls");
+  if (dsu == DSU_INACTIVE) {
+    Font_Label(x + 32, PANEL_Y + 67, 43, PANEL_WIDTH - 64, UI_INK, "Quick controls");
+  } else {
+    bool ready = dsu == DSU_SUBSCRIBED;
+    Font_Label(x + 32, PANEL_Y + 64, 36, 280, UI_INK, "Quick controls");
+    Font_Box(x + 322, PANEL_Y + 45, 14, 14, 7, ready ? 0x18896F : UI_WARNING);
+    Font_Label(x + 346, PANEL_Y + 61, 24, PANEL_WIDTH - 378,
+               ready ? UI_ACCENT : UI_WARNING, ready ? "DSU subscribed" : "Waiting for DSU");
+  }
   Font_Box(x + 32, PANEL_Y + 91, PANEL_WIDTH - 64, 2, 1, UI_EDGE);
 
   for (int i = 0; i < row_count(state); ++i) {
@@ -147,6 +156,7 @@ static void draw_quit(void) {
 bool quick_prepare(void) {
   static struct quick_state rendered;
   static unsigned rendered_generation;
+  static enum DsuStatus rendered_dsu;
   struct quick_state state = atomic_load(&current);
   if (state.phase != OPENING && state.phase != PANEL && state.phase != CONFIRM_QUIT) {
     rendered.phase = CLOSED;
@@ -155,16 +165,18 @@ bool quick_prepare(void) {
   // Opening and navigating the panel share the same appearance.
   if (state.phase == OPENING) state.phase = PANEL;
   unsigned generation = atomic_load(&session_generation);
-  if (rendered_generation == generation && rendered.phase == state.phase &&
+  enum DsuStatus dsu = state.phase == PANEL ? dsu_status() : DSU_INACTIVE;
+  if (rendered_generation == generation && rendered_dsu == dsu && rendered.phase == state.phase &&
       rendered.row == state.row && rendered.volume == state.volume && rendered.flags == state.flags)
     return true;
 
   Font_BeginCanvas();
   ui_face(ui_rect(PANEL_X, PANEL_Y, PANEL_WIDTH, PANEL_HEIGHT), 26, UI_NORMAL);
   if (state.phase == CONFIRM_QUIT) draw_quit();
-  else draw_panel(state);
+  else draw_panel(state, dsu);
   Font_EndCanvas();
   rendered = state;
+  rendered_dsu = dsu;
   rendered_generation = generation;
   return true;
 }

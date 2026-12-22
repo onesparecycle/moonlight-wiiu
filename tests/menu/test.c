@@ -42,6 +42,7 @@ static uint32_t buttons;
 static CONFIGURATION c;
 static SERVER_DATA s;
 static bool previews;
+static enum DsuStatus lease;
 uint32_t wiiu_input_buttons_triggered(void) { return buttons; }
 void LiInitializeStreamConfiguration(PSTREAM_CONFIGURATION conf) { memset(conf,0,sizeof *conf); }
 static enum { NORMAL, EMPTY, OFFLINE, MANY, UNTITLED, BLANK, NEWLINE, LONG_TITLE, GAMES } fixture;
@@ -187,6 +188,13 @@ int main(int argc,char **argv) {
     quick_canvas=true;
     assert(quick_prepare() && visible("Resume") && visible("Quit host app"));
     shot("quick-controls");
+    lease=DSU_WAITING;
+    assert(quick_prepare() && visible("Waiting for DSU"));
+    lease=DSU_SUBSCRIBED;
+    assert(quick_prepare() && visible("DSU subscribed"));
+    shot("switch-quick");
+    lease=DSU_INACTIVE;
+    assert(quick_prepare() && !visible("DSU subscribed"));
     assert(quick_input(VPAD_BUTTON_UP,VPAD_BUTTON_UP));
     assert(quick_input(VPAD_BUTTON_A,VPAD_BUTTON_A));
     assert(quick_prepare() && visible("Quit host app?"));
@@ -195,3 +203,5 @@ int main(int argc,char **argv) {
     Font_Deinit(); free(font_data);
     printf("Navigation OK, %d frames and %d labels checked\n",frames,checked);
 }
+
+enum DsuStatus dsu_status(void) { return lease; }

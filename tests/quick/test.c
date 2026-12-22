@@ -1,5 +1,6 @@
 #include "font.h"
 #include "quick.h"
+#include "dsu_server.h"
 #include <assert.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -10,12 +11,16 @@
 #define PRESS(button) assert(quick_input(VPAD_BUTTON_##button, VPAD_BUTTON_##button))
 
 static bool canvas, quit_label, confirm_label;
+static bool subscribed_label, waiting_label;
+static _Atomic(enum DsuStatus) status;
+enum DsuStatus dsu_status(void) { return atomic_load(&status); }
 static int canvases, labels;
 
 void Font_BeginCanvas(void) {
   assert(!canvas);
   canvas = true;
   quit_label = confirm_label = false;
+  subscribed_label = waiting_label = false;
   ++canvases;
 }
 
@@ -37,6 +42,8 @@ void Font_Label(int x, int y, int size, int width, uint32_t rgb, const char *tex
   assert(x + width < FONT_BUFFER_WIDTH && y < FONT_BUFFER_HEIGHT);
   if (!strcmp(text, "Quit host app")) quit_label = true;
   if (strstr(text, "X Quit")) confirm_label = true;
+  if (!strcmp(text, "DSU subscribed")) subscribed_label = true;
+  if (!strcmp(text, "Waiting for DSU")) waiting_label = true;
   ++labels;
 }
 
@@ -123,11 +130,37 @@ static void quit_and_disconnect(void) {
   assert(quick_stop() == 1 && quick_blocked() && !quick_prepare());
 }
 
+static void subscription_display(void) {
+  quick_reset(false,false);
+  open_panel();
+  int before = canvases;
+  assert(!waiting_label && !subscribed_label);
+  atomic_store(&status, DSU_WAITING);
+  assert(quick_prepare() && waiting_label && !subscribed_label && canvases == before + 1);
+  assert(quick_prepare() && canvases == before + 1);
+  atomic_store(&status, DSU_SUBSCRIBED);
+  assert(quick_prepare() && !waiting_label && subscribed_label && canvases == before + 2);
+  atomic_store(&status, DSU_WAITING);
+  assert(quick_prepare() && waiting_label && !subscribed_label && canvases == before + 3);
+  PRESS(UP);
+  PRESS(A);
+  assert(quick_prepare() && confirm_label && !waiting_label && !subscribed_label);
+  atomic_store(&status, DSU_SUBSCRIBED);
+  assert(quick_prepare() && canvases == before + 4);
+  PRESS(B);
+  assert(quick_prepare() && subscribed_label);
+  atomic_store(&status, DSU_INACTIVE);
+  assert(quick_prepare() && !waiting_label && !subscribed_label);
+  PRESS(B);
+  release_close();
+}
+
 static atomic_bool finished;
 
 static void *input_worker(void *arg) {
   (void)arg;
   for (int i = 0; i < 1000; ++i) {
+    atomic_store(&status, i%2 ? DSU_WAITING : DSU_SUBSCRIBED);
     assert(quick_input(COMBO, COMBO));
     assert(quick_input(0, 0));
     PRESS(DOWN);
@@ -161,6 +194,7 @@ int main(void) {
   PRESS(A);
   assert(!quick_hud_visible());
   quit_and_disconnect();
+  subscription_display();
   concurrent_render();
-  puts("Quick controls routing, actions, redraw and cross-thread reads passed");
+  puts("Quick controls routing, actions, DSU subscription, redraw and cross-thread reads passed");
 }

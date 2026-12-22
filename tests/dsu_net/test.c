@@ -75,6 +75,7 @@ static void expect(int fd, int size, int seq, bool active)
 int main(void)
 {
   alarm(5); // Fail on a blocking receive.
+  assert(dsu_status() == DSU_INACTIVE);
   const char *invalid[] = {
     NULL, "", "localhost", "127.0.0.1", "169.254.1.1", "0.0.0.0", "224.1.1.1",
     "9.255.255.255", "11.1.1.1", "172.15.255.1", "172.32.0.1", "192.169.0.1",
@@ -83,12 +84,14 @@ int main(void)
   };
   for (size_t i = 0; i < sizeof(invalid)/sizeof(*invalid); ++i)
     assert(!dsu_open(invalid[i]) && session.fd == -1);
+  assert(dsu_status() == DSU_INACTIVE);
   struct in_addr addr;
   assert(private_address("10.2.3.4", &addr) && ntohl(addr.s_addr) == 0x0a020304);
   assert(private_address("172.16.0.1", &addr) && ntohl(addr.s_addr) == 0xac100001);
   assert(private_address("172.31.255.254", &addr) && ntohl(addr.s_addr) == 0xac1ffffe);
   assert(dsu_open("192.168.1.2"));
   assert(!dsu_open("10.0.0.1"));
+  assert(dsu_status() == DSU_WAITING);
   assert(fcntl(session.fd, F_GETFL) & O_NONBLOCK);
   int a = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
   int b = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
@@ -98,7 +101,7 @@ int main(void)
   send_request(a, request, sizeof(request));
   dsu_tick(&sample, 0);
   expect(a, 0, 0, false);  // Wrong host even with correct packet
-  assert(!leases);
+  assert(!leases && dsu_status() == DSU_WAITING);
   session.peer.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 
   uint8_t truncated[200] = {0};
@@ -112,10 +115,10 @@ int main(void)
   expect(a, 22, 0, false);
   expect(a, 32, 0, false);
   expect(a, 0, 0, false);
-  assert(!leases);
+  assert(!leases && dsu_status() == DSU_WAITING);
   dsu_tick(NULL, 10000);
   expect(a, 100, 1, true);
-  assert(leases == 1);
+  assert(leases == 1 && dsu_status() == DSU_SUBSCRIBED);
   send_request(b, request, sizeof(request));
   dsu_tick(&sample, 20000);
   expect(a, 100, 2, true);
@@ -126,7 +129,7 @@ int main(void)
   expect(a, 100, 3, true);  // 50 ms refresh
   dsu_tick(NULL, 120000);
   expect(a, 100, 4, false); // 100 ms old, clear all controls
-  assert(stale == 1);
+  assert(stale == 1 && dsu_status() == DSU_SUBSCRIBED);
   send_request(a, request, sizeof(request));
   send_request(a, request, sizeof(request));
   dsu_tick(&sample, 4000000);
@@ -139,8 +142,9 @@ int main(void)
   send_request(b, request, sizeof(request));
   dsu_tick(&sample, 9000000);
   expect(b, 100, 7, true);
-  assert(leases == 2 && expired == 1);
+  assert(leases == 2 && expired == 1 && dsu_status() == DSU_SUBSCRIBED);
   dsu_close(9001000);
+  assert(dsu_status() == DSU_INACTIVE);
   expect(b, 100, 8, false);
   expect(a, 0, 0, false);
   assert(reports == 8 && rejected == 5);
@@ -148,11 +152,23 @@ int main(void)
   dsu_tick(&sample, 9003000);
   assert(session.fd == -1);
   assert(dsu_open("10.2.3.4"));
+  assert(dsu_status() == DSU_WAITING);
   session.peer.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
   send_request(a, request, sizeof(request));
   dsu_tick(NULL, 0);
   expect(a, 100, 1, false); // No stale session data
-  dsu_close(5000000);
+  dsu_tick(NULL, 4999999);
+  expect(a, 100, 2, false);
+  assert(dsu_status() == DSU_SUBSCRIBED);
+  dsu_tick(NULL, 5000000);
+  assert(dsu_status() == DSU_WAITING);
+  send_request(b, request, sizeof(request));
+  dsu_tick(NULL, 5000001);
+  expect(b, 100, 3, false);
+  assert(dsu_status() == DSU_SUBSCRIBED);
+  dsu_close(10000001);
+  assert(dsu_status() == DSU_INACTIVE);
+  expect(b, 0, 0, false);
   expect(a, 0, 0, false);   // Don't contact an expired client
   close(a);
   close(b);

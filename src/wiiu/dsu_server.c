@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <limits.h>
 #include <netinet/in.h>
+#include <stdatomic.h>
 #include <sys/socket.h>
 #include <unistd.h>
 #ifndef __WIIU__
@@ -33,6 +34,15 @@ typedef struct {
 } DsuSession;
 
 static DsuSession session = { .fd = -1 };
+
+// Publish only the lease state. The renderer never touches the worker's
+// peer, socket or 64-bit timestamps. No other data rides this atomic.
+static atomic_int published_status = DSU_INACTIVE;
+
+enum DsuStatus dsu_status(void)
+{
+  return atomic_load_explicit(&published_status, memory_order_relaxed);
+}
 
 // Avoid differing inet_aton interpretations of octal, abbreviated, or numeric
 // hostnames. Accept exactly the canonical dotted decimal RFC1918 addresses.
@@ -89,6 +99,7 @@ bool dsu_open(const char *ipv4)
   }
   // Some clients discard sequence 0 as an old packet at startup.
   session = (DsuSession){ .fd = fd, .peer = peer, .last = neutral, .sequence = 1 };
+  atomic_store_explicit(&published_status, DSU_WAITING, memory_order_relaxed);
   metrics_event("dsu_open", 1);
   return true;
 }
@@ -126,6 +137,7 @@ static bool subscribed(uint64_t us)
 void dsu_tick(const DsuSample *sample, uint64_t us)
 {
   if (session.fd < 0) return;
+  bool was_leased = session.peer.sin_port != 0;
   if (session.peer.sin_port && !subscribed(us)) {
     session.peer.sin_port = 0;
     metrics_event("dsu_expired", 1);
@@ -173,6 +185,12 @@ void dsu_tick(const DsuSample *sample, uint64_t us)
     }
   }
 
+  // An expired lease can be replaced during this same tick. Publish only
+  // the final state to avoid flashing a false disconnection on the panel.
+  bool leased = session.peer.sin_port != 0;
+  if (leased != was_leased)
+    atomic_store_explicit(&published_status, leased ? DSU_SUBSCRIBED : DSU_WAITING, memory_order_relaxed);
+
   // Coalesce duplicate subscription packets. Bound repeats on an idle VPAD.
   if (session.peer.sin_port && (changed || us - session.report_us >= KEEPALIVE_US))
     reply(&session.peer, DSU_SUBSCRIBE, &session.last, us);
@@ -184,6 +202,7 @@ void dsu_close(uint64_t us)
   if (subscribed(us))
     reply(&session.peer, DSU_SUBSCRIBE, &neutral, us);
   close(session.fd);
+  atomic_store_explicit(&published_status, DSU_INACTIVE, memory_order_relaxed);
   metrics_event("dsu_reports", (int)session.sent);
   metrics_event("dsu_rejected", (int)session.rejected);
   metrics_event("dsu_io_errors", (int)session.failed);
