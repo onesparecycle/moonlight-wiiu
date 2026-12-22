@@ -13,8 +13,8 @@ TOPDIR ?= $(CURDIR)
 # APP_SHORTNAME sets the short name of the application
 # APP_AUTHOR sets the author of the application
 #-------------------------------------------------------------------------------
-APP_NAME	:= Moonlight
-APP_SHORTNAME	:= Moonlight
+APP_NAME := Moonlight Wii U | Test 01
+APP_SHORTNAME := Moonlight T01
 APP_AUTHOR	:= GaryOderNichts
 
 include $(DEVKITPRO)/wut/share/wut_rules
@@ -55,7 +55,7 @@ DRC_SPLASH	:=	res/bootDrcTex.png
 #-------------------------------------------------------------------------------
 # options for code generation
 #-------------------------------------------------------------------------------
-CFLAGS	:=	-O3 -ffunction-sections -fdata-sections \
+CFLAGS	:=	-O3 -ffile-prefix-map=$(TOPDIR)=. -ffunction-sections -fdata-sections \
 			$(MACHDEP)
 
 CFLAGS	+=	$(INCLUDE) -D__WIIU__ -D__WUT__ -DBIGENDIAN -DUSE_MBEDTLS
@@ -167,7 +167,7 @@ $(BUILD):
 #-------------------------------------------------------------------------------
 clean:
 	@echo clean ...
-	@rm -fr $(BUILD) $(TARGET).rpx $(TARGET).elf
+	@rm -fr $(BUILD) $(TARGET).rpx $(TARGET).elf $(TARGET).wuhb
 
 #-------------------------------------------------------------------------------
 else

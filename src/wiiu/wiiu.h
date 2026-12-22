@@ -4,7 +4,7 @@
 #define _GNU_SOURCE
 #endif
 
-#define VERSION_STRING "v1.6"
+#define VERSION_STRING "T01"
 
 enum {
   STATE_INVALID,
