@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "quick.h"
-#include "font.h"
+#include "system_ui.h"
 
 #include <stdatomic.h>
 #include <vpad/input.h>
@@ -105,53 +105,43 @@ int quick_stop(void) {
   return QUICK_CONTINUE;
 }
 
-#define QUICK_BASE 0x0B101B
-#define QUICK_EDGE 0x304462
-#define QUICK_ROW 0x17253E
-#define QUICK_FOCUS 0x223F57
-#define QUICK_TEXT 0xF5F8FF
-#define QUICK_HINT 0xB6C7E4
-#define QUICK_ACCENT 0x7AF2DC
-#define QUICK_WARNING 0xFFC29A
-
 enum { PANEL_X = 624, PANEL_Y = 74, PANEL_WIDTH = 592, PANEL_HEIGHT = 572 };
 
 static void draw_panel(struct quick_state state) {
   static const char *titles[] = { "Resume", "Performance HUD", "Volume", "Disconnect", "Quit host app" };
   int x = PANEL_X;
-  Font_Label(x + 32, PANEL_Y + 67, 43, PANEL_WIDTH - 64, QUICK_TEXT, "Quick controls");
-  Font_Box(x + 32, PANEL_Y + 91, PANEL_WIDTH - 64, 2, 1, QUICK_EDGE);
+  Font_Label(x + 32, PANEL_Y + 67, 43, PANEL_WIDTH - 64, UI_INK, "Quick controls");
+  Font_Box(x + 32, PANEL_Y + 91, PANEL_WIDTH - 64, 2, 1, UI_EDGE);
 
   for (int i = 0; i < row_count(state); ++i) {
     int y = PANEL_Y + 111 + i * 70;
     bool selected = i == state.row;
-    Font_Box(x + 26, y, PANEL_WIDTH - 52, 59, 12, selected ? QUICK_FOCUS : QUICK_ROW);
-    if (selected) Font_Box(x + 26, y + 9, 6, 41, 3, QUICK_ACCENT);
-    Font_Label(x + 49, y + 41, 30, 278, QUICK_TEXT, titles[i]);
+    ui_face(ui_rect(x + 26, y, PANEL_WIDTH - 52, 59), 18, selected ? UI_SELECTED : UI_NORMAL);
+    Font_Label(x + 49, y + 41, 30, 278, UI_INK, titles[i]);
     if (i == HUD) {
-      Font_Label(x + 374, y + 40, 28, 144, QUICK_ACCENT, state.flags & NO_HUD ? "Disabled" : state.flags & SHOW_HUD ? "On" : "Off");
+      Font_Label(x + 374, y + 40, 28, 144, UI_ACCENT, state.flags & NO_HUD ? "Disabled" : state.flags & SHOW_HUD ? "On" : "Off");
     } else if (i == VOLUME) {
       char volume[8];
       snprintf(volume, sizeof volume, "%u%%", (unsigned)state.volume);
-      Font_Box(x + 348, y + 27, 105, 6, 3, QUICK_EDGE);
-      if (state.volume) Font_Box(x + 348, y + 27, 105 * state.volume / 100, 6, 3, QUICK_ACCENT);
-      Font_Label(x + 461, y + 40, 27, 92, QUICK_ACCENT, volume);
+      Font_Box(x + 348, y + 27, 105, 6, 3, UI_EDGE);
+      if (state.volume) Font_Box(x + 348, y + 27, 105 * state.volume / 100, 6, 3, UI_ACCENT);
+      Font_Label(x + 461, y + 40, 27, 92, UI_ACCENT, volume);
     }
   }
-  Font_Box(x + 32, PANEL_Y + 471, PANEL_WIDTH - 64, 2, 1, QUICK_EDGE);
-  Font_Label(x + 32, PANEL_Y + 520, 25, PANEL_WIDTH - 64, QUICK_HINT,
+  Font_Box(x + 32, PANEL_Y + 471, PANEL_WIDTH - 64, 2, 1, UI_EDGE);
+  Font_Label(x + 32, PANEL_Y + 520, 25, PANEL_WIDTH - 64, UI_MUTED,
              state.row == VOLUME ? "L/R or Left/Right  Adjust    B  Resume" : "Up/Down  Move    A  Select    B  Resume");
 }
 
 static void draw_quit(void) {
   int x = PANEL_X + 32;
   int width = PANEL_WIDTH - 64;
-  Font_Label(x, PANEL_Y + 143, 43, width, QUICK_TEXT, "Quit host app?");
-  Font_Label(x, PANEL_Y + 210, 29, width, QUICK_HINT, "Sunshine will close the active app.");
-  Font_Label(x, PANEL_Y + 252, 29, width, QUICK_HINT, "Unsaved progress may be lost.");
-  Font_Box(x, PANEL_Y + 335, width, 72, 12, QUICK_ROW);
-  Font_Label(x + 20, PANEL_Y + 383, 29, width - 40, QUICK_WARNING, "X Quit host app");
-  Font_Label(x + 20, PANEL_Y + 464, 27, width - 40, QUICK_HINT, "B Back");
+  Font_Label(x, PANEL_Y + 143, 43, width, UI_INK, "Quit host app?");
+  Font_Label(x, PANEL_Y + 210, 29, width, UI_MUTED, "Sunshine will close the active app.");
+  Font_Label(x, PANEL_Y + 252, 29, width, UI_MUTED, "Unsaved progress may be lost.");
+  Font_Box(x, PANEL_Y + 335, width, 72, 12, UI_PAPER);
+  Font_Label(x + 20, PANEL_Y + 383, 29, width - 40, UI_WARNING, "X Quit host app");
+  Font_Label(x + 20, PANEL_Y + 464, 27, width - 40, UI_MUTED, "B Back");
 }
 
 bool quick_prepare(void) {
@@ -170,8 +160,7 @@ bool quick_prepare(void) {
     return true;
 
   Font_BeginCanvas();
-  Font_Box(PANEL_X, PANEL_Y, PANEL_WIDTH, PANEL_HEIGHT, 26, QUICK_EDGE);
-  Font_Box(PANEL_X + 2, PANEL_Y + 2, PANEL_WIDTH - 4, PANEL_HEIGHT - 4, 24, QUICK_BASE);
+  ui_face(ui_rect(PANEL_X, PANEL_Y, PANEL_WIDTH, PANEL_HEIGHT), 26, UI_NORMAL);
   if (state.phase == CONFIRM_QUIT) draw_quit();
   else draw_panel(state);
   Font_EndCanvas();

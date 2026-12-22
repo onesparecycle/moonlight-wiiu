@@ -11,15 +11,12 @@
 #include <vpad/input.h>
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
-#define TAG     0x7AF2DC
-#define BASE    0x0B101B
-#define CARD    0x17253E
-#define INK     0xF5F8FF
-#define MUTED   0xB6C7E4
-#define WARNING 0xFFC29A
-#define HILITE  0x223F57
-#define EDGE    0x304462
-#define LILAC   0xC4BDFF
+#include "system_ui.h"
+#define TAG UI_ACCENT
+#define INK UI_INK
+#define MUTED UI_MUTED
+#define WARNING UI_WARNING
+#define EDGE UI_EDGE
 
 static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS } page;
 static int row, octet[4], cursor, app_count, app_index;
@@ -79,26 +76,9 @@ static void paragraph(int x, int y, int size, int width, unsigned color, const c
     Font_Label(x, y + size + 8, size, width, color, line + split);
 }
 
-static void star(int x, int y, int r)
-{
-    Font_Box(x-r, y-1, r*2, 3, 1, TAG);
-    Font_Box(x-1, y-r, 3, r*2, 1, TAG);
-    Font_Box(x-3, y-3, 7, 7, 3, TAG);
-}
-
 static void header(const char *section)
 {
-    Font_BeginCanvas();
-    Font_Box(0, 0, 1280, 720, 0, BASE);
-    Font_Box(62, 42, 48, 48, 24, TAG);
-    Font_Box(77, 34, 41, 41, 20, BASE);
-    star(105, 53, 8);
-    label(132, 79, 37, 220, INK, "Moonlight");
-    Font_Box(350, 47, 134, 38, 10, CARD);
-    centered(350, 74, 23, 134, TAG, "ULTIMATE");
-    Font_Box(516, 48, 2, 36, 0, EDGE);
-    label(550, 77, 30, 476, MUTED, "%s", section);
-    label(1034, 76, 25, 184, MUTED, "Wii U   %s", VERSION_STRING);
+    ui_screen(section);
 }
 
 struct key_hint { const char *key, *action; };
@@ -117,87 +97,69 @@ static uint32_t hint_button(const char *key)
 
 static void footer(const struct key_hint *hints, int count)
 {
-    Font_Box(62, 614, 1156, 2, 0, EDGE);
-    int size = 27, total, key_width[count], text_width[count];
+    int size = 27, total, widths[6];
+    footer_count = count < 6 ? count : 6;
+    if (!footer_count) { Font_EndCanvas(); return; }
     do {
         total = 0;
-        for (int i = 0; i < count; ++i) {
-            key_width[i] = Font_TextWidth(size, hints[i].key) + 22;
-            if (key_width[i] < 44) key_width[i] = 44;
-            text_width[i] = Font_TextWidth(size, hints[i].action);
-            total += key_width[i] + 11 + text_width[i];
+        for (int i=0; i<footer_count; ++i) {
+            int k = Font_TextWidth(size,hints[i].key)+15;
+            if (k < size+11) k = size+11;
+            widths[i] = k + 32 + Font_TextWidth(size,hints[i].action);
+            total += widths[i];
         }
-        if (total + (count-1)*18 <= 1156 || size <= 22) break;
+        total += (footer_count-1)*12;
+        if (total <= 1156 || size <= 18) break;
         --size;
     } while (true);
-    int gap = count > 1 ? (1156-total)/(count-1) : 0;
-    if (gap > 55) gap = 55;
+    int extra = (1156-total)/footer_count;
     int x = 62;
-    footer_count = count < 6 ? count : 6;
-    for (int i = 0; i < count; ++i) {
-        if (i < footer_count) { footer_targets[i].x = x; footer_targets[i].width = key_width[i] + 11 + text_width[i]; footer_targets[i].button = hint_button(hints[i].key); }
-        bool primary = !strcmp(hints[i].key, "A");
-        Font_Box(x, 636, key_width[i], 44, key_width[i] == 44 ? 22 : 11, primary ? TAG : EDGE);
-        centered(x, 658+size/3, size, key_width[i], primary ? BASE : INK, hints[i].key);
-        x += key_width[i] + 11;
-        Font_Label(x, 658+size/3, size, text_width[i], INK, hints[i].action);
-        x += text_width[i] + gap;
+    for (int i=0; i<footer_count; ++i) {
+        int w = widths[i]+extra;
+        footer_targets[i].x = x;
+        footer_targets[i].width = w;
+        footer_targets[i].button = hint_button(hints[i].key);
+        UiRect r = ui_rect(x,633,w,65);
+        if (!footer_targets[i].button) {
+            char text[80];
+            snprintf(text,sizeof text,"%s  %s",hints[i].key,hints[i].action);
+            ui_center(r,size,MUTED,text);
+        } else {
+            ui_action(r,!strcmp(hints[i].key,"A") ? UI_SELECTED : UI_NORMAL,
+                      size,hints[i].key,hints[i].action);
+        }
+        x += w+12;
     }
     Font_EndCanvas();
 }
 
 static void caption(const char *hint)
 {
-    Font_Box(62, 614, 1156, 2, 0, EDGE);
-    label(64, 667, 27, 1154, MUTED, "%s", hint);
+    ui_center(ui_rect(60,620,1160,90),27,MUTED,hint);
     Font_EndCanvas();
 }
 
-// A layered moonrise drawn once per dirty menu, using the existing CPU canvas.
-static void landscape(void)
+// The monitor emblem uses only filled spans, including the screen reflection.
+static void monitor(int cx, int cy, unsigned color)
 {
-    Font_Box(62, 120, 1156, 250, 24, CARD);
-    for (int i = 0; i < 560; ++i) {
-        unsigned sky = ((23 + 43*i/560) << 16) | ((37 + 42*i/560) << 8) | (62 + 92*i/560);
-        Font_Box(634+i, 120, 1, 250, 0, sky);
-    }
-    Font_Box(1170, 120, 48, 250, 24, 0x424F9A);
-    Font_Box(935, 131, 203, 203, 101, 0x495FA6);
-    Font_Box(955, 151, 163, 163, 81, 0x627BCD);
-    Font_Box(974, 170, 125, 125, 62, 0xDAE9FF);
-    star(839, 190, 9);
-    star(1150, 161, 6);
-    star(914, 236, 5);
-    for (int i = 1; i < 21; ++i) {
-        int x = 798 + i*47%386;
-        if (x < 934 || x > 1138)
-            Font_Box(x, 143+i*31%100, 4, 4, 2, LILAC);
-    }
-    // Three ridgelines, sampled at 32-pixel intervals.
-    static const int ridge[][15] = {
-        {370,339,325,298,267,284,275,302,280,256,269,239,214,238,257},
-        {370,360,331,323,298,276,258,283,303,310,291,276,282,260,231},
-        {370,370,362,352,336,312,318,330,319,296,278,281,307,312,298}
-    };
-    static const unsigned shades[] = {0x5367AB, 0x304777, 0x1B2C4E};
-    for (int i = 0; i < 448; ++i) {
-        int bottom = i < 424 ? 370 : 346;
-        for (int j = 0; j < COUNT(ridge); ++j) {
-            const int *edge = &ridge[j][i/32];
-            int top = edge[0] + (edge[1]-edge[0])*(i%32)/32;
-            Font_Box(770+i, top, 1, bottom-top, 0, shades[j]);
-        }
-    }
-    Font_Box(1170, 322, 48, 48, 24, shades[2]);
+    Font_Box(cx-14,cy+35,28,26,4,color);
+    Font_Box(cx-55,cy+56,110,10,5,color);
+    Font_Box(cx-105,cy-78,210,126,14,color);
+    ui_gradient(ui_rect(cx-95,cy-68,190,103),5,0x52B9E6,0xACEDFA);
+    for (int j=0; j<46; ++j)
+        Font_Box(cx-90,cy-65+j,174-3*j,1,0,ui_mix(0xBCEFFA,0x8EDBFA,j*5));
+    Font_Box(cx-10,cy+39,20,4,2,UI_WHITE);
 }
 
 void menu_status(const char *title, const char *detail, bool error)
 {
-    header("Session");
-    landscape();
-    label(96, 188, 26, 650, error ? WARNING : TAG, "%s", error ? "Needs attention" : "In progress");
-    paragraph(94, 265, 46, 695, INK, title);
-    paragraph(66, 461, 32, 1146, error ? WARNING : MUTED, detail ? detail : "");
+    header("Connection");
+    ui_face(ui_rect(62,137,1156,422),36,UI_NORMAL);
+    monitor(1030,286,error ? WARNING : TAG);
+    label(111,210,30,710,error ? WARNING : TAG,"%s",error ? "Needs attention" : "In progress");
+    paragraph(109,285,45,767,INK,title);
+    Font_Box(105,393,1070,2,0,EDGE);
+    paragraph(109,456,30,1062,error ? WARNING : MUTED,detail ? detail : "");
     caption(error ? "Press HOME to exit. Restart after correcting the problem." :
                     "Press B to cancel a pending host request.");
     Font_Draw_TVDRC();
@@ -211,7 +173,7 @@ void menu_pair(const char *pin, const char *host)
     centered(62, 243, 29, 1156, TAG, host ? host : "");
     for (int i = 0; i < 4; i++) {
         int x = 301 + 174*i;
-        Font_Box(x, 286, 156, 179, 20, CARD);
+        ui_face(ui_rect(x,286,156,179),26,UI_INSET);
         char digit[2] = {pin[i], 0};
         centered(x, 417, 116, 156, INK, digit);
     }
@@ -255,45 +217,37 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
     const char *status = !host ? "No host" : !online ? "Disconnected" :
                          !paired ? "Pair required" : running ? "In session" : "Ready";
     unsigned tint = paired ? TAG : !online ? MUTED : WARNING;
-    char title[80];
-    if (c->host_count > 1)
-        snprintf(title, sizeof(title), "Host %d of %d%s", c->host_index+1, c->host_count,
-                 unsaved ? "    /    Unsaved" : "");
-    else snprintf(title, sizeof(title), "Home%s", unsaved ? "    /    Unsaved" : "");
-    if (name) snprintf(title, sizeof(title), "%d/%d   %s%s", c->host_index+1, c->host_count,
-                       unsaved ? "* " : "", name);
+    char title[96];
+    if (name) snprintf(title,sizeof title,"%d/%d   %s%s",c->host_index+1,c->host_count,
+                       unsaved ? "* " : "",name);
+    else if (c->host_count > 1)
+        snprintf(title,sizeof title,"Moonlight    %d / %d%s",c->host_index+1,c->host_count,unsaved ? "   *" : "");
+    else snprintf(title,sizeof title,"Moonlight%s",unsaved ? "    (Unsaved)" : "");
     header(title);
-    landscape();
-    Font_Box(98, 158, 16, 16, 8, tint);
-    label(129, 175, 27, 644, tint, "%s    /    %s", status, host ? c->address : "Set up Sunshine");
+    ui_face(ui_rect(62,117,1156,257),27,UI_NORMAL);
+    monitor(1029,211,0x4C8FAB);
+    Font_Box(106,159,18,18,9,paired ? 0x37B18B : tint);
+    label(144,178,28,708,tint,"%s    /    %s",status,host ? c->address : "Set up Sunshine");
     const char *app = steam ? "Steam Remote Play" : running ? "Active session" : !host ? "Add your host" : c->app;
-    int size = Font_TextWidth(54, app) > 678 ? 40 : 54;
-    label(94, 247, size, 678, INK, "%s", app);
-    Font_Box(96, 279, 276, 65, 32, TAG);
-    Font_Box(109, 290, 43, 43, 21, BASE);
-    centered(109, 321, 27, 43, TAG, "A");
-    centered(156, 322, 30, 197, BASE, action);
+    int size = Font_TextWidth(52,app) > 745 ? 39 : 52;
+    label(101,245,size,745,INK,"%s",app);
+    ui_action(ui_rect(96,279,276,65),UI_SELECTED,29,"A",action);
     if (host) {
-        Font_Box(402, 290, 64, 43, 11, EDGE);
-        centered(402, 320, 25, 64, INK, "ZR");
-        label(479, 320, 25, 296, MUTED, "%s", steam ? "Sunshine" : "Steam (experimental)");
-        Font_Box(980, 290, 200, 43, 11, EDGE);
-        centered(980, 320, 25, 200, INK, "ZL   Wake");
+        ui_action(ui_rect(402,279,400,65),UI_NORMAL,25,"ZR",steam ? "Sunshine" : "Steam (experimental)");
+        ui_action(ui_rect(926,295,208,55),UI_NORMAL,25,"ZL","Wake");
     }
-    label(64, 422, 24, 344, MUTED, "Video");
-    label(64, 468, 30, 344, INK, "%d x %d   %d fps",
-          c->stream.width, c->stream.height, c->stream.fps);
-    label(438, 422, 24, 215, MUTED, "H.264 bitrate");
-    label(438, 468, 30, 215, INK, "%d kbps", c->stream.bitrate);
-    label(690, 422, 24, 252, MUTED, "Input route");
-    label(690, 468, 30, 252, INK, "%s", route);
-    label(993, 422, 24, 220, MUTED, "SD logging");
-    label(993, 468, 30, 220, INK, "%s", c->logs == 2 ? "Per frame" :
-          c->logs == 1 ? "Summary" : "Off");
-    Font_Box(412, 405, 2, 65, 0, EDGE);
-    Font_Box(664, 405, 2, 65, 0, EDGE);
-    Font_Box(967, 405, 2, 65, 0, EDGE);
-
+    const int edges[] = {62,412,677,965,1218};
+    const char *fields[] = {"Video", "H.264 bitrate", "Input route", "SD logging"};
+    char video[48], rate[40];
+    snprintf(video,sizeof video,"%d x %d   %d fps",c->stream.width,c->stream.height,c->stream.fps);
+    snprintf(rate,sizeof rate,"%d kbps",c->stream.bitrate);
+    const char *values[] = {video,rate,route,c->logs == 2 ? "Per frame" : c->logs == 1 ? "Summary" : "Off"};
+    for (int i=0; i<4; ++i) {
+        if (i) Font_Box(edges[i],407,2,67,0,EDGE);
+        int w = edges[i+1]-edges[i];
+        centered(edges[i],423,24,w,MUTED,fields[i]);
+        centered(edges[i],466,29,w,TAG,values[i]);
+    }
     const char *hint = !host ? "Start Sunshine on your PC, then press A to enter its local IPv4 address." :
                        steam ? "Experimental. Pair on your computer first. Use ZR to try Sunshine on this host." :
                        !online ? "Start Sunshine and connect both devices to the same network." :
@@ -337,10 +291,10 @@ static void draw_address(void)
     centered(62, 235, 27, 1156, MUTED, "Choose a number with left / right. Change it with up / down.");
     for (int i = 0; i < 4; i++) {
         int x = 64 + 296*i;
-        Font_Box(x, 280, 260, 145, 19, cursor == i ? TAG : CARD);
+        Font_Box(x, 280, 260, 145, 19, cursor == i ? TAG : UI_WHITE);
         char value[12];
         snprintf(value, sizeof(value), "%d", octet[i]);
-        centered(x, 380, 76, 260, cursor == i ? BASE : INK, value);
+        centered(x, 380, 76, 260, cursor == i ? UI_WHITE : INK, value);
         if (i < 3) Font_Box(x+272, 368, 12, 12, 6, MUTED);
         if (cursor == i) Font_Box(x+95, 440, 70, 5, 2, TAG);
     }
@@ -348,7 +302,7 @@ static void draw_address(void)
     centered(64, 493, 27, 260, INK, "+ 1");
     Font_Box(64, 516, 260, 46, 10, EDGE);
     centered(64, 549, 27, 260, INK, "- 1");
-    Font_Box(600, 500, 300, 58, 12, HILITE);
+    Font_Box(600, 500, 300, 58, 12, UI_WHITE);
     centered(600, 540, 27, 300, TAG, "X   Keyboard");
     label(930, 538, 23, 280, MUTED, "L / R: -10 / +10");
     const struct key_hint keys[] = {{"A", "Apply and connect"}, {"B", "Cancel"}};
@@ -378,20 +332,17 @@ static void draw_keyboard(void)
 {
     header("Hostname keyboard");
     label(64, 183, 28, 950, INK, "Host name or IPv4 address");
-    Font_Box(64, 196, 960, 48, 10, CARD);
+    ui_face(ui_rect(64,196,960,48),12,UI_INSET);
     const char *shown = host_text;
     while (*shown && Font_TextWidth(27, shown) > 930) ++shown;
     label(78, 230, 27, 930, INK, "%s", *shown ? shown : " ");
-    Font_Box(1050, 196, 168, 48, 10, HILITE);
-    centered(1050, 230, 25, 168, TAG, "Clear");
+    ui_button(ui_rect(1050,196,168,48),UI_NORMAL,25,"Clear");
     for (int y=0; y<4; ++y) for (int x=0; keyboard_rows[y][x]; ++x) {
         char key[2] = {keyboard_rows[y][x], 0};
         bool focused = x==key_col && y==key_row;
-        Font_Box(64+x*115, 270+y*70, 100, 58, 10, focused ? TAG : CARD);
-        centered(64+x*115, 311+y*70, 30, 100, focused ? BASE : INK, key);
+        ui_button(ui_rect(64+x*115,270+y*70,100,58),focused ? UI_SELECTED : UI_NORMAL,31,key);
     }
-    Font_Box(1100, 550, 118, 45, 10, HILITE);
-    centered(1100, 582, 22, 118, TAG, "Delete");
+    ui_button(ui_rect(1100,550,118,45),UI_NORMAL,22,"Delete");
     label(65, 584, 23, 1000, is_error ? WARNING : MUTED, "%s", is_error && *message_buffer ? message_buffer : "Tap a key or move with the D-pad and type with X.");
     const struct key_hint keys[] = {{"A", "Apply"}, {"X", "Type"}, {"Y", "Delete"}, {"-", "Clear"}, {"B", "Back"}};
     footer(keys, COUNT(keys));
@@ -487,10 +438,10 @@ static struct option options[] = {
 
 static void focus_row(int y, bool active)
 {
-    if (active) {
-        Font_Box(62, y, 1156, 62, 13, HILITE);
-        Font_Box(62, y+10, 7, 42, 3, TAG);
-    } else Font_Box(62, y, 1156, 62, 13, CARD);
+    ui_face(ui_rect(62,y,1156,62),18,active ? UI_SELECTED : UI_NORMAL);
+    Font_Box(741,y+10,2,42,0,EDGE);
+    ui_chevron(789,y+31,-1,0,active ? TAG : MUTED);
+    ui_chevron(1172,y+31,1,0,active ? TAG : MUTED);
 }
 
 static void draw_options(void)
@@ -511,10 +462,6 @@ static void draw_options(void)
         int value = *o->value;
         int y = 116 + i*68;
         focus_row(y, row == n);
-        if (row == n) {
-            label(770, y+42, 33, 54, TAG, "<");
-            label(1156, y+42, 33, 54, TAG, ">");
-        }
         label(95, y+42, 31, 660, row == n ? TAG : INK, "%s", o->name);
         char setting[64];
         if (!n)
@@ -619,10 +566,9 @@ static void draw_apps(PCONFIGURATION c)
         int x = 62 + (slot%3)*388, y = 116 + (slot/3)*194;
         bool current = p->name && !strcmp(p->name, c->app);
         bool active = i == app_index;
-        Font_Box(x, y, 372, 178, 15, active ? HILITE : CARD);
-        if (active) Font_Box(x, y+15, 6, 148, 3, TAG);
+        ui_face(ui_rect(x,y,372,178),25,active ? UI_SELECTED : UI_NORMAL);
         const char *name = p->name && *p->name ? p->name : "(untitled)";
-        static const unsigned shades[] = {0x306262,0x514575,0x315584,0x784353,0x665234,0x385366};
+        static const unsigned shades[] = {0x168D97,0x7763B5,0x3584BA,0xC65363,0xB0752B,0x348C70};
         Font_Box(x+20, y+23, 84, 84, 14, shades[slot]);
         const uint8_t *art = artwork_get(slot);
         if (art) Font_Image(x+20, y+23, 84, 84, art);
@@ -633,7 +579,7 @@ static void draw_apps(PCONFIGURATION c)
             char initial[5]={0};
             memcpy(initial,name,len);
             if ((unsigned char)initial[0] <= 32 || !p->name || !*p->name) strcpy(initial,"?");
-            centered(x+20, y+80, 42, 84, INK, initial);
+            centered(x+20, y+80, 42, 84, UI_WHITE, initial);
         }
         char short_name[256];
         snprintf(short_name, sizeof(short_name), "%s", name);
@@ -644,7 +590,7 @@ static void draw_apps(PCONFIGURATION c)
             strncat(short_name, "...", sizeof(short_name)-strlen(short_name)-1);
         }
         label(x+120, y+62, 25, 235, active ? TAG : INK, "%s", short_name);
-        if (current) label(x+120, y+102, 22, 235, LILAC, "Selected");
+        if (current) label(x+120, y+102, 22, 235, TAG, "Selected");
         if (active) {
             const char *help = current ? "Already selected. Return home and press A to start streaming." :
                                          "Select an app, then press A on the home screen to stream it.";
@@ -738,9 +684,9 @@ static bool inside(int x, int y, int left, int top, int width, int height)
 
 static uint32_t touch_input(PCONFIGURATION c, int x, int y)
 {
-    if (y >= 636 && y < 680) {
+    if (y >= 633 && y < 698) {
         for (int i=0; i<footer_count; ++i)
-            if (inside(x,y,footer_targets[i].x,636,footer_targets[i].width,44)) {
+            if (inside(x,y,footer_targets[i].x,633,footer_targets[i].width,65)) {
                 uint32_t button = footer_targets[i].button;
                 if (button == VPAD_BUTTON_R && x < footer_targets[i].x + footer_targets[i].width/2)
                     button = VPAD_BUTTON_L;
@@ -750,8 +696,8 @@ static uint32_t touch_input(PCONFIGURATION c, int x, int y)
     }
     if (page == HOME) {
         if (inside(x,y,96,279,276,65)) return VPAD_BUTTON_A;
-        if (c->address && *c->address && inside(x,y,980,290,200,43)) return VPAD_BUTTON_ZL;
-        if (c->address && *c->address && inside(x,y,402,280,370,65)) return VPAD_BUTTON_ZR;
+        if (c->address && *c->address && inside(x,y,926,295,208,55)) return VPAD_BUTTON_ZL;
+        if (c->address && *c->address && inside(x,y,402,279,400,65)) return VPAD_BUTTON_ZR;
     } else if (page == ADDRESS) {
         for (int i=0; i<4; ++i) if (inside(x,y,64+296*i,280,260,145)) { cursor=i; dirty=true; return 0; }
         if (inside(x,y,64,460,260,46)) return VPAD_BUTTON_UP;
