@@ -36,14 +36,15 @@ int request_stream(const sl_config *cfg, const char *ip, int *port, uint8_t *key
     atomic_store(&entered, 1);
     if (mode == CANCEL) { while (!atomic_load(cancel)) SDL_Delay(1); return -1; }
     if (mode == REQUEST_FAIL) return -1;
-    *port = 27036; key[0] = 1; *len = 1; return 0;
+    *port = 27036; key[0] = 1; *len = 16; return 0;
 }
 sl_session *session_start(const sl_config *cfg, const char *ip, int port, const uint8_t *key, size_t len, const sl_callbacks *cb) {
-    (void)cfg; (void)ip; assert(port == 27036 && len == 1 && key[0] == 1); atomic_fetch_add(&starts, 1);
+    (void)cfg; (void)ip; assert(port == 27036 && len == 16 && key[0] == 1); atomic_fetch_add(&starts, 1);
     if (mode == START_FAIL) return NULL;
     fake = (struct sl_session){.cb = *cb};
     cb->video_start(cb->ctx, SL_CODEC_H264, 640, 480);
     cb->audio_start(cb->ctx, SL_CODEC_OPUS, 48000, 2);
+    cb->video_timing(cb->ctx, now_ms()-7, now_ms()-3);
     cb->video_frame(cb->ctx, frame, sizeof frame, true);
     cb->audio_frame(cb->ctx, frame, sizeof frame);
     return &fake;
@@ -60,7 +61,7 @@ int session_activity(sl_session *s) { (void)s; return mode == SECURE ? SL_ACTIVI
 void session_request_keyframe(sl_session *s) { assert(s == &fake); atomic_fetch_add(&requests, 1); }
 int H264DECGetImageSize(const uint8_t *p, size_t n, int unused, int32_t *w, int32_t *h) { (void)p; (void)n; (void)unused; *w = 640; *h = 480; return 0; }
 static int setup(int fmt, int w, int h, int fps, void *ctx, int flags) { (void)fmt; (void)ctx; (void)flags; assert(w == 640 && h == 480 && fps == 60); return 0; }
-static int submit(PDECODE_UNIT du) { assert(du->frameType == FRAME_TYPE_IDR); int n = atomic_fetch_add(&submits, 1); return mode == DECODE_FAIL && !n ? DR_NEED_IDR : DR_OK; }
+static int submit(PDECODE_UNIT du) { assert(du->frameType == FRAME_TYPE_IDR); assert(du->enqueueTimeMs >= du->receiveTimeMs + 3); int n = atomic_fetch_add(&submits, 1); return mode == DECODE_FAIL && !n ? DR_NEED_IDR : DR_OK; }
 static void decoder_cleanup(void) { atomic_fetch_add(&decoder_end, 1); }
 DECODER_RENDERER_CALLBACKS decoder_callbacks_wiiu = {.setup = setup, .submitDecodeUnit = submit, .cleanup = decoder_cleanup};
 static int sound_init(int cfg, const POPUS_MULTISTREAM_CONFIGURATION opus, void *ctx, int flags) { (void)cfg; (void)ctx; (void)flags; assert(opus->sampleRate == 48000); atomic_fetch_add(&audio_init, 1); return 0; }
@@ -80,6 +81,7 @@ void wiiu_proc_set_home_enabled(int enabled) { home = enabled; }
 void wiiu_stream_draw(void) { ++draws; }
 void metrics_start(int a,int b,int c,int d,int e,int f,int g) { (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;(void)g; }
 void metrics_event(const char *name, int v) { (void)name;(void)v; }
+void metrics_steam_pending(unsigned depth) { assert(depth < 2); }
 void metrics_stop(void) { ++metrics_stops; }
 static void wait_for(atomic_int *v, int n) { for (int i=0; i<3000 && atomic_load(v)<n; ++i) SDL_Delay(1); assert(atomic_load(v)>=n); }
 static void wait_done(void) { for (int i=0; i<3000; ++i) { if (!steam_tick()) return; SDL_Delay(1); } assert(!"session did not end"); }

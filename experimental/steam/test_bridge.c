@@ -27,9 +27,11 @@ int main(void)
     cb.video_frame(cb.ctx, key, 4, true); // Start code without a NAL
     cb.video_frame(cb.ctx, big, sizeof(big), true);
     assert(b.needs_keyframe && b.video.drops == 5 && !bridge_peek(&b.video));
+    cb.video_timing(cb.ctx, 100, 103);
     cb.video_frame(cb.ctx, key, sizeof(key), true);
     const BridgePacket *p = bridge_peek(&b.video);
     assert(p && p->keyframe && p->width == 854 && p->height == 480);
+    assert(p->first_ms == 100 && p->ready_ms == 103);
     assert(!b.needs_keyframe && p->len == sizeof(key));
     key[7] = 77; // Reuse the network buffer immediately
     cb.video_frame(cb.ctx, delta, sizeof(delta), false);

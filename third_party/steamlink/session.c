@@ -141,6 +141,7 @@ struct sl_session {
     /* video assembly */
     bool seq_init, waiting_key, frame_started, frame_key;
     uint16_t expected_seq, frame_id;
+    uint64_t frame_first_ms;
     uint64_t waiting_since, last_key_request;
     buffer frame;
     atomic_bool keyframe_wanted;
@@ -708,6 +709,7 @@ static void on_video_data(sl_session *s, const uint8_t *msg, size_t len) {
     if (!s->frame_started) {
         s->frame_started = true;
         s->frame_id = id;
+        s->frame_first_ms = now;
         s->frame_key = false;
         s->frame.len = 0;
     }
@@ -722,6 +724,7 @@ static void on_video_data(sl_session *s, const uint8_t *msg, size_t len) {
     append_escaped(&s->frame, data, dl, flags);
     if (s->frame.failed) { atomic_store(&s->stop, true); return; }
     if (flags & VF_FRAME_FINISH) {
+        if (s->cb.video_timing) s->cb.video_timing(s->cb.ctx, s->frame_first_ms, now_ms());
         if (s->cb.video_frame) s->cb.video_frame(s->cb.ctx, s->frame.buf, s->frame.len, s->frame_key);
         s->frame_started = false;
     }

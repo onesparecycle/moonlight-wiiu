@@ -13,6 +13,8 @@ enum { SL_CODEC_OPUS = 3, SL_CODEC_H264 = 4 };
 typedef struct {
     void *ctx;
     void (*video_start)(void *ctx, int codec, int width, int height);
+    // Same producer, just before video_frame. Times use now_ms().
+    void (*video_timing)(void *ctx, uint64_t first_ms, uint64_t ready_ms);
     void (*video_frame)(void *ctx, const uint8_t *data, size_t len, bool keyframe);
     void (*audio_start)(void *ctx, int codec, int rate, int channels);
     void (*audio_frame)(void *ctx, const uint8_t *data, size_t len);

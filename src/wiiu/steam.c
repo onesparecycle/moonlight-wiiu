@@ -73,10 +73,16 @@ static bool decode(const BridgePacket *p) {
         return false;
     }
     LENTRY entry = {.length = (int)p->len, .data = (char *)p->data};
-    uint64_t now = LiGetMillis();
+    // Transfer durations between clock domains, never absolute timestamps.
+    uint64_t now = LiGetMillis(), network_now = now_ms();
+    uint64_t age = p->ready_ms && network_now >= p->ready_ms ? network_now - p->ready_ms : 0;
+    uint64_t assembly = p->first_ms && p->ready_ms >= p->first_ms ? p->ready_ms - p->first_ms : 0;
+    uint64_t queued = now >= age ? now - age : 0;
+    unsigned outstanding = atomic_load(&s.bridge.video.written) - atomic_load(&s.bridge.video.consumed);
+    metrics_steam_pending(outstanding ? outstanding - 1 : 0);
     DECODE_UNIT du = {
         .frameNumber = (int)++s.frame, .frameType = p->keyframe ? FRAME_TYPE_IDR : FRAME_TYPE_PFRAME,
-        .receiveTimeMs = now, .enqueueTimeMs = now, .fullLength = entry.length, .bufferList = &entry
+        .receiveTimeMs = queued >= assembly ? queued - assembly : 0, .enqueueTimeMs = queued, .fullLength = entry.length, .bufferList = &entry
     };
     s.wait_idr = decoder_callbacks_wiiu.submitDecodeUnit(&du) != DR_OK;
     if (s.wait_idr) atomic_store(&s.bridge.needs_keyframe, 1);

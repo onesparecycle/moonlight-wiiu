@@ -50,6 +50,8 @@ static struct {
   atomic_uint lost, polls, fresh;
   atomic_bool stop;
   int overlay, logs;
+  bool steam;
+  unsigned pending;
   Panel panel;
 } session;
 
@@ -93,6 +95,12 @@ void metrics_event(const char *event, int value)
   record((Sample){.kind = EVENT, .label = event, .status = value});
 }
 
+void metrics_steam_pending(unsigned pending)
+{
+  session.steam = true;
+  session.pending = pending;
+}
+
 void metrics_decode(PDECODE_UNIT du, uint64_t start_ms, uint64_t start_us, int status)
 {
   if (!atomic_load(&active)) return;
@@ -102,7 +110,7 @@ void metrics_decode(PDECODE_UNIT du, uint64_t start_ms, uint64_t start_us, int s
     .key = du->frameType == FRAME_TYPE_IDR, .status = status,
     .assembly = du->enqueueTimeMs >= du->receiveTimeMs ? du->enqueueTimeMs - du->receiveTimeMs : 0,
     .queue = start_ms >= du->enqueueTimeMs ? start_ms - du->enqueueTimeMs : 0,
-    .depth = LiGetPendingVideoFrames(), .decode = elapsed,
+    .depth = session.steam ? session.pending : (unsigned)LiGetPendingVideoFrames(), .decode = elapsed,
     .host_tenth_ms = du->frameHostProcessingLatency
   });
 }

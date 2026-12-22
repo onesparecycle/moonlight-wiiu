@@ -11,6 +11,7 @@ typedef struct {
     const uint8_t *data;
     size_t len;
     int width, height;   // Video only
+    uint64_t first_ms, ready_ms;
     bool keyframe;       // As reported by the session
 } BridgePacket;
 
@@ -26,6 +27,7 @@ typedef struct {
     atomic_uint needs_keyframe;  // Level signal. Rate-limit requests outside callbacks.
     int width, height;           // Producer-only negotiation state
     bool audio_enabled;
+    uint64_t first_ms, ready_ms;
 } SteamBridge;
 
 bool bridge_init(SteamBridge *bridge, void *video, size_t video_bytes,
