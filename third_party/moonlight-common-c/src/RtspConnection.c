@@ -664,6 +664,11 @@ static bool sendVideoAnnounce(PRTSP_MESSAGE response, int* error) {
 static int parseOpusConfigFromParamString(char* paramStr, int channelCount, POPUS_MULTISTREAM_CONFIGURATION opusConfig) {
     int i;
 
+    // Bound the requested surround mapping before filling the local array.
+    if (channelCount < 1 || channelCount > (int)sizeof(opusConfig->mapping)) {
+        return -4;
+    }
+
     // Set channel count (included in the prefix, so not parsed below)
     opusConfig->channelCount = channelCount;
 
@@ -682,7 +687,7 @@ static int parseOpusConfigFromParamString(char* paramStr, int channelCount, POPU
     opusConfig->coupledStreams = CHAR_TO_INT(*paramStr);
     paramStr++;
 
-    for (i = 0; i < opusConfig->channelCount; i++) {
+    for (i = 0; i < channelCount; i++) {
         if (!CHAR_IS_DIGIT(*paramStr)) {
             Limelog("Invalid mapping value at %d: %c\n", i, *paramStr);
             return -3;
