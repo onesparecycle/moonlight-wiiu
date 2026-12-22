@@ -22,7 +22,7 @@
 
 #include <stdio.h>
 #include <stdarg.h>
-#include <signal.h>
+#include <stdatomic.h>
 #include <errno.h>
 #include <string.h>
 
@@ -30,71 +30,57 @@
 #include "wiiu/wiiu.h"
 #endif
 
-#ifdef HAVE_SDL
-#include <SDL.h>
-#endif
 
 ConnListenerRumble rumble_handler = NULL;
 ConnListenerRumbleTriggers rumble_triggers_handler = NULL;
 ConnListenerSetMotionEventState set_motion_event_state_handler = NULL;
 ConnListenerSetControllerLED set_controller_led_handler = NULL;
 
-static void connection_terminated(int errorCode) {
-  metrics_event("terminated", errorCode);
-  switch (errorCode) {
-  case ML_ERROR_GRACEFUL_TERMINATION:
-    printf("Connection has been terminated gracefully.\n");
-#ifdef __WIIU__
-    sprintf(message_buffer, "Connection has been terminated gracefully.\n");
-    is_error = 0;
-#endif
-    break;
-  case ML_ERROR_NO_VIDEO_TRAFFIC:
-    printf("No video received from host. Check the host PC's firewall and port forwarding rules.\n");
-#ifdef __WIIU__
-    sprintf(message_buffer, "No video received from host.\n Check the host PC's firewall and port forwarding rules.\n");
-    is_error = 1;
-#endif
-    break;
-  case ML_ERROR_NO_VIDEO_FRAME:
-    printf("Your network connection isn't performing well. Reduce your video bitrate setting or try a faster connection.\n");
-#ifdef __WIIU__
-    sprintf(message_buffer, "Your network connection isn't performing well.\n Reduce your video bitrate setting or try a faster connection.\n");
-    is_error = 1;
-#endif
-    break;
-  case ML_ERROR_UNEXPECTED_EARLY_TERMINATION:
-    printf("The connection was unexpectedly terminated by the host due to a video capture error. Make sure no DRM-protected content is playing on the host.\n");
-#ifdef __WIIU__
-    sprintf(message_buffer, "The connection was unexpectedly terminated by the host due to a video capture error.\n Make sure no DRM-protected content is playing on the host.\n");
-    is_error = 1;
-#endif
-    break;
-  case ML_ERROR_PROTECTED_CONTENT:
-    printf("The connection was terminated by the host due to DRM-protected content. Close any DRM-protected content on the host and try again.\n");
-#ifdef __WIIU__
-    sprintf(message_buffer, "The connection was terminated by the host due to DRM-protected content.\n Close any DRM-protected content on the host and try again.\n");
-    is_error = 1;
-#endif
-    break;
-  default:
-    printf("Connection terminated with error: %d\n", errorCode);
-#ifdef __WIIU__
-    sprintf(message_buffer, "Connection terminated with error: %d\n", errorCode);
-    is_error = 1;
-#endif
-    break;
-  }
+// common-c detaches its termination thread. It may still be running during
+// teardown. Never touch the menu, session state or telemetry from this callback.
+static atomic_bool terminated;
+static atomic_int termination_code;
 
-#ifndef __WIIU__
-  #ifdef HAVE_SDL
-      SDL_Event event;
-      event.type = SDL_QUIT;
-      SDL_PushEvent(&event);
-  #endif
-#else
-  state = STATE_STOP_STREAM;
-#endif
+static void connection_terminated(int errorCode) {
+  atomic_store(&termination_code, errorCode);
+  atomic_store(&terminated, true);
+}
+
+void connection_reset_termination(void) {
+  atomic_store(&terminated, false);
+}
+
+bool connection_poll_termination(void) {
+  if (!atomic_exchange(&terminated, false)) return false;
+  int code = atomic_load(&termination_code);
+  metrics_event("terminated", code);
+  is_error = code != ML_ERROR_GRACEFUL_TERMINATION;
+  const char *reason;
+  switch (code) {
+    case ML_ERROR_GRACEFUL_TERMINATION:
+      reason = "The host ended the stream.";
+      break;
+    case ML_ERROR_NO_VIDEO_TRAFFIC:
+      reason = "No video received. Check the host firewall and network.";
+      break;
+    case ML_ERROR_NO_VIDEO_FRAME:
+      reason = "No complete video frames. Lower the bitrate or check the network.";
+      break;
+    case ML_ERROR_UNEXPECTED_EARLY_TERMINATION:
+      reason = "The host stopped capturing video. Check for protected content.";
+      break;
+    case ML_ERROR_PROTECTED_CONTENT:
+      reason = "Close protected content on the host and retry.";
+      break;
+    case ML_ERROR_FRAME_CONVERSION:
+      reason = "Video conversion failed. Check host resolution and HDR.";
+      break;
+    default:
+      snprintf(message_buffer, sizeof(message_buffer), "Connection terminated (%d).", code);
+      return true;
+  }
+  snprintf(message_buffer, sizeof(message_buffer), "%s", reason);
+  return true;
 }
 
 static void connection_log_message(const char* format, ...) {

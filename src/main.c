@@ -91,6 +91,7 @@ static int stream(GS_CLIENT client, PSERVER_DATA server, PCONFIGURATION config) 
     return ret;
   }
 
+  connection_reset_termination();
   ret = LiStartConnection(&server->serverInfo, &config->stream, &connection_callbacks,
                           &decoder_callbacks_wiiu, &audio_callbacks_wiiu,
                           NULL, 0, config->audio_device, 0);
@@ -101,6 +102,12 @@ static int stream(GS_CLIENT client, PSERVER_DATA server, PCONFIGURATION config) 
 }
 
 static void pair(GS_CLIENT client, PSERVER_DATA server) {
+  // gs_pair rejects a busy host and attempts to unpair on every error.
+  if (server->currentGame) {
+    snprintf(message_buffer, sizeof(message_buffer), "End the game on the host before pairing. Press A to reconnect.");
+    is_error = 1;
+    return;
+  }
   // Use fresh entropy for every attempt. Never log the PIN.
   mbedtls_entropy_context entropy;
   mbedtls_entropy_init(&entropy);
@@ -130,6 +137,7 @@ static void stop_session(void) {
   wiiu_stop_dsu();
   LiStopConnection();
   metrics_stop();
+  wiiu_proc_set_home_enabled(1);
 }
 
 int main(int argc, char* argv[]) {
@@ -137,7 +145,10 @@ int main(int argc, char* argv[]) {
 #ifdef DEBUG
   Debug_Init();
 #endif
-  WHBGfxInit();
+  if (!WHBGfxInit()) {
+    wiiu_proc_shutdown();
+    return 1;
+  }
   wiiu_setup_renderstate();
   SDL_InitSubSystem(SDL_INIT_AUDIO);
   wiiu_net_init();
@@ -165,6 +176,7 @@ int main(int argc, char* argv[]) {
   bool active = false;
   bool auto_pending = autostream && config.address;
   while (wiiu_proc_running()) {
+    if (active && connection_poll_termination()) state = STATE_STOP_STREAM;
     switch (state) {
       case STATE_INVALID:
         Font_Draw_TVDRC();
@@ -200,7 +212,7 @@ int main(int argc, char* argv[]) {
         // mouse/touch and external controllers. Local exit stays available.
         wiiu_media_options(config.input_poll_ms, config.audio_samples, config.audio_queue_ms,
                            config.gamepad_only, config.latest_frame, config.viewonly || relay,
-                           config.rumble && !relay);
+                           config.rumble && !config.viewonly && !relay && !disable_gamepad);
         metrics_start(config.overlay, config.logs, config.stream.width, config.stream.height,
                       config.stream.fps, config.stream.bitrate, config.stream.packetSize);
         wiiu_video_buffer_kib = config.video_buffer_kib;
@@ -230,10 +242,18 @@ int main(int argc, char* argv[]) {
         if (!rc) {
           active = true;
           wiiu_proc_set_home_enabled(0);
+          if (connection_poll_termination()) {
+            state = STATE_STOP_STREAM;
+            break;
+          }
+          // The input worker also requests STOP if its creation failed.
           start_input_thread();
-          // A fast disconnect can already have requested STOP on the callback thread.
           int expected = STATE_START_STREAM;
-          atomic_compare_exchange_strong(&state, &expected, STATE_STREAMING);
+          if (!atomic_compare_exchange_strong(&state, &expected, STATE_STREAMING) &&
+              expected == STATE_STOP_STREAM) {
+            snprintf(message_buffer, sizeof(message_buffer), "Controller input could not start.");
+            is_error = 1;
+          }
         } else {
           wiiu_stop_dsu();
           metrics_event("stream_error", rc);
@@ -251,7 +271,6 @@ int main(int argc, char* argv[]) {
           stop_session();
           active = false;
           if (config.quitappafter) gs_quit_app(client, &server);
-          wiiu_proc_set_home_enabled(1);
         }
         state = STATE_DISCONNECTED;
         break;

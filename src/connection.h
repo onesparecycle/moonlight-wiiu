@@ -27,3 +27,7 @@ extern ConnListenerRumble rumble_handler;
 extern ConnListenerRumbleTriggers rumble_triggers_handler;
 extern ConnListenerSetMotionEventState set_motion_event_state_handler;
 extern ConnListenerSetControllerLED set_controller_led_handler;
+
+// Main thread only. Reset just before LiStartConnection and poll while active.
+void connection_reset_termination(void);
+bool connection_poll_termination(void);
