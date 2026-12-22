@@ -40,13 +40,13 @@ static void first_run(void) {
     KEY(X); assert(page==HOME && !apps);
     KEY(ZR); assert(state==STATE_DISCONNECTED && !visible("ZR"));
     KEY(MINUS); assert(is_error && !c.address);
-    KEY(Y); assert(page==ADDRESS && cursor==3);
-    KEY(RIGHT); assert(cursor==0);
-    KEY(LEFT); assert(cursor==3);
+    KEY(Y); assert(page==ADDRESS && editor.wheel.cursor==3);
+    KEY(RIGHT); assert(editor.wheel.cursor==0);
+    KEY(LEFT); assert(editor.wheel.cursor==3);
     for (int i=0;i<10;i++) KEY(L);
-    assert(octet[3]==0);
-    KEY(DOWN); assert(octet[3]==255);
-    KEY(UP); assert(octet[3]==0);
+    assert(editor.wheel.octet[3]==0);
+    KEY(DOWN); assert(editor.wheel.octet[3]==255);
+    KEY(UP); assert(editor.wheel.octet[3]==0);
     KEY(B); assert(page==HOME && !c.address && !unsaved);
     KEY(Y); fail_alloc=true; KEY(A); fail_alloc=false;
     assert(is_error && !c.address && state==STATE_DISCONNECTED);
@@ -61,7 +61,7 @@ static void first_run(void) {
     KEY(B); assert(page==ADDRESS);
     KEY(B); free(c.address);
     c.address=strdup("999.0.-1.8");
-    KEY(Y); assert(!octet[0] && !octet[2]); KEY(B);
+    KEY(Y); assert(editor.wheel.octet[0]==192 && editor.wheel.octet[2]==1); KEY(B);
     free(c.address); c.address=NULL;
 }
 
@@ -147,9 +147,9 @@ static void hosts(void) {
     KEY(L);
     assert(c.host_index==1 && state==STATE_DISCONNECTED && !strcmp(c.address,"sunshine.local"));
     shot("hosts");
-    KEY(Y); assert(octet[3]==100); KEY(B); assert(!strcmp(c.address,"sunshine.local"));
+    KEY(Y); assert(editor.wheel.octet[3]==100); KEY(B); assert(!strcmp(c.address,"sunshine.local"));
     KEY(R); assert(!c.host_index && !strcmp(c.address,"192.168.1.111"));
-    KEY(Y); assert(octet[3]==111); KEY(DOWN); KEY(A);
+    KEY(Y); assert(editor.wheel.octet[3]==111); KEY(DOWN); KEY(A);
     assert(state==STATE_CONNECTING && !strcmp(c.hosts[0],"192.168.1.110") && c.host_count==2);
     state=STATE_DISCONNECTED;
     assert(!rename("testconf","missing"));
@@ -202,11 +202,11 @@ static void touch_flows(void) {
     tap(1250, 700); assert(page==HOME && state==STATE_DISCONNECTED);
     tap(100, 650); /* first footer entry opens address on disconnected home */
     assert(page==ADDRESS);
-    tap(100, 300); assert(cursor==0);
-    tap(100, 480); assert(octet[0]==193);
-    tap(100, 480); assert(octet[0]==194);
-    tap(100, 530); assert(octet[0]==193);
-    tap(670, 530); assert(page==KEYBOARD);
+    tap(100, 300); assert(editor.wheel.cursor==0);
+    tap(100, 198); assert(editor.wheel.octet[0]==193);
+    tap(100, 198); assert(editor.wheel.octet[0]==194);
+    tap(100, 382); assert(editor.wheel.octet[0]==193);
+    tap(364, 659); assert(page==KEYBOARD);
     shot("keyboard");
     tap(1150, 210); /* clear */
     strcpy(host_text, "bad..name"); tap_footer(VPAD_BUTTON_A);

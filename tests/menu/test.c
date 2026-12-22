@@ -20,6 +20,12 @@ static bool select_host(PCONFIGURATION conf, int index) {
 #define config_select_host select_host
 static char *duplicate(const char *text) { return fail_alloc ? NULL : strdup(text); }
 #define strdup duplicate
+#include "ip_platform.h"
+static IpPlatformInput snapshot={.fresh=true};
+static IpNetwork mock_net;
+IpPlatformInput ip_platform_input(void) { return snapshot; }
+bool ip_platform_local(IpNetwork *net) { *net=mock_net; return net->local[0]!=0; }
+#include "ip_view.c"
 #include "menu.c"
 #include "quick.c"
 #undef strdup

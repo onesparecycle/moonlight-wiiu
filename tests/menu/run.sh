@@ -25,7 +25,7 @@ END
 sources=(-g -no-pie \
     -I. -I"$repo/src/wiiu" -I"$repo/libgamestream" -I"$repo/third_party/moonlight-common-c/src" \
     -idirafter "${FREETYPE_HEADERS:-/usr/include/freetype2}" \
-    "$repo/tests/menu/test.c" "$repo/src/wiiu/artwork.c" "$repo/src/config.c" "$repo/libgamestream/"{xml,set_error}.c \
+    "$repo/tests/menu/test.c" "$repo/src/wiiu/"ip_{editor,wheel,hints}.c "$repo/src/wiiu/artwork.c" "$repo/src/config.c" "$repo/libgamestream/"{xml,set_error}.c \
     '-DMOONLIGHT_WIIU_PATH="testconf"' -lm -l:libfreetype.so.6 -l:libpng16.so.16 -lexpat)
 gcc -O1 -fsanitize=address,undefined -fno-sanitize-recover=all "${sources[@]}" -o sanitized
 ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=0} ./sanitized ""

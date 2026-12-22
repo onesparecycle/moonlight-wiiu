@@ -12,6 +12,8 @@
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 #include "system_ui.h"
+#include "ip_editor.h"
+#include "ip_platform.h"
 #define TAG UI_ACCENT
 #define INK UI_INK
 #define MUTED UI_MUTED
@@ -19,7 +21,9 @@
 #define EDGE UI_EDGE
 
 static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS } page;
-static int row, octet[4], cursor, app_count, app_index;
+static int row, app_count, app_index;
+static IpEditor editor;
+static const char *saved_hosts[MAX_HOSTS];
 static bool dirty = true, unsaved;
 static char host_text[256];
 static int key_row, key_col;
@@ -274,39 +278,15 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
 
 static void edit_address(PCONFIGURATION c)
 {
-    if (!c->address || sscanf(c->address, "%3d.%3d.%3d.%3d", &octet[0], &octet[1], &octet[2], &octet[3]) != 4) {
-        octet[0] = 192; octet[1] = 168; octet[2] = 1; octet[3] = 100;
-    }
-    for (int i = 0; i < 4; i++) if (octet[i] > 255 || octet[i] < 0) octet[i] = 0;
+    IpNetwork net = {0};
+    ip_platform_local(&net);
+    int count = 0;
+    for (int i=0; i<c->host_count && i<MAX_HOSTS; ++i)
+        if (c->hosts[i][0]) saved_hosts[count++]=c->hosts[i];
+    ip_editor_open(&editor,c->address,&net,saved_hosts,count);
     key_row = key_col = 0;
-    cursor = 3;
-    snprintf(host_text, sizeof(host_text), "%s", c->address ? c->address : "");
+    snprintf(host_text,sizeof host_text,"%s",c->address ? c->address : "");
     page = ADDRESS;
-}
-
-static void draw_address(void)
-{
-    header("Host address");
-    centered(62, 187, 39, 1156, INK, "Enter your host’s local IPv4 address");
-    centered(62, 235, 27, 1156, MUTED, "Choose a number with left / right. Change it with up / down.");
-    for (int i = 0; i < 4; i++) {
-        int x = 64 + 296*i;
-        Font_Box(x, 280, 260, 145, 19, cursor == i ? TAG : UI_WHITE);
-        char value[12];
-        snprintf(value, sizeof(value), "%d", octet[i]);
-        centered(x, 380, 76, 260, cursor == i ? UI_WHITE : INK, value);
-        if (i < 3) Font_Box(x+272, 368, 12, 12, 6, MUTED);
-        if (cursor == i) Font_Box(x+95, 440, 70, 5, 2, TAG);
-    }
-    Font_Box(64, 460, 260, 46, 10, EDGE);
-    centered(64, 493, 27, 260, INK, "+ 1");
-    Font_Box(64, 516, 260, 46, 10, EDGE);
-    centered(64, 549, 27, 260, INK, "- 1");
-    Font_Box(600, 500, 300, 58, 12, UI_WHITE);
-    centered(600, 540, 27, 300, TAG, "X   Keyboard");
-    label(930, 538, 23, 280, MUTED, "L / R: -10 / +10");
-    const struct key_hint keys[] = {{"A", "Apply and connect"}, {"B", "Cancel"}};
-    footer(keys, COUNT(keys));
 }
 
 static void apply_host(PCONFIGURATION c, const char *address)
@@ -352,7 +332,19 @@ static void keyboard_input(PCONFIGURATION c, uint32_t buttons)
 {
     size_t n = strlen(host_text);
     if (buttons & VPAD_BUTTON_B) { page=ADDRESS; notice("",false); return; }
-    if (buttons & VPAD_BUTTON_A) { apply_host(c, host_text); return; }
+    if (buttons & VPAD_BUTTON_A) {
+        uint8_t ip[4];
+        if (ip_parse(host_text,ip)) {
+            // A typed address must pass the same checks as a wheel entry.
+            IpNetwork net=editor.net;
+            ip_editor_open(&editor,host_text,&net,saved_hosts,editor.saved_count);
+            page=ADDRESS;
+            notice("",false);
+            if (ip_editor_update(&editor,&(IpInput){.accept=true})!=IP_CONNECT) return;
+        }
+        apply_host(c,host_text);
+        return;
+    }
     if (buttons & VPAD_BUTTON_MINUS) *host_text = 0;
     if ((buttons & VPAD_BUTTON_Y) && n) host_text[n-1] = 0;
     if (buttons & VPAD_BUTTON_UP) key_row = (key_row+3)%4;
@@ -368,21 +360,45 @@ static void keyboard_input(PCONFIGURATION c, uint32_t buttons)
     notice("",false);
 }
 
-static void address_input(PCONFIGURATION c, uint32_t buttons)
+static unsigned wheel_buttons(uint32_t buttons)
 {
-    if (buttons & VPAD_BUTTON_B) page = HOME;
-    else if (buttons & VPAD_BUTTON_X) { page=KEYBOARD; notice("",false); }
-    else if (buttons & VPAD_BUTTON_LEFT) cursor = (cursor+3)%4;
-    else if (buttons & VPAD_BUTTON_RIGHT) cursor = (cursor+1)%4;
-    else if (buttons & VPAD_BUTTON_UP) octet[cursor] = (octet[cursor]+1)%256;
-    else if (buttons & VPAD_BUTTON_DOWN) octet[cursor] = (octet[cursor]+255)%256;
-    else if (buttons & VPAD_BUTTON_R) octet[cursor] = (octet[cursor]+10)%256;
-    else if (buttons & VPAD_BUTTON_L) octet[cursor] = (octet[cursor]+246)%256;
-    else if (buttons & VPAD_BUTTON_A) {
-        char address[16];
-        snprintf(address, sizeof(address), "%u.%u.%u.%u", (unsigned char)octet[0],
-                 (unsigned char)octet[1], (unsigned char)octet[2], (unsigned char)octet[3]);
-        apply_host(c, address);
+    // Do not feed VPAD stick-emulation pseudo-buttons into the D-pad path.
+    return ((buttons & VPAD_BUTTON_UP) ? IP_WHEEL_UP : 0) |
+           ((buttons & VPAD_BUTTON_DOWN) ? IP_WHEEL_DOWN : 0) |
+           ((buttons & VPAD_BUTTON_LEFT) ? IP_WHEEL_LEFT : 0) |
+           ((buttons & VPAD_BUTTON_RIGHT) ? IP_WHEEL_RIGHT : 0) |
+           ((buttons & VPAD_BUTTON_L) ? IP_WHEEL_L : 0) |
+           ((buttons & VPAD_BUTTON_R) ? IP_WHEEL_R : 0) |
+           ((buttons & VPAD_BUTTON_ZL) ? IP_WHEEL_ZL : 0) |
+           ((buttons & VPAD_BUTTON_ZR) ? IP_WHEEL_ZR : 0);
+}
+
+static void address_input(PCONFIGURATION c, uint32_t buttons, bool tap, int x, int y)
+{
+    IpPlatformInput p = ip_platform_input();
+    IpInput sample = {
+        .wheel = {p.ms, wheel_buttons(buttons), wheel_buttons(p.hold), p.stick_x, p.stick_y},
+        .fresh = p.fresh || wheel_buttons(buttons), .accept = buttons & VPAD_BUTTON_A,
+        .back = buttons & VPAD_BUTTON_B, .keyboard = buttons & VPAD_BUTTON_X,
+        .digits = buttons & VPAD_BUTTON_PLUS, .next_hint = buttons & VPAD_BUTTON_Y,
+        .tap = tap, .touch_fresh = p.touch_fresh, .touched = p.touched, .valid = p.valid,
+        .x = tap ? x : p.x, .y = tap ? y : p.y
+    };
+    IpResult result = ip_editor_update(&editor,&sample);
+    if (result != IP_IDLE) dirty=true;
+    switch (result) {
+        case IP_CANCEL: page=HOME; break;
+        case IP_KEYBOARD:
+            page=KEYBOARD;
+            notice("",false);
+            break;
+        case IP_CONNECT: {
+            char address[16];
+            ip_format(editor.wheel.octet,address);
+            apply_host(c,address);
+            break;
+        }
+        default: break;
     }
 }
 
@@ -698,11 +714,6 @@ static uint32_t touch_input(PCONFIGURATION c, int x, int y)
         if (inside(x,y,96,279,276,65)) return VPAD_BUTTON_A;
         if (c->address && *c->address && inside(x,y,926,295,208,55)) return VPAD_BUTTON_ZL;
         if (c->address && *c->address && inside(x,y,402,279,400,65)) return VPAD_BUTTON_ZR;
-    } else if (page == ADDRESS) {
-        for (int i=0; i<4; ++i) if (inside(x,y,64+296*i,280,260,145)) { cursor=i; dirty=true; return 0; }
-        if (inside(x,y,64,460,260,46)) return VPAD_BUTTON_UP;
-        if (inside(x,y,64,516,260,46)) return VPAD_BUTTON_DOWN;
-        if (inside(x,y,600,500,300,58)) { page=KEYBOARD; notice("", false); return 0; }
     } else if (page == KEYBOARD) {
         if (inside(x,y,1050,196,168,48)) host_text[0]=0;
         else if (inside(x,y,1100,550,118,45)) { size_t n=strlen(host_text); if (n) host_text[n-1]=0; }
@@ -732,16 +743,21 @@ static uint32_t touch_input(PCONFIGURATION c, int x, int y)
 void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
 {
     uint32_t buttons = wiiu_input_buttons_triggered();
-    int touch_x, touch_y;
-    if (menu_touch_take(&touch_x, &touch_y)) buttons |= touch_input(c, touch_x, touch_y);
-    if (buttons) {
-        dirty = true;
-        switch (page) {
-            case HOME: home_input(c, client, server, buttons); break;
-            case ADDRESS: address_input(c, buttons); break;
-            case KEYBOARD: keyboard_input(c, buttons); break;
-            case APPS: apps_input(c, buttons); break;
-            case OPTIONS: options_input(c, buttons); break;
+    int x=0, y=0;
+    bool tap = menu_touch_take(&x,&y);
+    if (page == ADDRESS) {
+        address_input(c,buttons,tap,x,y);
+    } else {
+        if (tap) buttons |= touch_input(c,x,y);
+        if (buttons) {
+            dirty = true;
+            switch (page) {
+                case HOME: home_input(c, client, server, buttons); break;
+                case KEYBOARD: keyboard_input(c, buttons); break;
+                case APPS: apps_input(c, buttons); break;
+                case OPTIONS: options_input(c, buttons); break;
+                case ADDRESS: break;
+            }
         }
     }
     if (state != STATE_DISCONNECTED && state != STATE_CONNECTED) return;
@@ -752,7 +768,7 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
     if (dirty) {
         switch (page) {
             case HOME: home(c, server); break;
-            case ADDRESS: draw_address(); break;
+            case ADDRESS: ip_editor_draw(&editor); break;
             case KEYBOARD: draw_keyboard(); break;
             case APPS: draw_apps(c); break;
             case OPTIONS: draw_options(); break;

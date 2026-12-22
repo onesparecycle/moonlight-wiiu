@@ -3,6 +3,9 @@
 // This does not test the protocol, timing on hardware or actual controller traffic.
 #include "connection.h"
 #include "wiiu/menu.h"
+#include "wiiu/ip_platform.h"
+IpPlatformInput ip_platform_input(void) { return (IpPlatformInput){.fresh=true}; }
+bool ip_platform_local(IpNetwork *net) { *net=(IpNetwork){0}; return false; }
 #include "wiiu/steam.h"
 #include "wiiu/quick.h"
 #include "wiiu/wiiu.h"
