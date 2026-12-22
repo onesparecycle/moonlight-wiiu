@@ -151,6 +151,13 @@ IpResult ip_editor_update(IpEditor *e, const IpInput *s)
     uint8_t old[4];
     memcpy(old,w->octet,4);
     bool changed=false;
+    if (s->tap || s->touch_fresh) e->touch_ms=s->wheel.now_ms;
+    // A disconnected GamePad cannot send a pen-up report. Let another
+    // controller take over after the same missing-sample window as a stick.
+    if (e->dragging && s->wheel.now_ms-e->touch_ms > IP_WHEEL_MAX_GAP_MS) {
+        changed = w->offset != 0;
+        stop(e);
+    }
     if (s->tap) {
         changed = w->offset != 0;
         stop(e);
@@ -168,7 +175,7 @@ IpResult ip_editor_update(IpEditor *e, const IpInput *s)
     } else if (e->dragging) {
         if (s->touch_fresh && !s->touched) { e->dragging=false; changed=ip_wheel_cancel(w); }
         else if (s->touch_fresh && s->valid) changed=ip_wheel_drag(w,s->y,12);
-    } else if (s->fresh) changed=ip_wheel_poll(w,&s->wheel);
+    } else if (s->fresh) changed|=ip_wheel_poll(w,&s->wheel);
     if (memcmp(old,w->octet,4)) {
         e->edited |= 1u<<w->cursor;
         suggest(e);

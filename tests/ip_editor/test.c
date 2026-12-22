@@ -35,6 +35,9 @@ int main(void)
     assert(input(.fresh=true,.wheel.pressed=IP_WHEEL_RIGHT)==IP_IDLE);
     input(.touch_fresh=true);
     assert(!e.dragging && e.wheel.offset==0);
+    assert(tap(100,300)==IP_REDRAW);
+    assert(input(.fresh=true,.wheel.now_ms=200,.wheel.pressed=IP_WHEEL_RIGHT)==IP_REDRAW);
+    assert(e.wheel.cursor==1 && !e.dragging);
     ip_editor_open(&e,"192.168.0.1",NULL,NULL,0);
     assert(tap(100,209)==IP_REDRAW && e.wheel.octet[0]==193);
     assert(tap(100,375)==IP_REDRAW && e.wheel.octet[0]==192);

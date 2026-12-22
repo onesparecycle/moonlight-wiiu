@@ -21,6 +21,7 @@ typedef struct {
     int selected;
     unsigned edited;
     bool dragging;
+    uint32_t touch_ms;
     uint8_t pad[4];
     unsigned filled;
     int pad_index, key, digits, number;
