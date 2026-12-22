@@ -43,3 +43,13 @@ int job_run(int (*fn)(void*), void *data, bool interrupt_stream) {
   SDL_WaitThread(thread, NULL);
   return op.result;
 }
+
+bool job_begin_rollback(void) {
+  if (exiting || !job_cancelled()) return false;
+  job_reset();
+  return true;
+}
+
+void job_end_rollback(void) {
+  atomic_store(&cancelled, true);
+}

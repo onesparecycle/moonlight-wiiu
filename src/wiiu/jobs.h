@@ -7,3 +7,8 @@ void job_reset(void);
 bool job_cancelled(void);
 bool job_exiting(void);
 int job_run(int (*fn)(void*), void *data, bool interrupt_stream);
+
+// Permit one short unpair request after a user cancellation, once the
+// interrupted worker has joined. No new requests during ProcUI shutdown.
+bool job_begin_rollback(void);
+void job_end_rollback(void);

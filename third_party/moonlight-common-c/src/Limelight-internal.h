@@ -24,7 +24,12 @@ extern CONNECTION_LISTENER_CALLBACKS ListenerCallbacks;
 extern DECODER_RENDERER_CALLBACKS VideoCallbacks;
 extern AUDIO_RENDERER_CALLBACKS AudioCallbacks;
 extern int NegotiatedVideoFormat;
+#ifdef __WIIU__
+#include <stdatomic.h>
+extern _Atomic bool ConnectionInterrupted;
+#else
 extern volatile bool ConnectionInterrupted;
+#endif
 extern bool HighQualitySurroundSupported;
 extern bool HighQualitySurroundEnabled;
 extern OPUS_MULTISTREAM_CONFIGURATION NormalQualityOpusConfig;

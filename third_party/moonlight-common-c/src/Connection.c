@@ -2,7 +2,11 @@
 
 static int stage = STAGE_NONE;
 static ConnListenerConnectionTerminated originalTerminationCallback;
+#ifdef __WIIU__
+static _Atomic bool alreadyTerminated;
+#else
 static bool alreadyTerminated;
+#endif
 static PLT_THREAD terminationCallbackThread;
 static int terminationCallbackErrorCode;
 
@@ -17,7 +21,11 @@ CONNECTION_LISTENER_CALLBACKS ListenerCallbacks;
 DECODER_RENDERER_CALLBACKS VideoCallbacks;
 AUDIO_RENDERER_CALLBACKS AudioCallbacks;
 int NegotiatedVideoFormat;
+#ifdef __WIIU__
+_Atomic bool ConnectionInterrupted;
+#else
 volatile bool ConnectionInterrupted;
+#endif
 bool HighQualitySurroundSupported;
 bool HighQualitySurroundEnabled;
 OPUS_MULTISTREAM_CONFIGURATION NormalQualityOpusConfig;
@@ -164,15 +172,15 @@ static void ClInternalConnectionTerminated(int errorCode)
         return;
     }
 
-    terminationCallbackErrorCode = errorCode;
-    alreadyTerminated = true;
-
 #ifdef __WIIU__
+    if (atomic_exchange(&alreadyTerminated, true)) return;
     // The Wii U listener only publishes two atomics. Running it inline lets
     // LiStopConnection join its producer before the next connection starts.
     originalTerminationCallback(errorCode);
     return;
 #endif
+    terminationCallbackErrorCode = errorCode;
+    alreadyTerminated = true;
     // Invoke the termination callback on a separate thread
     err = PltCreateThread("AsyncTerm", terminationCallbackThreadFunc, NULL, &terminationCallbackThread);
     if (err != 0) {

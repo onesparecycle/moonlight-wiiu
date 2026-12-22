@@ -18,6 +18,9 @@
  */
 
 #include "http.h"
+#ifdef __WIIU__
+#include "jobs.h"
+#endif
 #include "xml.h"
 #include "mkcert.h"
 #include "client.h"
@@ -295,6 +298,7 @@ int gs_pair(GS_CLIENT hnd, PSERVER_DATA server, const char *pin) {
     int ret = GS_OK;
     char *result = NULL;
     char url[5120];
+    bool pair_attempted = false;
     HTTP_DATA *data = NULL;
 
     mbedtls_entropy_context entropy;
@@ -345,6 +349,7 @@ int gs_pair(GS_CLIENT hnd, PSERVER_DATA server, const char *pin) {
     construct_url(hnd, url, sizeof(url), false, server->serverInfo.address, "pair",
                   "devicename=roth&updateState=1&phrase=getservercert&salt=%s&clientcert=%s", salt_hex, hnd->cert_hex);
     data = http_data_alloc();
+    pair_attempted = true;
 
     if ((ret = http_request(hnd->http, url, data)) != GS_OK) {
         gs_set_error(ret, "Failed to request pairing. Check connection.");
@@ -585,8 +590,19 @@ int gs_pair(GS_CLIENT hnd, PSERVER_DATA server, const char *pin) {
     server->paired = true;
 
     cleanup:
-    if (ret != GS_OK) {
-        gs_unpair(hnd, server);
+    if (ret != GS_OK && pair_attempted) {
+#ifdef __WIIU__
+        if (job_cancelled()) {
+            if (job_begin_rollback()) {
+                gs_set_timeout(hnd, 2);
+                gs_unpair(hnd, server);
+                job_end_rollback();
+            }
+        } else
+#endif
+        {
+            gs_unpair(hnd, server);
+        }
     }
 
     if (result != NULL) {
