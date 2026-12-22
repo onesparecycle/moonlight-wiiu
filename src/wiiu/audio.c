@@ -18,6 +18,7 @@
  */
 
 #include "wiiu.h"
+#include "metrics.h"
 
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_audio.h>
@@ -30,36 +31,56 @@ static short* pcmBuffer;
 static int samplesPerFrame;
 static SDL_AudioDeviceID dev;
 static int channelCount;
+static uint32_t bytesPerSecond, queueLimit;
+static void sdl_renderer_cleanup(void);
 
 static int sdl_renderer_init(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURATION opusConfig, void* context, int arFlags) {
   int rc;
   decoder = opus_multistream_decoder_create(opusConfig->sampleRate, opusConfig->channelCount, opusConfig->streams, opusConfig->coupledStreams, opusConfig->mapping, &rc);
 
+  if (!decoder) {
+    metrics_event("opus_init_error", rc);
+    return -1;
+  }
   channelCount = opusConfig->channelCount;
   samplesPerFrame = opusConfig->samplesPerFrame;
   pcmBuffer = malloc(sizeof(short) * channelCount * samplesPerFrame);
-  if (pcmBuffer == NULL)
+  if (pcmBuffer == NULL) {
+    metrics_event("audio_alloc_error", 1);
+    sdl_renderer_cleanup();
     return -1;
+  }
 
   SDL_AudioSpec want, have;
   SDL_zero(want);
   want.freq = opusConfig->sampleRate;
-  want.format = AUDIO_S16LSB;
+  want.format = AUDIO_S16SYS; // Opus writes native-endian signed samples.
   want.channels = opusConfig->channelCount;
-  want.samples = 4096;
+  want.samples = media_config.audio_samples;
 
-  dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, SDL_AUDIO_ALLOW_FORMAT_CHANGE);
+  dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, SDL_AUDIO_ALLOW_SAMPLES_CHANGE);
   if (dev == 0) {
     printf("Failed to open audio: %s\n", SDL_GetError());
+    metrics_event("sdl_open_error", 1);
+    sdl_renderer_cleanup();
     return -1;
-  } else {
-    SDL_PauseAudioDevice(dev, 0);  // start audio playing.
   }
+
+  bytesPerSecond = have.freq * have.channels * sizeof(short);
+  queueLimit = (uint64_t)bytesPerSecond * media_config.audio_queue_ms / 1000;
+  // A tiny cap combined with a large SDL period would cause constant starvation.
+  uint32_t minBytes = 2 * have.samples * have.channels * sizeof(short);
+  if (queueLimit && queueLimit < minBytes)
+    queueLimit = minBytes;
+  metrics_event("audio_period_samples", have.samples);
+  metrics_event("audio_rate_hz", have.freq);
+  metrics_event("audio_limit_ms", (uint64_t)queueLimit * 1000 / bytesPerSecond);
+  SDL_PauseAudioDevice(dev, 0);
 
   return 0;
 }
 
-static void sdl_renderer_cleanup() {
+static void sdl_renderer_cleanup(void) {
   if (decoder != NULL) {
     opus_multistream_decoder_destroy(decoder);
     decoder = NULL;
@@ -77,11 +98,22 @@ static void sdl_renderer_cleanup() {
 }
 
 static void sdl_renderer_decode_and_play_sample(char* data, int length) {
-  int decodeLen = opus_multistream_decode(decoder, data, length, pcmBuffer, samplesPerFrame, 0);
+  int decodeLen = opus_multistream_decode(decoder, (const unsigned char*)data, length, pcmBuffer, samplesPerFrame, 0);
   if (decodeLen > 0) {
-    SDL_QueueAudio(dev, pcmBuffer, decodeLen * channelCount * sizeof(short));
+    uint32_t bytes = decodeLen * channelCount * sizeof(short);
+    uint32_t queued = SDL_GetQueuedAudioSize(dev);
+    // Always decode Opus to keep predictor state. Drop only the surplus PCM
+    // packet rather than emptying the device queue and causing an underrun.
+    bool trimmed = queueLimit && queued + bytes > queueLimit;
+    if (!trimmed) {
+      if (SDL_QueueAudio(dev, pcmBuffer, bytes) != 0)
+        metrics_event("sdl_queue_error", 1);
+      else
+        queued += bytes;
+    }
+    metrics_audio((uint64_t)queued * 1000 / bytesPerSecond, trimmed);
   } else {
-    printf("Opus error from decode: %d\n", decodeLen);
+    metrics_event("opus_decode_error", decodeLen);
   }
 }
 
