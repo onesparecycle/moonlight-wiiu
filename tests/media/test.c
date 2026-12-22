@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <Limelight.h>
+#include <assert.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifdef NDEBUG
+#error Enable assertions for this test
+#endif
+
+// The test runner includes the actual production functions at client.inc.
+// Mocked API calls make the order of decoder, renderer and input steps explicit.
+typedef struct { struct { void *image; } surface; } GX2Texture;
+typedef int OSFastMutex;
+typedef int OSEvent;
+typedef int SDL_AudioDeviceID;
+#define OSFastMutex_Lock(x) ((void)0)
+#define OSFastMutex_Unlock(x) ((void)0)
+#define OSResetEvent(x) ((void)0)
+#define OSSignalEvent(x) ((void)0)
+#define OSWaitEventWithTimeout(e,t) ((void)0)
+#define WHBGfxBeginRenderTV() ((void)0)
+#define WHBGfxClearColor(...) ((void)0)
+#define WHBGfxFinishRenderTV() ((void)0)
+#define WHBGfxBeginRenderDRC() ((void)0)
+#define WHBGfxFinishRenderDRC() ((void)0)
+#define WHBGfxFinishRender() ((void)0)
+#define draw_video(tex,drc) ((drc) ? ++drawDRC : ++drawTV)
+#define STATE_STOP_STREAM 7
+#define millis() LiGetMillis()
+#define VPAD_CHAN_0 0
+#define VPADStopMotor(x) (motor = 0)
+#define H264_ERROR_INVALID_SLICEHEADER 61
+#define H264_ERROR_INVALID_PPS 24
+#define H264_ERROR_INVALID_SPS 26
+
+static uint64_t now;
+static int dropped, status, decoderRc, sent, motor;
+static int disable_gamepad, state, drawTV, drawDRC, lastFrame;
+static uint32_t audioBytes, audioMs, audioTrims;
+static int nextFrameOnWait;
+static int VPADControlMotor(int c, uint8_t* pattern, int len)
+{
+  assert(c == 0 && len == 120);
+  motor = pattern[0];
+  return 0;
+}
+static void metrics_event(const char* label, int value) {}
+static void metrics_drop(uint32_t count) { dropped += count; }
+static uint64_t metrics_us(void) { return now * 1000; }
+uint64_t LiGetMillis(void) { return now; }
+static void metrics_decode(PDECODE_UNIT du, uint64_t m, uint64_t u, int s) { status = s; }
+static void metrics_present(uint32_t frame, uint64_t start, uint64_t ready) { lastFrame = frame; }
+static void metrics_audio(uint32_t ms, bool trimmed) { audioMs = ms; audioTrims += trimmed; }
+static int H264DECExecute(void *d, void *b) { return decoderRc; }
+static int H264DECSetBitstream(void *d, uint8_t *b, int len, int z) { return 0; }
+int LiSendMultiControllerEvent(short c, short m, int flags, unsigned char l, unsigned char r,
+                               short x, short y, short u, short v)
+{
+  ++sent;
+  return 0;
+}
+#define opus_multistream_decode(d,buf,n,out,frames,fec) (frames)
+static uint32_t SDL_GetQueuedAudioSize(int d) { return audioBytes; }
+static int SDL_QueueAudio(int d, const void* data, uint32_t bytes)
+{
+  audioBytes += bytes;
+  return 0;
+}
+static void WHBGfxBeginRender(void);
+void wiiu_reset_rumble(void);
+
+#include "client.inc"
+
+// Simulate a newer frame decoded during the preceding display flip.
+static void WHBGfxBeginRender(void)
+{
+  if (nextFrameOnWait) {
+    yuv_texture_t *tex = wiiu_acquire_texture(textures);
+    assert(tex);
+    tex->frame_number = nextFrameOnWait;
+    nextFrameOnWait = 0;
+    wiiu_queue_frame(tex);
+  }
+}
+
+static void test_input(void)
+{
+  wiiu_media_options(1, 1111, 700, true, true, true, true);
+  assert(media_config.input_poll_ms == 8);
+  assert(media_config.audio_samples == 1024);
+  assert(media_config.audio_queue_ms == 60);
+  wiiu_rumble(0, 0xffff, 0);
+  update_rumble();
+  assert(motor == 0);
+  activeMask = 1;
+  send_pad(0, 2, 0, 0, 0, 0, 0, 0);
+  assert(sent == 0);
+  wiiu_media_options(4, 512, 0, false, false, false, true);
+  wiiu_rumble(1, 0xffff, 1);
+  update_rumble();
+  assert(motor == 0);
+  wiiu_rumble(0, 0xffff, 0);
+  update_rumble();
+  assert(motor == 0xff);
+  wiiu_rumble(0, 0, 0);
+  update_rumble();
+  assert(motor == 0);
+  now = 100;
+  send_pad(0, 2, 0, 0, 0, 0, 0, 0);
+  assert(sent == 1);
+  now += 8;
+  send_pad(0, 2, 0, 0, 0, 0, 0, 0);
+  assert(sent == 1);
+  now++;
+  send_pad(0, 0, 0, 0, 0, 0, 0, 0);
+  assert(sent == 2);
+  now += 50;
+  send_pad(0, 0, 0, 0, 0, 0, 0, 0);
+  assert(sent == 3);
+  assert(!request_exit(4, true, false));
+  now += 2999;
+  assert(!request_exit(4, true, false));
+  now++;
+  assert(request_exit(4, true, false));
+  assert(state == STATE_STOP_STREAM);
+  assert(!request_exit(2, false, true));
+  now += 749;
+  assert(!request_exit(2, false, true));
+  now++;
+  assert(request_exit(2, false, true));
+}
+
+static void test_audio(void)
+{
+  samplesPerFrame = 240;
+  channelCount = 2;
+  bytesPerSecond = 48000 * channelCount * sizeof(short);
+  queueLimit = bytesPerSecond / 20;
+  for (int i = 0; i < 10; ++i)
+    sdl_renderer_decode_and_play_sample(NULL, 0);
+  assert(audioBytes == queueLimit && audioMs == 50 && !audioTrims);
+  sdl_renderer_decode_and_play_sample(NULL, 0);
+  assert(audioBytes == queueLimit && audioMs == 50 && audioTrims == 1);
+  queueLimit = 0;
+  sdl_renderer_decode_and_play_sample(NULL, 0);
+  assert(audioMs == 55 && audioTrims == 1);
+}
+
+static void test_presentation(void)
+{
+  for (int latest = 0; latest <= 1; ++latest) {
+    wiiu_media_options(8, 1024, 60, latest, latest, false, false);
+    wiiu_reset_frames();
+    drawTV = drawDRC = 0;
+    yuv_texture_t *tex = wiiu_acquire_texture(textures);
+    tex->frame_number = 1;
+    wiiu_queue_frame(tex);
+    nextFrameOnWait = 2;
+    wiiu_stream_draw();
+    assert(lastFrame == (latest ? 2 : 1));
+    assert(drawDRC == 1 && drawTV == !latest);
+    if (!latest) wiiu_stream_draw();
+    assert(lastFrame == 2 && !readyCount);
+    for (unsigned i = 3; i <= 8; ++i) {
+      tex = wiiu_acquire_texture(textures);
+      tex->frame_number = i;
+      wiiu_queue_frame(tex);
+      wiiu_stream_draw();
+    }
+    assert(drawDRC == (latest ? 7 : 8) && drawTV == (latest ? 0 : 8));
+  }
+}
+
+static void test_decode(void)
+{
+  decodebuffer = malloc(DECODER_BUFFER_SIZE + 64);
+  LENTRY entry = {.length = DECODER_BUFFER_SIZE, .data = calloc(1, DECODER_BUFFER_SIZE)};
+  DECODE_UNIT du = {.fullLength = DECODER_BUFFER_SIZE + 1, .bufferList = &entry};
+  assert(wiiu_decoder_submit_decode_unit(&du) == DR_NEED_IDR && status == 1);
+  --du.fullLength;
+  assert(wiiu_decoder_submit_decode_unit(&du) == DR_OK && status == 0);
+  assert(readyCount == 1);
+  wiiu_release_texture(take_oldest());
+  --du.fullLength;
+  assert(wiiu_decoder_submit_decode_unit(&du) == DR_NEED_IDR && status == 2);
+  entry.length = du.fullLength = 1;
+  decoderRc = H264_ERROR_INVALID_SLICEHEADER;
+  assert(wiiu_decoder_submit_decode_unit(&du) == DR_NEED_IDR && status == 2);
+  assert(!readyCount);
+  decoderRc = 0;
+  for (int latest = 0; latest <= 1; latest++) {
+    wiiu_reset_frames();
+    media_config.latest_frame = latest;
+    yuv_texture_t* rendering = NULL;
+    unsigned presented = 0, frozen = 0;
+    dropped = 0;
+    for (unsigned i = 1; i <= 200000; i++) {
+      du.frameNumber = i;
+      assert(wiiu_decoder_submit_decode_unit(&du) == DR_OK && status == 0);
+      assert(readyCount >= 1 && readyCount <= (latest ? 1 : 2));
+      if (rendering) {
+        assert(rendering->in_use && rendering->frame_number == frozen);
+        if (rand() % 2) {
+          wiiu_release_texture(rendering);
+          rendering = NULL;
+        }
+      }
+      if (!rendering && rand() % 2) {
+        rendering = take_oldest();
+        frozen = rendering->frame_number;
+        assert(frozen == i || (!latest && frozen == i - 1));
+        presented++;
+      }
+      assert(dropped + presented + readyCount == i);
+    }
+    if (rendering) wiiu_release_texture(rendering);
+    while (readyCount) wiiu_release_texture(take_oldest());
+    for (unsigned i = 0; i < NUM_BUFFERS; i++) assert(!textures[i].in_use);
+  }
+  free(entry.data);
+  free(decodebuffer);
+}
+
+int main(void)
+{
+  test_input();
+  test_audio();
+  test_presentation();
+  test_decode();
+  puts("PASS 400000 frame transitions, IDR recovery, texture ownership, FIFO/latest, "
+       "GamePad-only output, audio queue, input shortcuts, view-only mode and rumble.");
+  return 0;
+}
