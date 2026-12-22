@@ -53,7 +53,12 @@ static void first_run(void) {
     c.address=strdup("");
     KEY(MINUS); assert(is_error);
     KEY(ZR); assert(state==STATE_DISCONNECTED);
-    KEY(A); KEY(X); assert(page==ADDRESS);
+    KEY(A); KEY(X); assert(page==KEYBOARD);
+    KEY(RIGHT); KEY(X); assert(!strcmp(host_text,"w"));
+    KEY(DOWN); KEY(LEFT); KEY(X); assert(!strcmp(host_text,"wa"));
+    KEY(Y); assert(!strcmp(host_text,"w"));
+    KEY(MINUS); assert(!*host_text);
+    KEY(B); assert(page==ADDRESS);
     KEY(B); free(c.address);
     c.address=strdup("999.0.-1.8");
     KEY(Y); assert(!octet[0] && !octet[2]); KEY(B);
@@ -97,8 +102,12 @@ static void applications(void) {
     fixture=MANY;
     KEY(X); assert(app_count==8 && app_index==0);
     shot("apps-list");
-    KEY(UP); assert(app_index==7);
-    KEY(DOWN); assert(!app_index);
+    KEY(LEFT); assert(app_index==7);
+    KEY(RIGHT); assert(!app_index);
+    KEY(DOWN); assert(app_index==3);
+    KEY(RIGHT); assert(app_index==4);
+    KEY(UP); assert(app_index==1);
+    KEY(LEFT); assert(!app_index);
     KEY(R); assert(app_index==6);
     KEY(R); assert(app_index==7); shot("apps-last");
     KEY(L); assert(app_index==1);

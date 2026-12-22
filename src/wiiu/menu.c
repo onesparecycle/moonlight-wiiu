@@ -25,6 +25,7 @@ static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS } page;
 static int row, octet[4], cursor, app_count, app_index;
 static bool dirty = true, unsaved;
 static char host_text[256];
+static int key_row, key_col;
 static struct { int x, width; uint32_t button; } footer_targets[6];
 static int footer_count;
 static PAPP_LIST apps;
@@ -323,6 +324,7 @@ static void edit_address(PCONFIGURATION c)
         octet[0] = 192; octet[1] = 168; octet[2] = 1; octet[3] = 100;
     }
     for (int i = 0; i < 4; i++) if (octet[i] > 255 || octet[i] < 0) octet[i] = 0;
+    key_row = key_col = 0;
     cursor = 3;
     snprintf(host_text, sizeof(host_text), "%s", c->address ? c->address : "");
     page = ADDRESS;
@@ -347,7 +349,7 @@ static void draw_address(void)
     Font_Box(64, 516, 260, 46, 10, EDGE);
     centered(64, 549, 27, 260, INK, "- 1");
     Font_Box(600, 500, 300, 58, 12, HILITE);
-    centered(600, 540, 27, 300, TAG, "Hostname keyboard");
+    centered(600, 540, 27, 300, TAG, "X   Keyboard");
     label(930, 538, 23, 280, MUTED, "L / R: -10 / +10");
     const struct key_hint keys[] = {{"A", "Apply and connect"}, {"B", "Cancel"}};
     footer(keys, COUNT(keys));
@@ -384,19 +386,41 @@ static void draw_keyboard(void)
     centered(1050, 230, 25, 168, TAG, "Clear");
     for (int y=0; y<4; ++y) for (int x=0; keyboard_rows[y][x]; ++x) {
         char key[2] = {keyboard_rows[y][x], 0};
-        Font_Box(64+x*115, 270+y*70, 100, 58, 10, CARD);
-        centered(64+x*115, 311+y*70, 30, 100, INK, key);
+        bool focused = x==key_col && y==key_row;
+        Font_Box(64+x*115, 270+y*70, 100, 58, 10, focused ? TAG : CARD);
+        centered(64+x*115, 311+y*70, 30, 100, focused ? BASE : INK, key);
     }
     Font_Box(1100, 550, 118, 45, 10, HILITE);
     centered(1100, 582, 22, 118, TAG, "Delete");
-    label(65, 584, 23, 1000, is_error ? WARNING : MUTED, "%s", is_error && *message_buffer ? message_buffer : "Tap keys to enter a name, such as sunshine.local.");
-    const struct key_hint keys[] = {{"A", "Apply and connect"}, {"B", "Cancel"}};
+    label(65, 584, 23, 1000, is_error ? WARNING : MUTED, "%s", is_error && *message_buffer ? message_buffer : "Tap a key or move with the D-pad and type with X.");
+    const struct key_hint keys[] = {{"A", "Apply"}, {"X", "Type"}, {"Y", "Delete"}, {"-", "Clear"}, {"B", "Back"}};
     footer(keys, COUNT(keys));
+}
+
+static void keyboard_input(PCONFIGURATION c, uint32_t buttons)
+{
+    size_t n = strlen(host_text);
+    if (buttons & VPAD_BUTTON_B) { page=ADDRESS; notice("",false); return; }
+    if (buttons & VPAD_BUTTON_A) { apply_host(c, host_text); return; }
+    if (buttons & VPAD_BUTTON_MINUS) *host_text = 0;
+    if ((buttons & VPAD_BUTTON_Y) && n) host_text[n-1] = 0;
+    if (buttons & VPAD_BUTTON_UP) key_row = (key_row+3)%4;
+    if (buttons & VPAD_BUTTON_DOWN) key_row = (key_row+1)%4;
+    int length = (int)strlen(keyboard_rows[key_row]);
+    if (key_col >= length) key_col = length - 1;
+    if (buttons & VPAD_BUTTON_LEFT) key_col = (key_col + length - 1)%length;
+    if (buttons & VPAD_BUTTON_RIGHT) key_col = (key_col + 1)%length;
+    if ((buttons & VPAD_BUTTON_X) && n+1 < sizeof(host_text)) {
+        host_text[n] = keyboard_rows[key_row][key_col];
+        host_text[n+1] = 0;
+    }
+    notice("",false);
 }
 
 static void address_input(PCONFIGURATION c, uint32_t buttons)
 {
     if (buttons & VPAD_BUTTON_B) page = HOME;
+    else if (buttons & VPAD_BUTTON_X) { page=KEYBOARD; notice("",false); }
     else if (buttons & VPAD_BUTTON_LEFT) cursor = (cursor+3)%4;
     else if (buttons & VPAD_BUTTON_RIGHT) cursor = (cursor+1)%4;
     else if (buttons & VPAD_BUTTON_UP) octet[cursor] = (octet[cursor]+1)%256;
@@ -597,12 +621,20 @@ static void draw_apps(PCONFIGURATION c)
         bool active = i == app_index;
         Font_Box(x, y, 372, 178, 15, active ? HILITE : CARD);
         if (active) Font_Box(x, y+15, 6, 148, 3, TAG);
-        // Reserved artwork tile: a distinct placeholder until art is available.
-        Font_Box(x+20, y+23, 84, 84, 12, EDGE);
+        const char *name = p->name && *p->name ? p->name : "(untitled)";
+        static const unsigned shades[] = {0x306262,0x514575,0x315584,0x784353,0x665234,0x385366};
+        Font_Box(x+20, y+23, 84, 84, 14, shades[slot]);
         const uint8_t *art = artwork_get(slot);
         if (art) Font_Image(x+20, y+23, 84, 84, art);
-        else centered(x+20, y+76, 35, 84, MUTED, "M");
-        const char *name = p->name && *p->name ? p->name : "(untitled)";
+        else {
+            // Complete first UTF-8 code point, even when the name is non-Latin.
+            size_t len=1;
+            while (len < 4 && (name[len] & 0xC0)==0x80) ++len;
+            char initial[5]={0};
+            memcpy(initial,name,len);
+            if ((unsigned char)initial[0] <= 32 || !p->name || !*p->name) strcpy(initial,"?");
+            centered(x+20, y+80, 42, 84, INK, initial);
+        }
         char short_name[256];
         snprintf(short_name, sizeof(short_name), "%s", name);
         size_t fit = Font_Fit(25, 235, short_name);
@@ -629,8 +661,12 @@ static void draw_apps(PCONFIGURATION c)
 static void apps_input(PCONFIGURATION c, uint32_t buttons)
 {
     if (buttons & VPAD_BUTTON_B) menu_close();
-    else if (buttons & VPAD_BUTTON_DOWN) app_index = (app_index + 1) % app_count;
-    else if (buttons & VPAD_BUTTON_UP) app_index = (app_index + app_count - 1) % app_count;
+    else if (buttons & VPAD_BUTTON_RIGHT) app_index = (app_index+1)%app_count;
+    else if (buttons & VPAD_BUTTON_LEFT) app_index = (app_index+app_count-1)%app_count;
+    else if (buttons & VPAD_BUTTON_DOWN)
+        app_index = app_index+3 < app_count ? app_index+3 : (app_index+1)%app_count;
+    else if (buttons & VPAD_BUTTON_UP)
+        app_index = app_index>=3 ? app_index-3 : (app_index+app_count-1)%app_count;
     else if (buttons & VPAD_BUTTON_L) app_index = app_index > 6 ? app_index-6 : 0;
     else if (buttons & VPAD_BUTTON_R) app_index = app_index+6 < app_count ? app_index+6 : app_count-1;
     else if (buttons & VPAD_BUTTON_A) {
@@ -726,8 +762,7 @@ static uint32_t touch_input(PCONFIGURATION c, int x, int y)
         else if (inside(x,y,1100,550,118,45)) { size_t n=strlen(host_text); if (n) host_text[n-1]=0; }
         else for (int r=0; r<4; ++r) for (int k=0; keyboard_rows[r][k]; ++k)
             if (inside(x,y,64+k*115,270+r*70,100,58)) {
-                size_t n=strlen(host_text);
-                if (n+1<sizeof(host_text)) { host_text[n]=keyboard_rows[r][k]; host_text[n+1]=0; }
+                key_row=r; key_col=k; return VPAD_BUTTON_X;
             }
         notice("", false);
     } else if (page == OPTIONS) {
@@ -758,7 +793,7 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
         switch (page) {
             case HOME: home_input(c, client, server, buttons); break;
             case ADDRESS: address_input(c, buttons); break;
-            case KEYBOARD: if (buttons & VPAD_BUTTON_B) page=ADDRESS; else if (buttons & VPAD_BUTTON_A) apply_host(c, host_text); break;
+            case KEYBOARD: keyboard_input(c, buttons); break;
             case APPS: apps_input(c, buttons); break;
             case OPTIONS: options_input(c, buttons); break;
         }
