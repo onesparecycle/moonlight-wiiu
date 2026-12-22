@@ -34,7 +34,7 @@ Each streaming attempt gets a timestamped filename prefix in console time. Numer
 - `logs = 1` saves `-events.csv` for session settings, connection stages, diagnostics and termination, plus `-summary.csv` for periodic statistics. Use `window_us` to normalize counts. A partial final window is expected. P95 is the nearest rank among up to the latest 256 samples per window.
 - `logs = 2` also saves `-frames.csv` up to approximately 32 MiB per session. At the cap, summary and event logging continue. Move old files off the card periodically. The client does not delete logs.
 
-Frame rows use a shared frame number. Decode status 0 means success, 1 means oversized and 2 means another decode failure. Zero host processing time can mean the server supplied no value. The inspector omits such host samples. Complete rows report in microseconds except the explicitly marked millisecond and tenth-millisecond columns. The frame trace permits exact percentiles over the recorded samples. Decoded-to-present time can overlap GX2 wait and draw. Do not add these columns together.
+Frame rows use a shared frame number. Decode status 0 means success, 1 means oversized. Status 2 means a decode failure, 3 a deliberate backlog refresh and 4 an accepted input with pending output. Zero host processing time can mean the server supplied no value. The inspector omits such host samples. Complete rows report in microseconds except the explicitly marked millisecond and tenth-millisecond columns. The frame trace permits exact percentiles over the recorded samples. Decoded-to-present time can overlap GX2 wait and draw. Do not add these columns together.
 
 A background writer periodically drains a 2,048-entry ring and flushes about once a second. If it falls behind, the client counts discarded telemetry in `telemetry_lost`. These records differ from the actual presentation drops in `dropped`. An interrupted session can lose recent writes. A frozen display also freezes its overlay because the HUD is rendered with video frames.
 
@@ -50,3 +50,13 @@ The events file also records the packet size after Moonlight LAN/WAN selection, 
 - `stage_failed` and `stage_error` identify a failed start. Stage names are in third_party/moonlight-common-c/src/Connection.c. Compare `terminated`, `control_error` and `video_socket_error` against the host log. Error 5 alone does not establish a codec failure.
 
 Logging starts at a stream attempt. Host lookup and pairing happen earlier and are intentionally excluded. The code only saves specific labels and numbers. Session filenames use the console clock. If SD shows ERR, check free space, write protection and the clock. Host and console time need not agree for elapsed measurements.
+
+## RC2 and later
+
+B cancels Sunshine host operations cooperatively. A slow resolver or socket operation can delay the return to Home. An interrupted pairing attempt gets a short best-effort cleanup unless the system is exiting. If a PIN request lingers, dismiss it on the host. A game launched before cancellation can remain open.
+
+The first returned H.264 picture records output dimensions, stride, status and GX2 pitch. A missing first callback keeps one target reserved until a later callback confirms the destination. An additional missing or inconsistent output flushes pending targets and requests a keyframe. Correlate output_pending, unconfirmed_output, decoder_setup_error and decoder_error_frame with the screen. Validate both 854 × 480 and 1280 × 720 on the console. Record any black screen and revert to RC1 if necessary.
+
+The optional backlog_ms guard triggers only on Sunshine. Three consecutive late P frames must each have two or more other pending frames. The client then requests a reference refresh with a one-second cooldown. Compare logs at zero and 50 ms. The newest-frame switch operates after decode and works independently.
+
+The input worker sends one neutral GamePad report after a 100 ms gap. pad_gap_ms measures delays over 25 ms between fresh reports. The adaptive option temporarily shortens a slower poll interval to 4 ms for 500 ms after activity. An audio_queue_empty observation means SDL had no queued bytes after playback began. It cannot prove a physical underrun. sd_flush_us times explicit periodic flushes on the writer thread and excludes buffered writes elsewhere. Steam now drains audio independently of video.

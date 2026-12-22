@@ -1,0 +1,33 @@
+#!/bin/bash
+# Host suite. Pass an output directory to keep the menu previews and gcov files.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export MBEDTLS_DIR=${MBEDTLS_DIR:-"$PWD/../mbed-host"}
+export ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=0}
+export UBSAN_OPTIONS=halt_on_error=1
+for lib in mbedcrypto mbedx509; do
+    test -f "$MBEDTLS_DIR/library/lib$lib.a" || {
+        echo 'Set MBEDTLS_DIR to a built mbedTLS 2.28.x source tree.' >&2
+        exit 1
+    }
+done
+san="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie"
+sh tests/config/run.sh
+sh tests/jobs/run.sh
+sh tests/jobs/http.sh
+python3 tools/check_donors.py
+bash tests/session/run.sh
+sh tests/pairing/run.sh
+sh tests/touch/run.sh
+CFLAGS="$san" python3 tests/media/run.py
+CFLAGS="$san" python3 tests/telemetry/test.py
+CFLAGS=-fsanitize=undefined python3 tests/dsu/test_wire.py
+CFLAGS="$san" sh tests/dsu_net/run.sh
+sh tests/dsu_pad/run.sh
+CFLAGS="$san" sh experimental/steam/check.sh
+sh tests/steam/pad.sh
+bash tests/steam/interop.sh
+timeout 30s sh tests/steam/transport.sh
+timeout 30s sh tests/steam/lifecycle.sh
+bash tests/menu/run.sh "${1:-}"
+echo "RC host checks passed"

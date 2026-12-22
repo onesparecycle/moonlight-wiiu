@@ -4,7 +4,7 @@
 #define _GNU_SOURCE
 #endif
 
-#define VERSION_STRING "RC1"
+#define VERSION_STRING "RC2"
 
 enum {
   STATE_INVALID,

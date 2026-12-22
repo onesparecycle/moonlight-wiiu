@@ -1,8 +1,10 @@
-# Moonlight Ultimate RC1 for Wii U
+# Moonlight Ultimate RC2 for Wii U
 
-**One Aroma app for Sunshine, optional DSU input and experimental Steam Remote Play.** Use A for Sunshine or ZR for a separately paired Steam host. Start with the [WUHB](releases/Ultimate-RC1/moonlight-ultimate-rc1.wuhb) and the [wired test plan](docs/hardware.md).
+[Roadmap through 1.0](docs/ROADMAP-1.0.md) · [Reading performance reports](docs/analysis.md) · [Candidate checks](docs/candidates.md)
 
-[Steam pairing](docs/steam.md) · [Lichii and DSU](docs/relay.md) · [Host tests and coverage](docs/validation.md) · [292 donor issues and PRs](docs/donor-steam-relay.md)
+**One Aroma app for Sunshine, optional DSU input and experimental Steam Remote Play.** Use A for Sunshine or ZR for a separately paired Steam host. Start with the [WUHB](releases/Ultimate-RC2/moonlight-ultimate-rc2.wuhb) and the [wired test plan](docs/hardware.md).
+
+[Steam pairing](docs/steam.md) · [Lichii and DSU](docs/relay.md) · [Host tests and coverage](docs/validation.md) · [294 donor issues and PRs](docs/donor-register.md)
 
 A wired GamePad test build based on [GaryOderNichts/moonlight-wiiu](https://github.com/GaryOderNichts/moonlight-wiiu/tree/760e776193f942b7d407028a8389a4f30a9331f2). Targets 854 × 480 at 60 FPS. **Hardware validation is pending.** This is an independent build.
 
@@ -10,10 +12,10 @@ A wired GamePad test build based on [GaryOderNichts/moonlight-wiiu](https://gith
 
 ## First launch
 
-Keep T01 as a control. RC1 shares moonlight-ng.conf with NG R1 and the keys folder with both earlier builds. Back them up first. The SD package supplies an example and leaves live configuration alone.
+Keep T01 as a control. RC2 shares moonlight-ng.conf with NG R1 and the keys folder with both earlier builds. Back them up first. The SD package supplies an example and leaves live configuration alone.
 
-1. Keep a backup of your current executable and configuration. Copy the WUHB to `sd:/wiiu/apps/moonlight/moonlight-ultimate-rc1.wuhb`. Keep your existing `keys/` folder. Never share the keys folder.
-2. Launch **Moonlight RC1** with Aroma. The first run can create keys. If there is no configuration file, press **Y** to edit the host IPv4 address. Left and right select the octet, up and down adjust by one and L/R adjust by ten. A applies and connects. Use a trusted local network.
+1. Keep a backup of your current executable and configuration. Copy the WUHB to `sd:/wiiu/apps/moonlight/moonlight-ultimate-rc2.wuhb`. Keep your existing `keys/` folder. Never share the keys folder.
+2. Launch **Moonlight RC2** with Aroma. The first run can create keys. If there is no configuration file, press **Y** to edit the host IPv4 address. Left and right select the octet, up and down adjust by one and L/R adjust by ten. A applies and connects. Use a trusted local network.
 3. Press **A** to pair and enter the displayed PIN in Sunshine. After pairing use **X** to choose an app. If a game is already running, A resumes it. End the host session before switching to another app.
 4. Press **−** on Home to save to SD. Press **A** to play. Hold **L + R + −** for 0.75 seconds or **HOME** for three seconds to disconnect. By default the game stays open. Disconnect normally before leaving the app so logs can finish writing.
 
@@ -44,11 +46,11 @@ docker run --rm --platform linux/amd64 -v "$PWD:/project" -w /project \
 python3 tools/verify_wuhb.py moonlight.wuhb --rpx moonlight.rpx
 ```
 
-On a devkitPro machine use `make clean && make -j4 dist`. The output contains the WUHB and an example config. For host checks run `bash tests/rc1.sh` with the dependencies in the [validation guide](docs/validation.md). This suite uses local fixtures and a loopback peer.
+On a devkitPro machine use `make clean && make -j4 dist`. The output contains the WUHB and an example config. For host checks run `bash tests/rc.sh` with the dependencies in the [validation guide](docs/validation.md). This suite uses local fixtures and a loopback peer.
 
 ## Source and credits
 
-The original Wii U client, Moonlight Embedded, Moonlight common, GameStream library, ENet, fonts/shaders and their contributors retain their respective copyrights. See [LICENSE](LICENSE) and the bundled notices. T01, NG and RC1 changes are GPL-3.0-or-later where applicable.
+The original Wii U client, Moonlight Embedded, Moonlight common, GameStream library, ENet, fonts/shaders and their contributors retain their respective copyrights. See [LICENSE](LICENSE) and the bundled notices. T01, NG and RC2 changes are GPL-3.0-or-later where applicable.
 
 - [moonlight-common-c at 046c231b](https://github.com/moonlight-stream/moonlight-common-c/tree/046c231b337e6567f06ace231c9c9e790d549ad7) includes local Wii U receive-buffer reporting, optional video buffer sizing, FEC recovery logging without synthetic loss, and a bounds check for the Opus channel map.
 - [ENet at 0032f5e7](https://github.com/cgutman/enet/tree/0032f5e750bda820fb90b25f99af65fc07ca978a) is bundled under that dependency.
