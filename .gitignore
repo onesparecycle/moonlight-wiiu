@@ -9,3 +9,10 @@ latte-assembler
 
 # will be auto-copied from 'make dist'
 dist/wiiu/apps/moonlight/moonlight.conf
+
+# Local test sessions, pairing data and backups
+**/keys/
+**/logs/
+moonlight.conf.bak
+moonlight.conf.tmp
+__pycache__/
