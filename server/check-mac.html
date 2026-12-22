@@ -1,0 +1,215 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>WarpU · Mac stream check</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#153a4d;background:#eef5f8;font:clamp(15px,1.43vw,25px)/1.4 system-ui,-apple-system,sans-serif}
+main{width:min(96%,74em);margin:1em auto}
+header,.row,.key,.levels{display:flex;align-items:center;justify-content:space-between;gap:.45em;flex-wrap:wrap}
+header{margin-bottom:.8em}h1,h2,p{margin:0}h1{font-size:1.55em;letter-spacing:-.04em}h1 b{color:#006b87;margin-right:.45em}
+h2{font-size:1.3em;letter-spacing:-.02em}h2 span{color:#087372;font-size:.8em;margin-right:.45em}
+small,.key,footer{font-size:.87em;color:#3b5f70}
+section{min-width:0;background:white;box-shadow:0 .25em .9em #163d5910;border:1px solid #d5e5ea;padding:1.1em;border-radius:1.15em}
+.panels{display:grid;grid-template-columns:1fr 2fr;gap:1em}
+.stereo{display:flex;flex-direction:column;justify-content:space-between;gap:.8em}
+.levels{display:grid;grid-template-columns:1fr 1fr}
+.levels b{border-radius:.5em;background:#e8f4f7;text-align:center;padding:.5em 0;font-size:1.4em}
+.levels .on{background:#ffca76;color:#513411;box-shadow:inset 0 0 0 .11em #ca7111}
+button,select{font:inherit;font-weight:650;border:1px solid #9bbdc9;border-radius:2em;padding:.35em .8em;cursor:pointer;background:white;color:#174e68}
+button:focus-visible,select:focus-visible{outline:3px solid #ce7700;outline-offset:3px}
+#play{background:#006b88;color:white;padding:.65em;border:0}
+#sound{min-height:1.5em;color:#005976;font-weight:600}
+#state{background:#e8f4f7;border-radius:.65em;padding:.65em .8em;margin:.7em 0;font-weight:600}
+#state.live{background:#d9f6ec;color:#006359}
+#buttons,#axes{display:grid;gap:.4em;font-variant-numeric:tabular-nums}
+#buttons{grid-template-columns:repeat(5,minmax(0,1fr))}
+.pad,.key span{font-size:.94em;border-radius:.5em;background:#edf2f5;color:#416373;font-weight:620;padding:.4em;text-align:center}
+.held,.key .held{background:#ffca76;color:#513411}
+.released,.key .released{background:#d9f6ec;color:#006359}
+#axes{grid-template-columns:1fr 1fr;column-gap:1.55em;margin:.7em 0}
+.axis{display:flex;gap:.45em;align-items:center;font-size:.95em}
+.axis strong{width:3.3em}.axis output{width:3em;text-align:right}
+.track{height:.85em;border-radius:.7em;position:relative;background:linear-gradient(90deg,#dae6eb 45%,#88dbc4 45% 55%,#dae6eb 55%);flex:1}
+.track b{position:absolute;background:#076781;top:50%;width:.85em;height:1.25em;border-radius:.4em;transform:translate(-50%,-50%)}
+.key{justify-content:flex-start}.key span{padding:.25em .5em}
+footer{padding:.7em .4em}footer p+p{margin-top:.35em}noscript{display:block;color:#a13400}
+@media(max-width:1050px){main{margin:.5em auto}section{padding:.8em}.panels{gap:.65em}header{margin-bottom:.5em}}
+@media(max-width:735px){.panels{grid-template-columns:1fr}.stereo{display:grid;grid-template-columns:1fr 1fr}.stereo h2,.stereo p,.stereo small{grid-column:1/-1}.levels b{font-size:1em}#buttons{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:450px){#axes{grid-template-columns:1fr}#buttons{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<main>
+<header><h1><b>WarpU</b>Mac stream check</h1><small>Offline · No microphone · Nothing saved</small></header>
+<noscript>Open this file in a browser with JavaScript enabled to run the checks.</noscript>
+<div class="panels">
+<section class="stereo">
+<h2><span>01</span>Listen on Wii U</h2>
+<p>Start at low volume. You should hear a low tone on the left, then a higher tone on the right.</p>
+<div class="levels"><b id="left">L</b><b id="right">R</b></div>
+<button id="play" type="button">Play stereo test</button>
+<p id="sound" role="status">Ready</p>
+<small>Keep Sunshine’s Audio Sink empty. If you hear both tones on both sides, check stereo output and try headphones on the GamePad.</small>
+</section>
+<section>
+<div class="row"><h2><span>02</span>Move the GamePad</h2><select hidden id="choose" aria-label="Controller slot"></select></div>
+<p id="state" role="status">Press a button on your GamePad.</p>
+<div id="buttons"></div>
+<div id="axes"></div>
+<div class="row"><div class="key"><span>Untested</span><span class="held">Held</span><span class="released">✓ Released</span></div><button id="reset" type="button">Reset marks</button></div>
+</section>
+</div>
+<footer>
+<p><strong>Start here.</strong> Stream Desktop in WarpU with Direct input. Open this file on the Mac. Keep the tab visible and press a GamePad button. Exercise each control, release it and check that both sticks return to the green bands (±0.10).</p>
+<p>The browser may hide controllers on local pages or report different mappings. Raw devices show numbered buttons and axes. Some axes are triggers that rest at an end. Confirm input in Steam → Settings → Controller and in the game. This page cannot measure latency or verify what the speakers played.</p>
+</footer>
+</main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const play=el('play'), sound=el('sound'), sides=[el('left'),el('right')];
+let audio=null;
+function finish(message){
+  const old=audio;
+  audio=null;
+  if(old)old.close().catch(()=>{});
+  sides.forEach(side=>side.classList.remove('on'));
+  play.textContent='Play stereo test';
+  sound.textContent=message;
+}
+play.onclick=async()=>{
+  if(audio){finish('Stopped');return}
+  let ctx;
+  try{
+    ctx=new AudioContext();
+    audio=ctx;
+    play.textContent='Stop';
+    sound.textContent='Starting…';
+    await ctx.resume();
+    if(audio!==ctx)return;
+    if(ctx.destination.maxChannelCount===1){finish('Choose a stereo output on the Mac.');return}
+    const stereo=ctx.createChannelMerger(2);
+    stereo.connect(ctx.destination);
+    const start=ctx.currentTime+.08;
+    sides.forEach((side,i)=>{
+      const tone=ctx.createOscillator(), gain=ctx.createGain(), t=start+i;
+      tone.frequency.value=i===0?440:660;
+      gain.gain.setValueAtTime(0,t);
+      gain.gain.linearRampToValueAtTime(.065,t+.055);
+      gain.gain.setValueAtTime(.065,t+.59);
+      gain.gain.linearRampToValueAtTime(0,t+.65);
+      tone.connect(gain);gain.connect(stereo,0,i);
+      tone.start(t);tone.stop(t+.66);
+      if(i===1)tone.onended=()=>{if(audio===ctx)finish('Done · Left then right')};
+    });
+    let last=-2;
+    function tick(){
+      if(audio!==ctx)return;
+      const t=ctx.currentTime-start, active=t>=0&&t<.65?0:t>=1&&t<1.65?1:-1;
+      if(last!==active){
+        sides.forEach((side,i)=>side.classList.toggle('on',i===active));
+        sound.textContent=['Left','Right'][active]||'Listen…';
+        last=active;
+      }
+      requestAnimationFrame(tick);
+    }
+    tick();
+  }catch(e){if(!ctx||ctx===audio)finish('Audio unavailable. Check your browser and output.')}
+};
+const choose=el('choose'), state=el('state'), buttons=el('buttons'), axes=el('axes');
+const names=['South','East','West','North','LB','RB','LT','RT','Back','Start','L click','R click','↑','↓','←','→','Home'];
+let slots='',layout='',pads=[],meters=[];
+function status(text,live=false){
+  if(state.textContent!==text)state.textContent=text;
+  state.classList.toggle('live',live);
+}
+function clear(){
+  if(!layout)return;
+  layout='';pads=[];meters=[];
+  buttons.replaceChildren();axes.replaceChildren();
+}
+function reset(){
+  clear();
+  if(slots){slots='';choose.replaceChildren();choose.hidden=true}
+}
+function build(pad,standard){
+  pads=Array.from(pad.buttons,(_,i)=>{
+    const node=document.createElement('span');
+    const label=(standard&&names[i])||'B'+i;
+    node.className='pad';node.textContent=label;
+    buttons.append(node);
+    return {node,label,held:false};
+  });
+  meters=Array.from(pad.axes,(_,i)=>{
+    const row=document.createElement('div');
+    row.className='axis';
+    row.innerHTML='<strong></strong><div class="track"><b></b></div><output></output>';
+    row.firstChild.textContent=(standard&&['L X','L Y','R X','R Y'][i])||'Axis '+i;
+    axes.append(row);
+    return {bar:row.querySelector('b'),num:row.lastChild};
+  });
+}
+function read(){
+  if(document.hidden)return;
+  if(typeof navigator.getGamepads!=='function'){
+    reset();status('Gamepad API unavailable. Verify in Steam or the game.');return;
+  }
+  let list;
+  try{list=Array.from(navigator.getGamepads()).filter(p=>p&&p.connected)}
+  catch(e){reset();status('Browser access blocked. Check in Steam or the game.');return}
+  const indices=list.map(p=>p.index).join(',');
+  if(indices!==slots){
+    const previous=choose.value;
+    reset();slots=indices;
+    for(const p of list)choose.add(new Option('Pad '+(p.index+1),String(p.index)));
+    if(list.some(p=>String(p.index)===previous))choose.value=previous;
+    choose.hidden=list.length<2;
+  }
+  if(!list.length){status('Press a GamePad button with this tab active.');return}
+  const pad=list.find(p=>String(p.index)===choose.value)||list[0];
+  const standard=pad.mapping==='standard';
+  const signature=[pad.index,standard,pad.buttons.length,pad.axes.length].join('/');
+  if(layout!==signature){clear();build(pad,standard);layout=signature}
+  let held=0;
+  pad.buttons.forEach((b,i)=>{
+    const item=pads[i], down=b.pressed||b.value>.05;
+    if(down)held++;
+    if(item.held===down)return;
+    item.held=down;
+    item.node.className=down?'pad held':'pad released';
+    item.node.textContent=(down?'● ':'✓ ')+item.label;
+  });
+  let offCenter=0;
+  pad.axes.forEach((x,i)=>{
+    const m=meters[i], val=Math.min(1,Math.max(-1,x));
+    if(Math.abs(val)>.10)offCenter++;
+    const label=Math.abs(val)<.005?'0.00':val.toFixed(2);
+    if(m.num.textContent===label)return;
+    m.num.textContent=label;m.bar.style.left=((val+1)*50)+'%';
+  });
+  const mode=standard?'Standard':'Raw';
+  const motion=meters.length?(offCenter?'Axes active':'Axes centered'):'No axes';
+  status(mode+' · '+held+' held · '+motion,true);
+}
+function poll(){
+  read();
+  if(layout)requestAnimationFrame(poll);
+  else setTimeout(poll,120);
+}
+el('reset').onclick=choose.onchange=()=>{clear();read()};
+window.addEventListener('gamepaddisconnected',reset);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){reset();status('Paused');if(audio)finish('Stopped')}
+  else read();
+});
+window.addEventListener('pagehide',()=>{reset();if(audio)finish('Stopped')});
+poll();
+</script>
+</body>
+</html>
