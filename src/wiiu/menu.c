@@ -25,7 +25,7 @@
 #define WARNING UI_WARNING
 #define EDGE UI_EDGE
 
-static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, COMPUTERS } page;
+static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, COMPUTERS, ABOUT, CREDITS } page;
 static Bonjour browser;
 static PcList computers;
 static bool refresh, adding_host;
@@ -217,6 +217,43 @@ static void save(PCONFIGURATION c)
     }
 }
 
+static void about(void)
+{
+    header("About WarpU    " VERSION_STRING);
+    ui_face(ui_rect(62,121,1156,465),30,UI_NORMAL);
+    label(108,192,42,1060,TAG,"The GamePad was ahead of its time.");
+    label(108,250,32,1060,INK,"Your PC can finally catch up.");
+    Font_Box(108,285,1062,2,0,EDGE);
+    label(108,343,29,1060,INK,"Our mission is best-in-class streaming for the best console.");
+    label(108,391,27,1060,MUTED,"The first target is a steady 60 FPS at 854 x 480 on the GamePad.");
+    label(108,473,27,1060,INK,"WarpU is pure vibe coding, directed by onesparecycle with Astra 6.3.");
+    label(108,525,25,1060,MUTED,"An independent homebrew fork built on Moonlight Wii U.");
+    const struct key_hint keys[]={{"B","Back"},{"A","Credits"}};
+    footer(keys,COUNT(keys));
+}
+
+static void credits(void)
+{
+    static const char *const rows[][2]={
+        {"GaryOderNichts","Moonlight Wii U, our starting point"},
+        {"Iwan Timmer & Moonlight","Embedded client and streaming libraries"},
+        {"LizardByte","Sunshine, the host we target"},
+        {"João Gabriel Santos Franco","steamlink-muos, our Steam transport base"},
+        {"Mendeln00 & Lichii","Inspiration for our GamePad relay"},
+        {"devkitPro & WUT","The toolchain and Wii U APIs"}
+    };
+    header("Thank you");
+    ui_face(ui_rect(62,119,1156,382),28,UI_NORMAL);
+    for (int i=0; i<COUNT(rows); ++i) {
+        if (i) Font_Box(103,141+i*55,1072,2,0,EDGE);
+        label(105,177+i*55,26,430,TAG,"%s",rows[i][0]);
+        label(549,177+i*55,26,632,INK,"%s",rows[i][1]);
+    }
+    centered(62,552,26,1156,MUTED,"GPLv3   /   See CREDITS.md and notices/ for authors and licenses.");
+    const struct key_hint keys[]={{"B","Back"},{"A","Home"}};
+    footer(keys,COUNT(keys));
+}
+
 static void home(PCONFIGURATION c, PSERVER_DATA server)
 {
     bool online = state == STATE_CONNECTED;
@@ -238,12 +275,13 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
     else if (c->host_count > 1)
         snprintf(title,sizeof title,"WarpU    %d / %d%s",c->host_index+1,c->host_count,unsaved ? "   *" : "");
     else snprintf(title,sizeof title,"WarpU%s",unsaved ? "    (Unsaved)" : "");
-    if (Font_TextWidth(41,title)>1040) {
-        size_t fit=Font_Fit(41,1040-Font_TextWidth(41,"..."),title);
+    if (Font_TextWidth(41,title)>660) {
+        size_t fit=Font_Fit(41,660-Font_TextWidth(41,"..."),title);
         if (fit>sizeof title-4) fit=sizeof title-4;
         strcpy(title+fit,"...");
     }
     header(title);
+    ui_action(ui_rect(1008,17,210,54),UI_NORMAL,23,"Down","About");
     ui_face(ui_rect(62,117,1156,257),27,UI_NORMAL);
     if (host) ui_action(ui_rect(868,177,308,77),UI_NORMAL,27,"Up","Computers");
     else monitor(1029,211,0x4C8FAB);
@@ -891,6 +929,7 @@ static void home_input(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server, 
 {
     bool online = state == STATE_CONNECTED;
     if (buttons & VPAD_BUTTON_UP) menu_open_hosts(c);
+    else if (buttons & VPAD_BUTTON_DOWN) page=ABOUT;
     else if (buttons & VPAD_BUTTON_PLUS) {
         draft = *c;
         draft_route = c->viewonly ? 1 : !c->dsu ? 0 : c->dsu_motion ? 3 : 2;
@@ -954,6 +993,7 @@ static uint32_t touch_input(PCONFIGURATION c, int x, int y)
         for (int i=0; i<PC_PAGE && first+i<computers.count; ++i)
             if (ui_hit(pc_tile(i),x,y)) { computers.selected=first+i; notice("",false); break; }
     } else if (page == HOME) {
+        if (inside(x,y,1008,17,210,54)) return VPAD_BUTTON_DOWN;
         if (c->address && *c->address && inside(x,y,868,177,308,77)) return VPAD_BUTTON_UP;
         if (inside(x,y,96,279,276,65)) return VPAD_BUTTON_A;
         if (c->address && *c->address && inside(x,y,926,295,208,55)) return VPAD_BUTTON_ZL;
@@ -997,6 +1037,14 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
         if (buttons) {
             dirty = true;
             switch (page) {
+                case ABOUT:
+                    if (buttons & VPAD_BUTTON_B) page=HOME;
+                    else if (buttons & VPAD_BUTTON_A) page=CREDITS;
+                    break;
+                case CREDITS:
+                    if (buttons & VPAD_BUTTON_B) page=ABOUT;
+                    else if (buttons & VPAD_BUTTON_A) page=HOME;
+                    break;
                 case COMPUTERS: computers_input(c,buttons); break;
                 case HOME: home_input(c, client, server, buttons); break;
                 case KEYBOARD: keyboard_input(c, buttons); break;
@@ -1015,6 +1063,8 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
     }
     if (dirty) {
         switch (page) {
+            case ABOUT: about(); break;
+            case CREDITS: credits(); break;
             case COMPUTERS: draw_computers(c,server); break;
             case HOME: home(c, server); break;
             case ADDRESS: ip_editor_draw(&editor); break;

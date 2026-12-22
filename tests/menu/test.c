@@ -118,6 +118,10 @@ int main(int argc,char **argv) {
     menu_pair("0378",c.address); shot("pairing"); assert(visible("0") && visible("3") && visible("7") && visible("8"));
     state=STATE_CONNECTED; s.paired=true;
     press(0); shot("ready"); assert(visible("Play") && visible("Apps"));
+    tap(1100,42); assert(page==ABOUT && visible("Credits")); shot("about");
+    tap_footer(VPAD_BUTTON_A); assert(page==CREDITS && visible("GaryOderNichts")); shot("credits");
+    KEY(B); assert(page==ABOUT); KEY(B); assert(page==HOME);
+    KEY(DOWN); KEY(A); KEY(A); assert(page==HOME && state==STATE_CONNECTED && visible("Play"));
     KEY(X); assert(page==APPS); shot("apps");
     KEY(DOWN); KEY(A); assert(!strcmp(c.app,"Test & Games"));
     KEY(PLUS); shot("stream");
