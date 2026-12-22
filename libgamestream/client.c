@@ -675,9 +675,9 @@ int gs_start_app(GS_CLIENT hnd, PSERVER_DATA server, STREAM_CONFIGURATION *confi
     bytes_to_hex((unsigned char *) config->remoteInputAesKey, rikey_hex, 16);
 
     data = http_data_alloc();
-    bool resume = server->currentGame == 0;
+    bool resume = server->currentGame != 0;
 
-    if (resume) {
+    if (!resume) {
         gs_set_timeout(hnd, 30);
     } else {
         gs_set_timeout(hnd, 120);
@@ -690,7 +690,7 @@ int gs_start_app(GS_CLIENT hnd, PSERVER_DATA server, STREAM_CONFIGURATION *confi
     int fps = is_gfe && config->fps > 60 ? 0 : config->fps;
 
     int surround_info = SURROUNDAUDIOINFO_FROM_AUDIO_CONFIGURATION(config->audioConfiguration);
-    const char *action = resume ? "launch" : "resume";
+    const char *action = resume ? "resume" : "launch";
     construct_url(hnd, url, sizeof(url), true, server->serverInfo.address, action, "appid=%d", appId);
 
     append_param(url, sizeof(url), "mode", "%dx%dx%d", config->width, config->height, fps);
@@ -713,13 +713,11 @@ int gs_start_app(GS_CLIENT hnd, PSERVER_DATA server, STREAM_CONFIGURATION *confi
     }
     strlcat(url, LiGetLaunchUrlQueryParameters(), sizeof(url));
 
-    if ((ret = http_request(hnd->http, url, data)) == GS_OK) {
-        server->currentGame = appId;
-    } else {
+    if ((ret = http_request(hnd->http, url, data)) != GS_OK) {
         goto cleanup;
     }
 
-    if ((ret = xml_status(data->memory, data->size) != GS_OK)) {
+    if ((ret = xml_status(data->memory, data->size)) != GS_OK) {
         goto cleanup;
     }
     if ((ret = xml_search_ex(data->memory, data->size, "gamesession", true, &result)) != GS_OK &&
@@ -732,6 +730,9 @@ int gs_start_app(GS_CLIENT hnd, PSERVER_DATA server, STREAM_CONFIGURATION *confi
         goto cleanup;
     }
 
+    server->currentGame = appId;
+    free(result);
+    result = NULL;
     if (xml_search_ex(data->memory, data->size, "sessionUrl0", true, &result) == GS_OK) {
         server->serverInfo.rtspSessionUrl = result;
         result = NULL;
@@ -747,6 +748,8 @@ int gs_start_app(GS_CLIENT hnd, PSERVER_DATA server, STREAM_CONFIGURATION *confi
     }
 
     mbedtls_ctr_drbg_free(&ctr_drbg);
+    mbedtls_entropy_free(&entropy);
+    gs_set_timeout(hnd, 5);
     return ret;
 }
 
@@ -764,7 +767,7 @@ int gs_quit_app(GS_CLIENT hnd, PSERVER_DATA server) {
         goto cleanup;
     }
 
-    if ((ret = xml_status(data->memory, data->size) != GS_OK)) {
+    if ((ret = xml_status(data->memory, data->size)) != GS_OK) {
         goto cleanup;
     }
     if ((ret = xml_search(data->memory, data->size, "cancel", &result)) != GS_OK) {
