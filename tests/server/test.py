@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Offline consistency checks against the reviewed v2026.914.233613 settings."""
+import json
+from pathlib import Path
+import re
+
+base = Path(__file__).resolve().parents[2]
+server = base/'server'
+expected = {
+    'windows-nvidia': dict(capture='ddx',encoder='nvenc',nvenc_preset='1',nvenc_twopass='quarter_res',nvenc_vbv_increase='0'),
+    'windows-amd': dict(capture='ddx',encoder='amdvce',amd_usage='ultralowlatency',amd_quality='balanced',amd_preanalysis='disabled',amd_rc='vbr_latency'),
+    'windows-intel': dict(capture='ddx',encoder='quicksync',qsv_preset='medium',qsv_coder='auto'),
+    'macos': dict(encoder='videotoolbox',vt_software='disabled',vt_realtime='enabled')
+}
+assert {p.stem for p in (server/'profiles').glob('*.conf')} == set(expected)
+for name, options in expected.items():
+    pairs = []
+    for line in (server/'profiles'/(name+'.conf')).read_text().splitlines():
+        if line.strip() and not line.startswith('#'):
+            k,v = line.split('=')
+            pairs.append((k.strip(),v.strip()))
+    assert len(pairs)==len(options) and dict(pairs)==options, name
+apps = json.loads((server/'apps/lichii.json').read_text())
+assert apps['env']=={} and len(apps['apps'])==1
+app = apps['apps'][0]
+guide = (server/'switch.md').read_text()
+assert app['name']=='Switch - Lichii' and app['cmd'] in guide
+assert app['cmd'].startswith('"'+app['working-dir']+'\\eden-cli.exe" --config "')
+assert ' -f -g "' in app['cmd'] and app['elevated'] is False
+assert '192.168.1.23:26760' in guide and 'max_x:853,max_y:479' in guide
+for file in [base/'README.md',base/'CREDITS.md',*server.glob('*.md')]:
+    content = file.read_text()
+    assert 'vibe coding' not in content.lower() and 'README.ru.md' not in content
+    for link in re.findall(r'\]\(([^)#]+)',content):
+        if link.startswith('https://'): continue
+        if link.startswith('releases/') and not (base/link).exists():
+            # The WUHB can be packaged separately in an SD source tree.
+            assert link.endswith('.wuhb')
+            continue
+        assert (file.parent/link).exists(), (file,link)
+print('Four Sunshine fragments, Lichii JSON, DSU instructions and documentation links OK')

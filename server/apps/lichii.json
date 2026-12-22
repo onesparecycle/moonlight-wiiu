@@ -1,0 +1,13 @@
+{
+  "env": {},
+  "apps": [
+    {
+      "name": "Switch - Lichii",
+      "cmd": "\"C:\\Games\\Lichii\\eden-cli.exe\" --config \"C:\\Users\\YOUR_USER\\AppData\\Local\\LichiiGamepad\\warpu.ini\" -f -g \"D:\\Games\\Example\\game.nro\"",
+      "working-dir": "C:\\Games\\Lichii",
+      "elevated": false,
+      "auto-detach": false,
+      "wait-all": true
+    }
+  ]
+}
