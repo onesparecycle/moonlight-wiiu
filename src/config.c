@@ -18,6 +18,7 @@
  */
 
 #include "config.h"
+#include "wiiu/host_key.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -107,7 +108,8 @@ enum option_type { NUMBER, ZERO_OR_RANGE, BITRATE, POWER_OF_TWO, BOOLEAN, REMOTE
   X(viewonly, c->viewonly, BOOLEAN, 0, 0, 0, 1) \
   X(dsu, c->dsu, BOOLEAN, 0, 0, 0, 1) \
   X(dsu_motion, c->dsu_motion, BOOLEAN, 0, 0, 0, 1) \
-  X(localaudio, c->localaudio, BOOLEAN, 0, 0, 0, 1)
+  X(localaudio, c->localaudio, BOOLEAN, 0, 0, 0, 1) \
+  X(auto_discover, c->auto_discover, BOOLEAN, 1, 0, 0, 1)
 
 #define OPTION_ENUM(key, field, type, initial, min, max, step) OPT_##key,
 enum option_id { OPTIONS(OPTION_ENUM) OPTION_COUNT };
@@ -309,6 +311,25 @@ bool config_select_host(PCONFIGURATION c, int index) {
   c->address = address;
   c->host_index = index;
   return true;
+}
+
+// Only an explicit selection adds a host. Never let a Bonjour advertisement
+// replace an existing address, inherit a Steam profile, or save itself.
+bool config_add_sunshine(PCONFIGURATION c, const char *address) {
+  if (!config_valid_host(address)) return false;
+  for (int i=0; i<c->host_count; ++i) {
+    if (c->profiles.sectioned && c->profiles.hosts[i].protocol != HOST_SUNSHINE) continue;
+    if (host_same(address,c->hosts[i])) return config_select_host(c,i);
+  }
+  int i=c->host_count;
+  if (i<0 || i>=MAX_HOSTS) return false;
+  memset(&c->profiles.hosts[i],0,sizeof c->profiles.hosts[i]);
+  strcpy(c->hosts[i],address);
+  c->host_count++;
+  if (config_select_host(c,i)) return true;
+  c->host_count--;
+  c->hosts[i][0]=0;
+  return false;
 }
 
 static const struct host_profile *active_profile(const CONFIGURATION *c) {

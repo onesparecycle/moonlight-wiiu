@@ -28,7 +28,7 @@
 #define MAX_PRESETS 8
 #define PROFILE_ID_LENGTH 32
 #define PROFILE_NAME_LENGTH 64
-#define PROFILE_OPTION_COUNT 29
+#define PROFILE_OPTION_COUNT 30
 
 enum codecs { CODEC_UNSPECIFIED, CODEC_H264, CODEC_HEVC, CODEC_AV1 };
 
@@ -72,7 +72,7 @@ typedef struct _CONFIGURATION {
   int debug_level;
   int overlay, logs, input_poll_ms, audio_samples, audio_queue_ms;
   int gamepad_only, latest_frame, rumble, video_buffer_kib, backlog_ms, adaptive_poll;
-  int host_count, host_index, warnings;
+  int host_count, host_index, warnings, auto_discover;
   char hosts[MAX_HOSTS][256];
   struct config_profiles profiles;
   char* app;
@@ -107,6 +107,7 @@ bool config_file_parse(char* filename, PCONFIGURATION config);
 void config_parse(int argc, char* argv[], PCONFIGURATION config);
 
 bool config_valid_host(const char *address);
+bool config_add_sunshine(PCONFIGURATION config, const char *address);
 bool config_select_host(PCONFIGURATION config, int index);
 enum host_protocol config_host_protocol(const CONFIGURATION *config);
 const char *config_host_name(const CONFIGURATION *config);

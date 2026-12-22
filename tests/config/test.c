@@ -13,6 +13,31 @@ static void write_config(const char *text) {
   assert(fp && fputs(text, fp) >= 0 && !fclose(fp));
 }
 
+static void discovered_profiles(void) {
+  CONFIGURATION c;
+  write_config("[general]\nauto_discover=no\n[host.play]\nprotocol=steam\naddress=192.168.10.8\n");
+  config_parse(0,NULL,&c);
+  assert(!c.warnings && !c.auto_discover);
+  assert(!config_add_sunshine(&c,"bad name.local"));
+  assert(config_add_sunshine(&c,"mac-mini.local"));
+  assert(c.host_count==2 && c.host_index==1 && config_host_protocol(&c)==HOST_SUNSHINE);
+  assert(!strcmp(c.hosts[0],"192.168.10.8") && config_save_ui(&c));
+  clear(&c);
+  config_parse(0,NULL,&c);
+  assert(c.host_index==1 && c.host_count==2 && !c.warnings && !c.auto_discover);
+  assert(config_add_sunshine(&c,"MAC-MINI.LOCAL.") && c.host_count==2);
+  assert(config_select_host(&c,0) && config_host_protocol(&c)==HOST_STEAM);
+  assert(config_add_sunshine(&c,"192.168.10.8") && c.host_count==3);
+  assert(config_host_protocol(&c)==HOST_SUNSHINE);
+  for (int i=3;i<MAX_HOSTS;i++) {
+    char name[32]; snprintf(name,sizeof name,"new%d.local",i);
+    assert(config_add_sunshine(&c,name));
+  }
+  assert(!config_add_sunshine(&c,"extra.local") && c.host_count==MAX_HOSTS);
+  assert(config_add_sunshine(&c,"mac-mini.local") && c.host_index==1);
+  clear(&c);
+}
+
 static void profiles(void) {
   CONFIGURATION c;
   write_config("# Preserve this comment\n"
@@ -200,5 +225,6 @@ int main(int argc, char **argv) {
   assert(c.warnings==8 && c.host_count==3 && !strcmp(c.address, "10.12.0.1"));
   clear(&c);
   profiles();
+  discovered_profiles();
   puts("Config round trip, validation, host profiles, presets and recovery passed.");
 }
