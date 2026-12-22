@@ -34,6 +34,44 @@ static uint64_t touchDownMillis = 0;
 static _Atomic int thread_running;
 static OSThread inputThread;
 static uint8_t* inputStack;
+static atomic_uint rumbleCommand;
+
+void wiiu_reset_rumble(void)
+{
+  atomic_store(&rumbleCommand, 0);
+}
+
+// Network thread: coalesce rapid strength changes. Bit 16 marks a new
+// command, so the input worker can distinguish silence from no update.
+void wiiu_rumble(unsigned short controllerNumber, unsigned short lowFreqMotor,
+                 unsigned short highFreqMotor)
+{
+  if (controllerNumber == 0 && media_config.rumble && !media_config.viewonly && !disable_gamepad) {
+    unsigned level = lowFreqMotor > highFreqMotor ? lowFreqMotor : highFreqMotor;
+    atomic_store(&rumbleCommand, 0x10000u | level);
+  }
+}
+
+static void update_rumble(void)
+{
+  unsigned command = atomic_exchange(&rumbleCommand, 0);
+  if (!command)
+    return;
+  unsigned level = command & 0xffff;
+  if (!level) {
+    VPADStopMotor(VPAD_CHAN_0);
+    return;
+  }
+  // One binary motor, four duty cycles. The 120-bit pattern expires after
+  // a second even if no subsequent stop command arrives from the host.
+  static uint8_t pattern[15];
+  uint8_t duty = level < 16384 ? 0x88 : level < 32768 ? 0xaa : level < 49152 ? 0xee : 0xff;
+  memset(pattern, duty, sizeof(pattern));
+  int result = VPADControlMotor(VPAD_CHAN_0, pattern, 120);
+  if (result < 0)
+    metrics_event("rumble_error", result);
+}
+
 typedef struct {
   uint64_t home, chord;
 } exit_timers_t;
@@ -198,6 +236,8 @@ void wiiu_input_init(void)
 }
 
 void wiiu_input_update(void) {
+  if (media_config.rumble)
+    update_rumble();
   refresh_slots();
   VPADStatus vpad;
   VPADReadError err;
@@ -442,6 +482,7 @@ void start_input_thread(void)
     return;
   }
   metrics_event("input_poll_ms", media_config.input_poll_ms);
+  metrics_event("rumble", media_config.rumble && !media_config.viewonly && !disable_gamepad);
   thread_running = 1;
   OSSetThreadName(&inputThread, "PadInput");
   OSResumeThread(&inputThread);
@@ -453,6 +494,8 @@ void stop_input_thread(void)
     return;
   thread_running = 0;
   OSJoinThread(&inputThread, NULL);
+  if (media_config.rumble && !disable_gamepad && !media_config.viewonly)
+    VPADStopMotor(VPAD_CHAN_0);
   free(inputStack);
   inputStack = NULL;
 }

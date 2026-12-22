@@ -43,6 +43,7 @@ void wiiu_media_options(unsigned input_poll_ms, unsigned audio_samples,
   media_config.latest_frame = latest_frame;
   media_config.viewonly = viewonly;
   media_config.rumble = rumble;
+  wiiu_reset_rumble();
 }
 
 // One decoder, one renderer. A texture is in use from acquisition through

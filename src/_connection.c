@@ -132,6 +132,7 @@ static void connection_log_message(const char* format, ...) {
 }
 
 static void rumble(unsigned short controllerNumber, unsigned short lowFreqMotor, unsigned short highFreqMotor) {
+  wiiu_rumble(controllerNumber, lowFreqMotor, highFreqMotor);
   if (rumble_handler)
     rumble_handler(controllerNumber, lowFreqMotor, highFreqMotor);
 }

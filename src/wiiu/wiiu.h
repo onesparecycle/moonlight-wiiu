@@ -68,6 +68,9 @@ extern DECODER_RENDERER_CALLBACKS decoder_callbacks_wiiu;
 
 // input
 void wiiu_input_init(void);
+void wiiu_reset_rumble(void);
+void wiiu_rumble(unsigned short controllerNumber, unsigned short lowFreqMotor,
+                 unsigned short highFreqMotor);
 void wiiu_input_update(void); // this is only relevant while streaming
 uint32_t wiiu_input_num_controllers(void);
 uint32_t wiiu_input_buttons_triggered(void); // only really used for the menu
