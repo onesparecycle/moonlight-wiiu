@@ -65,11 +65,20 @@ static bool host_ok(const char *s) {
     if (!isalnum((unsigned char)*p) && *p != '-' && *p != '.' && *p != '_') return false;
     if (!isdigit((unsigned char)*p) && *p != '.') numeric = false;
   }
-  if (!numeric) return *s != '.' && !strstr(s, "..");
+  if (!numeric) {
+    // One trailing dot is valid for an absolute DNS name.
+    while (*s) {
+      size_t len = strcspn(s, ".");
+      if (!len || len > 63 || *s == '-' || s[len-1] == '-') return false;
+      s += len;
+      if (*s == '.') ++s;
+    }
+    return true;
+  }
   for (int i = 0; i < 4; ++i) {
     char *end;
     long n = strtol(s, &end, 10);
-    if (end == s || end-s > 3 || n > 255 || *end != (i == 3 ? 0 : '.')) return false;
+    if (end == s || end-s > 3 || (end-s > 1 && *s == '0') || n > 255 || *end != (i == 3 ? 0 : '.')) return false;
     if (i != 3) s = end+1;
   }
   return true;

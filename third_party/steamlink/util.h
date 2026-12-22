@@ -28,4 +28,3 @@ typedef struct {
     int width, height, fps, bitrate_kbps;
     bool no_input;
 } sl_config;
-

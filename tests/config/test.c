@@ -67,5 +67,15 @@ int main(int argc, char **argv) {
   config_parse(0,NULL,&c);
   assert(!c.warnings && mouse_mode==MOUSE_MODE_TOUCHSCREEN && pointer_slop==0);
   clear(&c);
+  fp=fopen("sd/moonlight-ng.conf","wb");
+  assert(fp);
+  fputs("address=192.168.01.4\naddress=192.168.1\naddress=256.0.0.1\n"
+        "address=host..lan\naddress=-host.local\naddress=host-.lan\n"
+        "address=http://example.local\naddress=host:47989\n"
+        "address=10.12.0.1\naddress=mac-mini.local\naddress=desktop.lan.\n",fp);
+  fclose(fp);
+  config_parse(0,NULL,&c);
+  assert(c.warnings==8 && c.host_count==3 && !strcmp(c.address, "10.12.0.1"));
+  clear(&c);
   puts("Config round trip, validation, host selection and recovery passed.");
 }
