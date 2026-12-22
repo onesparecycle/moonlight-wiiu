@@ -27,7 +27,7 @@ By the time we arrived, Moonlight Wii U could already put a PC game on the GameP
 - **RC3.1** introduced the reusable light UI and the IP editor with accelerated wheels, touch gestures and local hints.
 - **RC3.2** adds the WarpU identity and SD layout, guarded migration, a computer picker, local-name resolution, pairing history and explicit discovery lifetimes. Home → Down → A shows the short credits on the console.
 
-The new work is **pure vibe coding** under the direction of **onesparecycle** with **Astra 6.3**. The human decides which problems matter and what counts as an improvement. The AI helped design, write, exercise and document the changes. The test fixtures can catch a lost release event. They cannot tell us whether a game feels right at the far end of the living room. Please report WarpU regressions to this fork first.
+**Human-led, AI-assisted.** With 25 years in software engineering, **onesparecycle** sets the priorities, makes the design decisions and defines the tests. **Astra 6.3** helped develop, test and document WarpU. The test fixtures can catch a lost release event. They cannot tell us whether a game feels right at the far end of the living room. Please report WarpU regressions to this fork first.
 
 ## Building blocks and licenses
 

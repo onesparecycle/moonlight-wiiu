@@ -13,8 +13,8 @@ TOPDIR ?= $(CURDIR)
 # APP_SHORTNAME sets the short name of the application
 # APP_AUTHOR sets the author of the application
 #-------------------------------------------------------------------------------
-APP_NAME := WarpU | RC3.2
-APP_SHORTNAME := WarpU RC3.2
+APP_NAME := WarpU | RC3.2.1
+APP_SHORTNAME := WarpU RC3.2.1
 APP_AUTHOR	:= onesparecycle and contributors
 
 include $(DEVKITPRO)/wut/share/wut_rules
@@ -157,7 +157,7 @@ all: $(BUILD)
 dist: all
 	mkdir -p dist/wiiu/apps/warpu
 	cp warpu.conf dist/wiiu/apps/warpu/warpu.conf.example
-	cp $(TARGET).wuhb dist/wiiu/apps/warpu/warpu-rc3.2.wuhb
+	cp $(TARGET).wuhb dist/wiiu/apps/warpu/warpu-rc3.2.1.wuhb
 #	cd dist; zip -FSr WarpU.zip wiiu
 
 $(BUILD):

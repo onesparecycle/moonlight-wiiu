@@ -226,8 +226,8 @@ static void about(void)
     Font_Box(108,285,1062,2,0,EDGE);
     label(108,343,29,1060,INK,"Our mission is best-in-class streaming for the best console.");
     label(108,391,27,1060,MUTED,"The first target is a steady 60 FPS at 854 x 480 on the GamePad.");
-    label(108,473,27,1060,INK,"WarpU is pure vibe coding, directed by onesparecycle with Astra 6.3.");
-    label(108,525,25,1060,MUTED,"An independent homebrew fork built on Moonlight Wii U.");
+    label(108,473,27,1060,INK,"Human-led, AI-assisted. Built with Astra 6.3.");
+    label(108,525,25,1060,MUTED,"onesparecycle   /   25 years in software");
     const struct key_hint keys[]={{"B","Back"},{"A","Credits"}};
     footer(keys,COUNT(keys));
 }

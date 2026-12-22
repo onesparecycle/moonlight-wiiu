@@ -8,9 +8,9 @@ WarpU streams games and applications from a PC or Mac to a Wii U running Aroma. 
 
 Our mission is **best-in-class streaming for the best console**. Yes, we mean the Wii U. The first test is simple to describe and hard to pass. Pick a computer without typing its address, play at a steady 854 × 480 at 60 FPS, then put the GamePad down and come back to the same game.
 
-**RC3.2 is a hardware test build.** The host tests pass. Sustained frame pacing and button-to-screen latency still need measurements on a real Wii U.
+**RC3.2.1 is a hardware test build.** The host tests pass. Sustained frame pacing and button-to-screen latency still need measurements on a real Wii U.
 
-[Install the WUHB](releases/WarpU-RC3.2/warpu-rc3.2.wuhb) · [Upgrade safely](docs/migration.md) · [Settings](warpu.conf) · [Русская версия](README.ru.md) · [Credits and licenses](CREDITS.md)
+[Install the WUHB](releases/WarpU-RC3.2.1/warpu-rc3.2.1.wuhb) · [Upgrade safely](docs/migration.md) · [Settings](warpu.conf) · [Set up Sunshine](server/README.md) · [Switch via Lichii](server/switch.md) · [Credits and licenses](CREDITS.md)
 
 ![Choose a Sunshine computer in WarpU](docs/computers.png)
 
@@ -20,6 +20,10 @@ Our mission is **best-in-class streaming for the best console**. Yes, we mean th
 2. Start [Sunshine](https://github.com/LizardByte/Sunshine) on a trusted LAN. Connect the Wii U over Ethernet if possible. With no host configured, WarpU opens **Computers**. Use **↑** on Home to return here. Tap a row or use the D-pad. Check the name and IP, then press **A**. **X** refreshes. **Y** opens manual setup.
 3. When prompted, press **A** to pair and enter the PIN in Sunshine. **X** on Home lists applications. Pick one and press **−** on Home to save the profile to `warpu.conf`. Press **A** to play or resume.
 4. During play, press **L + R + Plus**, then release. The quick panel can hide the overlay, adjust local volume or disconnect while leaving the game running. Hold **L + R + Minus** for 750 ms for the disconnect shortcut. Exit normally before removing the SD card.
+
+## Playing Switch games through Lichii
+
+The Switch relay lives in WarpU. A Windows PC runs Lichii and Sunshine. The Wii U displays the stream and sends the GamePad buttons, sticks, touch and optional motion back to Lichii over DSU. You can keep a normal desktop profile and a Switch profile on the same PC. Switch them with L/R on Home. [Set up the relay](server/switch.md) · [Two-profile example](server/client/warpu-switch.conf)
 
 ## What we changed
 
@@ -37,7 +41,7 @@ Our mission is **best-in-class streaming for the best console**. Yes, we mean th
 
 We started from [GaryOderNichts’ Moonlight Wii U](https://github.com/GaryOderNichts/moonlight-wiiu/tree/760e776193f942b7d407028a8389a4f30a9331f2). That port made this project possible. Moonlight, Sunshine, steamlink-muos and Lichii each contributed something different. [Meet the people and see exactly what we used](CREDITS.md). On the console, press **↓** on Home, then **A**.
 
-**The WarpU changes are pure vibe coding.** A human, **onesparecycle**, set the direction, chose the trade-offs and kept asking for a better GamePad experience. **Astra 6.3** worked on design, implementation, tests and documentation. The upstream authors wrote the software we started from. Give them the credit. Send WarpU bugs our way.
+**Human-led, AI-assisted.** **onesparecycle** brings 25 years of software engineering experience to WarpU. **Astra 6.3** helped with design, code, tests and documentation. Please send WarpU bugs to this fork.
 
 When a test passes here, we can tell you which code ran and on what machine. For a claim about how the game feels, the GamePad gets the last word.
 
