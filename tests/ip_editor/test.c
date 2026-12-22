@@ -50,6 +50,17 @@ int main(void)
     input(.accept=true); // 1
     e.key=11; input(.accept=true);
     assert(e.mode==IP_ROLL && e.wheel.octet[0]==1);
+    input(.digits=true);
+    tap(704,183); press(R); tap(900,183); press(R);
+    tap(1100,183); tap(510,410); tap(706,289);
+    assert(!memcmp(e.wheel.octet,(uint8_t[]){1,168,0,1},4));
+    input(.back=true);
+    assert(!memcmp(e.wheel.octet,(uint8_t[]){1,168,0,1},4));
+    input(.digits=true);
+    tap(704,183); press(R); tap(900,183); press(R);
+    tap(1100,183); tap(510,410); tap(706,289);
+    assert(tap(1110,660)==IP_REDRAW && e.mode==IP_ROLL);
+    assert(!memcmp(e.wheel.octet,(uint8_t[]){1,2,3,4},4));
     assert(tap(1110,660)==IP_REDRAW && e.mode==IP_CONFIRM);
     assert(tap(1110,660)==IP_CONNECT);
     ip_editor_open(&e,"127.0.0.1",&local,NULL,0);

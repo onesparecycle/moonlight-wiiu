@@ -74,16 +74,17 @@ static void ip_draw_digits(const IpEditor *e)
 {
     ui_screen("Number Keypad");
     char text[64];
-    snprintf(text,sizeof text,"Number %d of 4",e->wheel.cursor+1);
+    snprintf(text,sizeof text,"Number %d of 4",e->pad_index+1);
     ui_center(ui_rect(62,157,532,62),32,UI_INK,text);
     ui_face(ui_rect(98,237,460,121),24,UI_INSET);
     snprintf(text,sizeof text,"%d",e->number);
     ui_center(ui_rect(98,237,460,121),73,UI_ACCENT,e->digits ? text : "–");
-    uint8_t draft[4];
-    for (int i=0; i<4; ++i) draft[i]=e->wheel.octet[i];
-    if (e->digits) draft[e->wheel.cursor]=(uint8_t)e->number;
-    ip_format(draft,text);
-    ui_center(ui_rect(62,378,532,64),35,UI_INK,text);
+    for (int i=0; i<4; ++i) {
+        bool active = i==e->pad_index;
+        snprintf(text,sizeof text,"%d",active && e->digits ? e->number : e->pad[i]);
+        ui_button(ip_part_rect(i),active ? UI_SELECTED : UI_NORMAL,32,text);
+        if (i<3) Font_Box(ip_part_rect(i).x+120,421,7,7,3,UI_MUTED);
+    }
     ui_center(ui_rect(62,456,532,52),25,e->invalid ? UI_WARNING : UI_MUTED,
               e->invalid ? "Enter a value from 0 to 255." : "Choose a digit with A or tap it.");
     ui_center(ui_rect(62,506,532,52),25,UI_MUTED,"Press + to set it or B to cancel.");
@@ -91,7 +92,10 @@ static void ip_draw_digits(const IpEditor *e)
     for (int i=0; i<12; ++i)
         ui_button(ip_digit_rect(i),i==e->key ? UI_SELECTED : UI_NORMAL,i==9 ? 31 : 42,keys[i]);
     ui_action(ip_action_rect(IP_BACK),UI_NORMAL,26,"B","Back");
-    ui_action(ip_action_rect(IP_APPLY),UI_NORMAL,27,"+","Set number");
+    ui_action(ip_action_rect(IP_NAME),UI_NORMAL,25,"L","Previous");
+    ui_action(ip_action_rect(IP_PAD),UI_NORMAL,25,"Y","Delete");
+    ui_action(ip_action_rect(IP_HINT),UI_NORMAL,25,"R","Next");
+    ui_action(ip_action_rect(IP_APPLY),UI_SELECTED,27,"+","Done");
 }
 
 static void ip_draw_review(const IpEditor *e)

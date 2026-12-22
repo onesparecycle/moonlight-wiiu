@@ -21,7 +21,9 @@ typedef struct {
     int selected;
     unsigned edited;
     bool dragging;
-    int key, digits, number;
+    uint8_t pad[4];
+    unsigned filled;
+    int pad_index, key, digits, number;
     bool invalid;
     const char *const *saved;
     size_t saved_count;

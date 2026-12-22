@@ -258,3 +258,64 @@ static void artwork_flows(void) {
     KEY(B); KEY(X); assert(pixels[150][100][0]!=255); // Reopen reloads.
     KEY(B); assert(!remove("testconf/artwork/123.png"));
 }
+// End-to-end input through the real menu and drawing pipeline. The platform
+// supplies the local interface and one controller sample per menu update.
+static void address_flows(void) {
+    CONFIGURATION original=c;
+    mock_net=(IpNetwork){{10,42,7,23},{255,255,255,0}};
+    c.host_count=3;
+    strcpy(c.hosts[0],"10.42.7.65");
+    strcpy(c.hosts[1],"192.168.1.40");
+    strcpy(c.hosts[2],"pc.home.arpa");
+    KEY(Y); assert(page==ADDRESS && visible("Saved LAN"));
+    assert(!memcmp(editor.wheel.octet,(uint8_t[]){10,42,7,100},4));
+    shot("ip-wheels");
+    int idle=locks;
+    press(0); assert(locks==idle);
+    KEY(Y); assert(editor.wheel.octet[3]==65 && !c.address);
+    KEY(PLUS); assert(editor.mode==IP_DIGITS);
+    tap(697,287); tap(885,285);
+    assert(editor.number==45);
+    shot("ip-keypad");
+    KEY(L); tap(697,187); KEY(R);
+    KEY(B); assert(!memcmp(editor.wheel.octet,(uint8_t[]){10,42,7,65},4));
+    tap(175,484); assert(editor.wheel.octet[3]==65);
+    tap(1087,275); assert(editor.dragging);
+    snapshot=(IpPlatformInput){.fresh=true,.touch_fresh=true,.touched=true,.valid=true,.y=299};
+    press(0); assert(editor.wheel.octet[3]==67);
+    snapshot.touched=false; press(0); assert(!editor.dragging);
+    snapshot=(IpPlatformInput){.fresh=true,.ms=100};
+    press(0);
+    snapshot.ms=116; snapshot.stick_y=1; press(0);
+    snapshot.ms=136; press(0); assert(editor.wheel.octet[3]==71);
+    snapshot.stick_y=0; snapshot.ms=151; press(0);
+    snapshot.hold=VPAD_BUTTON_ZR; KEY(ZR);
+    assert(editor.wheel.octet[3]==72);
+    for (int i=0;i<5;i++) { snapshot.ms+=100; press(0); }
+    assert(editor.wheel.octet[3]>72);
+    snapshot=(IpPlatformInput){.fresh=true};
+    KEY(B); assert(page==HOME && !c.address);
+    KEY(Y); KEY(X); strcpy(host_text,"10.42.7.23"); KEY(A);
+    assert(page==ADDRESS && visible("Unavailable") && !c.address);
+    shot("ip-self");
+    KEY(X); strcpy(host_text,"8.8.8.8"); KEY(A);
+    assert(editor.mode==IP_CONFIRM && !c.address && state==STATE_DISCONNECTED);
+    shot("ip-wan");
+    KEY(B); KEY(B); assert(!c.address);
+    // Inspect maximum-width glyphs at every pixel offset of a moving wheel.
+    const char *peers[]={"192.168.212.254","192.168.255.250","192.168.200.200","192.168.220.233"};
+    IpEditor check;
+    ip_editor_open(&check,"192.168.255.255",NULL,peers,4);
+    for (int i=-42;i<=42;i++) {
+        check.wheel.offset=(float)i/84;
+        ip_editor_draw(&check);
+    }
+    ip_editor_update(&check,&(IpInput){.digits=true});
+    for (int i=0;i<12;i++) {
+        check.key=i;
+        check.invalid=(i%2)!=0;
+        ip_editor_draw(&check);
+    }
+    c=original; mock_net=(IpNetwork){0};
+    dirty=true; press(0);
+}

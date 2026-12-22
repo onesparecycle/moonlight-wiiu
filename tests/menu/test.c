@@ -106,7 +106,7 @@ int main(int argc,char **argv) {
     config_parse(0,NULL,&c);
     assert(!c.address);
     state=STATE_DISCONNECTED;
-    press(0); shot("first-run"); assert(visible("Set address")); first_run();
+    press(0); shot("first-run"); assert(visible("Set address")); address_flows(); first_run();
     KEY(A); assert(page==ADDRESS); shot("address");
     KEY(R); KEY(UP); KEY(A);
     assert(state==STATE_CONNECTING && !strcmp(c.address,"192.168.1.111"));

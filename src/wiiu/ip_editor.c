@@ -50,15 +50,39 @@ static IpResult apply(IpEditor *e)
     return IP_REDRAW;
 }
 
-static IpResult keypad(IpEditor *e, const IpInput *s, bool right)
+// Keep keypad changes separate until OK. B restores all four original
+// numbers even after moving between fields with the shoulder buttons.
+static void stage_number(IpEditor *e)
+{
+    if (!e->digits) return;
+    e->pad[e->pad_index]=(uint8_t)e->number;
+    e->filled |= 1u<<e->pad_index;
+}
+
+static IpResult keypad(IpEditor *e, const IpInput *s, int action)
 {
     unsigned b = s->wheel.pressed;
+    int index = -1;
+    if (action == IP_NAME || (b & IP_WHEEL_L)) index=(e->pad_index+3)%4;
+    else if (action == IP_HINT || (b & IP_WHEEL_R)) index=(e->pad_index+1)%4;
+    else if (s->tap) {
+        for (int i=0; i<4; ++i)
+            if (ui_hit(ip_part_rect(i),s->x,s->y)) index=i;
+    }
+    if (index >= 0) {
+        if (e->invalid || index==e->pad_index) return IP_IDLE;
+        stage_number(e);
+        e->pad_index=index;
+        e->number=e->digits=0;
+        return IP_REDRAW;
+    }
     int key = e->key;
     if (s->tap) {
         key = -1;
         for (int i=0; i<12; ++i)
             if (ui_hit(ip_digit_rect(i),s->x,s->y)) key=i;
-        if (right) key=11;
+        if (action==IP_APPLY) key=11;
+        if (action==IP_PAD) key=9;
         if (key < 0) return IP_IDLE;
         e->key = key;
     } else if (!s->accept) {
@@ -72,10 +96,10 @@ static IpResult keypad(IpEditor *e, const IpInput *s, bool right)
         if (!s->digits && !s->next_hint) return IP_REDRAW;
     }
     if (key == 11) {
-        if (!e->digits || e->invalid) { e->invalid=true; return IP_REDRAW; }
-        int i=e->wheel.cursor;
-        ip_wheel_step(&e->wheel,i,e->number-e->wheel.octet[i]);
-        e->edited |= 1u<<i;
+        if (e->invalid) return IP_IDLE;
+        stage_number(e);
+        ip_wheel_reset(&e->wheel,e->pad,e->pad_index);
+        e->edited |= e->filled;
         suggest(e);
         e->mode = IP_ROLL;
     } else if (key == 9) {
@@ -107,10 +131,13 @@ IpResult ip_editor_update(IpEditor *e, const IpInput *s)
     }
     if (e->mode == IP_CONFIRM)
         return s->accept || action==IP_APPLY ? apply(e) : IP_IDLE;
-    if (e->mode == IP_DIGITS) return keypad(e,s,action==IP_APPLY);
+    if (e->mode == IP_DIGITS) return keypad(e,s,action);
     if (s->keyboard || action==IP_NAME) { stop(e); return IP_KEYBOARD; }
     if (s->digits || action==IP_PAD) {
         stop(e);
+        memcpy(e->pad,e->wheel.octet,4);
+        e->pad_index=e->wheel.cursor;
+        e->filled=0;
         e->key=e->digits=e->number=0;
         e->invalid=false;
         e->mode=IP_DIGITS;
