@@ -8,9 +8,9 @@ case "$pin" in *[!a-f0-9]*) exit 1 ;; esac
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 for f in pb.c pb.h session.h util.h; do
-    git show "$pin:client/src/$f" > "$work/$f"
+    cp "../../third_party/steamlink/$f" "$work/$f"
 done
-git show "$pin:LICENSE" | cmp - LICENSE.steamlink-muos
+cmp ../../third_party/steamlink/LICENSE LICENSE.steamlink-muos
 compile() {
     "$@" -std=c11 -O2 -Wall -Wextra -Werror -I"$work"
 }

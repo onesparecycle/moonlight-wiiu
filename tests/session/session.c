@@ -3,6 +3,7 @@
 // This does not test the protocol, timing on hardware or actual controller traffic.
 #include "connection.h"
 #include "wiiu/menu.h"
+#include "wiiu/steam.h"
 #include "wiiu/wiiu.h"
 #include "wiiu/metrics.h"
 #include <SDL2/SDL.h>
@@ -25,7 +26,7 @@ struct GS_CLIENT_T { int timeout; } client;
 enum scenario {
   GRAPHICS_FAIL, CLIENT_FAIL, BUSY, PAIR_FAIL, PAIR_OK, STATUS_FAIL, MISSING,
   LAUNCH_FAIL, START_FAIL, INPUT_FAIL, EARLY_STOP, REMOTE_STOP, RELAY_FAIL,
-  RELAY_BLOCKED, RELAY, VIEW, EXIT_ACTIVE, RECONNECT
+  RELAY_BLOCKED, RELAY, VIEW, EXIT_ACTIVE, RECONNECT, STEAM_FAIL, STEAM_OK, STEAM_EXIT
 };
 static enum scenario test;
 static const char *steps;
@@ -61,6 +62,8 @@ void wiiu_proc_set_home_enabled(int enabled) {
 int wiiu_proc_running(void) {
   if (!*steps) return 0;
   switch (*steps) {
+    case 'z': assert(state == STATE_START_STEAM); break;
+    case 'v': assert(state == STATE_STEAM); break;
     case 'c': assert(state == STATE_CONNECTING); break;
     case 's': assert(state == STATE_START_STREAM); break;
     case 'p': assert(state == STATE_PAIRING); break;
@@ -81,6 +84,7 @@ int wiiu_proc_running(void) {
 }
 uint32_t wiiu_input_buttons_triggered(void) {
   switch (*steps++) {
+    case 'Z': return VPAD_BUTTON_ZR;
     case 'A': return VPAD_BUTTON_A;
     case 'B': return VPAD_BUTTON_B;
     case 'Y': return VPAD_BUTTON_Y;
@@ -90,6 +94,18 @@ uint32_t wiiu_input_buttons_triggered(void) {
     default: assert(0);
   }
 }
+
+static bool steam;
+bool steam_begin(const CONFIGURATION *cfg) {
+  assert(!steam && !streaming && !worker && !relay && !metrics && home);
+  assert(!strcmp(cfg->address, "192.168.1.10"));
+  return steam = test != STEAM_FAIL;
+}
+bool steam_tick(void) {
+  assert(steam && !streaming);
+  return test == STEAM_EXIT;
+}
+void steam_end(void) { assert(steam && !streaming); steam = false; }
 
 GS_CLIENT gs_new(const char *dir) { return test == CLIENT_FAIL ? NULL : &client; }
 int gs_conf_init(const char *dir) { return GS_FAILED; }
@@ -273,5 +289,11 @@ int main(void) {
   assert(draws == 1 && closes == 1);
   run(RECONNECT, "csdt!YRBAc.Asdt", "", STATE_DISCONNECTED);
   assert(draws == 2 && stops == 2 && statuses == 2);
+  run(STEAM_FAIL, "cZzAc.", "autostream=false\n", STATE_CONNECTED);
+  assert(!steam && !starts && statuses == 2);
+  run(STEAM_OK, "cZzvtZzvt", "autostream=false\n", STATE_DISCONNECTED);
+  assert(!steam && !starts && !quits);
+  run(STEAM_EXIT, "cZzv", "autostream=false\n", STATE_STEAM);
+  assert(!steam && !starts);
   puts("Session lifecycle OK");
 }
