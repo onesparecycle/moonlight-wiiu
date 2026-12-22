@@ -20,3 +20,9 @@ moonlight-ng.conf.tmp
 moonlight.conf.bak
 moonlight.conf.tmp
 __pycache__/
+
+# Steam Remote Play pairing records and local captures
+device.json
+device.json.*
+steamlink*.log
+*.h264
