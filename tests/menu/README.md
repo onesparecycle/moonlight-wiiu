@@ -32,7 +32,7 @@ host sessions and device storage separately on Wii U.
 
 
 The app grid optionally loads PNG artwork from
-`/vol/external01/wiiu/apps/moonlight/artwork/<app-id>.png`, where `<app-id>`
+`/vol/external01/wiiu/apps/warpu/artwork/<app-id>.png`, where `<app-id>`
 is the positive numeric ID supplied by the host. IDs are not namespaced by
 host, so hosts with the same ID share the same image. Images are limited to
 1024 pixels per dimension; malformed, missing, or oversized images use the
@@ -41,3 +41,12 @@ read only when opened or changed. Reopen the app list after replacing artwork.
 The host tests require the libpng 16 runtime and cover valid and invalid files,
 cache reuse, and reload on reopening. Actual SD performance and images should
 also be verified on hardware.
+
+## WarpU picker and credits
+
+The menu fixture renders a simulated search, network failure, no results,
+multiple interfaces, historical pairing, custom ports, touch selection,
+manual .local entry, pagination and full profiles. It checks that an A press
+on an empty list cannot choose a host arriving in the same frame. Home →
+Down → A and touch both reach the credits. The session harness separately
+checks socket cleanup and the endpoint passed to the streaming client.

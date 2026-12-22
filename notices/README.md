@@ -6,7 +6,7 @@ WarpU is based in part on the work of the [FreeType Team](https://freetype.org/)
 
 | Component | Credits and notices |
 |---|---|
-| WarpU, Moonlight Wii U, Moonlight Embedded and GameStream | [GPL v3](../LICENSE). See the [project credits](../README.md) and individual source headers. |
+| WarpU, Moonlight Wii U, Moonlight Embedded and GameStream | [GPL v3](../LICENSE). See the [project credits](../CREDITS.md) and individual source headers. |
 | Moonlight streaming core | [moonlight-common-c](../third_party/moonlight-common-c/LICENSE.txt), GPL v3. Its [ENet](../third_party/moonlight-common-c/enet/LICENSE) fork carries Lee Salzman's MIT notice. |
 | Reed–Solomon error correction | Luigi Rizzo, Alain Knaff, Iwan Timmer and contributors. [BSD 2-clause notice](reedsolomon.txt) from [rs.c](../third_party/moonlight-common-c/reedsolomon/rs.c). |
 | H.264 bitstream parser | Alex Izvorski and Alex Giladi. [LGPL 2.1 or later](../third_party/h264bitstream/LICENSE), as specified in [h264_stream.c](../third_party/h264bitstream/h264_stream.c). |

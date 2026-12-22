@@ -47,3 +47,11 @@ The full host suite passed with 537 rendered frames and 14,395 labels per menu p
 3. Test a gentle stick tilt, full tilt, a quick ZR tap, a sustained ZL hold and a single-step correction. Release and check for overshoot. Drag a value through the center, lift, and select another column. Test a Pro Controller if available. A lost GamePad must not keep the other pad locked out.
 4. Type 255, try 256 and correct it. Switch between all four keypad fields with L/R and touch. B should roll all changes back. On the wheels, try a public number and use B on the review screen. Avoid sending any connection to an unknown host. Use X and + to complete an existing DNS name.
 5. Switch between two configured hosts with different protocols. Save and reopen. Check both addresses and the selected app. Stream from a trusted Sunshine PC, open the quick controls and disconnect. Run the wired tests above. Keep any screenshots with hostnames or PINs private.
+
+## WarpU RC3.2 · 23 December 2026
+
+The Linux suite passed via `bash tests/rc.sh`. With previews enabled each menu pass rendered 586 frames and checked 16,155 labels for visibility, overlap and bounds on a simulated 1280 × 720 canvas. The second pass used gcov. In the menu harness, menu.c reached 742 of 743 executable lines and 91.63% of branch outcomes. The remaining line is the address dispatch case already handled before the switch. pc_view.h reached 40 of 40 lines and 95.65% of branch outcomes. This measures the exercised UI code with a substitute font.
+
+The session harness exercised 45 scripted paths, including lookup cancellation, DHCP changes, one-shot endpoint handoff, DSU, exit and reconnect. The parser used synthetic packets. The socket adapter sent datagrams on a redirected loopback fixture. The storage suite created two disposable Sunshine identities and checked successful migration, mismatches, interrupted copies, existing installations and rollback safeguards. AddressSanitizer and UndefinedBehaviorSanitizer ran in the instrumented suites. LeakSanitizer was disabled in this environment.
+
+See [computer selection](computers.md) and [migration](migration.md) for hardware checks. Live multicast, Sunshine and Steam sessions, the physical SD card, touchscreen, real system font, 480p60 and input latency remain unverified on a console.

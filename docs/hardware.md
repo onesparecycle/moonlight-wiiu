@@ -1,4 +1,4 @@
-# Wired GamePad test plan through RC3
+# Wired GamePad test plan through RC3.2
 
 ## First run
 

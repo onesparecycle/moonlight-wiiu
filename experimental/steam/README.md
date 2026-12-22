@@ -23,7 +23,7 @@ git log --oneline upstream-steam..steam/main
 git diff upstream-steam..steam/main -- client/src LICENSE
 git switch upstream-steam
 git merge --ff-only steam/main
-git switch release/ultimate-rc1
+git switch release/warpu-rc3.2
 ```
 
 If starting from a clone that lacks the steam remote, add it and fetch the history first.

@@ -1,4 +1,4 @@
-# Moonlight Ultimate · from RC1 to 1.0
+# WarpU · from Moonlight Ultimate RC1 to 1.0
 
 ## Goal and method
 
@@ -29,6 +29,14 @@ Use the same 60-second moving sequence per change. Run the default, GamePad only
 | Artwork missing, corrupt, slow or oversized. | Bounded local artwork and a readable fallback. Keep navigation independent of image failure. | Test six visible entries, pagination, changing hosts, repeated entry and cache cleanup. |
 | Open quick controls while moving, resume, disconnect or cancel a host quit. | Local in-game controls, neutral input while open and deliberate destructive actions. Keep stream and telemetry running. | Verify no menu keys leak to the game, no stuck motion, double quit or accidental exit. Test missing video while menu is open. |
 | A second computer is asleep or unavailable. | Show the selected machine, connection state and recovery action. Add Wake-on-LAN for known MACs. | Verify unicast or broadcast on the same trusted LAN and a safe failure for unavailable MAC data. |
+
+## RC3.2 · onboarding and identity
+
+| First failing case | Implemented behavior | Still to verify |
+|---|---|---|
+| An empty SD setup requires an address. A late reply can change the highlighted computer. | A short Sunshine browse, explicit selection and stable DNS identity. The numeric endpoint is scoped to the session. | Test Ethernet with two PCs and multiple interfaces. Verify cancellation, DHCP and the absence of discovery while playing. |
+| A renamed folder could discard pairing or combine two identities. | Validate the old identity as a set, stage the import and avoid replacing any existing destination. | On a spare card compare the old files before and after the first two launches, then test rollback. |
+| A user cannot tell which release or contributors are behind the build. | Show the version, authorship, mission and credits on the console. Ship source and notices with the SD kit. | Inspect text, contrast, truncation and tap targets with the console font on TV and GamePad. |
 
 ## Phase 3 · RC4 · interoperability and audio
 
@@ -84,7 +92,7 @@ Use a frame counter and test chart with thin borders, four distinct corners, a m
 
 ### Release procedure and rollback
 
-1. In the checkout run `bash tests/rc.sh`, `python3 tools/check_donors.py`, `make clean && make -j4 dist` and `python3 tools/verify_wuhb.py moonlight.wuhb --rpx moonlight.rpx`. Repeat the build from a clean archive. Verify the WUHB against the SHA256SUMS file for that branch.
+1. In the checkout run `bash tests/rc.sh`, `python3 tools/check_donors.py`, `make clean && make -j4 dist` and `python3 tools/verify_wuhb.py warpu.wuhb --rpx warpu.rpx`. Repeat the build from a clean archive. Verify the WUHB against the SHA256SUMS file for that branch.
 2. Back up the entire SD app directory. Compare both candidates with a flat file before switching to RC3 named sections. Preserve the flat backup and matching pairing files for a rollback. Never copy a sectioned file to an older client. Exit before removing the card.
 3. On the official wired Wii U adapter, start with H.264 SDR, stereo, 854 × 480 at 60 fps, 3500 kbps, 1392 bytes. Keep logs and overlay at 2 for diagnosis. Run 75 seconds with motion, then analyze the trailing minute using `python3 tools/inspect_logs.py PATH --seconds 60 --html report.html`. Whole summary windows may extend the requested interval. Check final zero-output windows and the stop event separately.
 4. Keep a row for each repetition with build digest, platform, capture source, encoder, preset, duration, effective FPS, p95/p99 interval, worst gap, decode time, queue age, draw time, empty-audio observations, lost telemetry, visible faults and result. Treat missing evidence as unverified. Restore the last working package and config if output goes black or keys fail to load.

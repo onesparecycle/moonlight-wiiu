@@ -1,6 +1,6 @@
 # Host profiles and presets
 
-Use `moonlight-ng.conf` in the Moonlight app directory on the SD card. The flat
+Use `warpu.conf` in the WarpU app directory on the SD card. The flat
 format still accepts up to eight `address` entries, a one-based `default_host`,
 and settings shared by those entries. Use sections to give each host its own app,
 transport, and tuning. L/R on Home walks the list in file order. Saving from Home
@@ -67,7 +67,7 @@ calculated for each host's effective resolution and frame rate on selection.
 Menu edits to a sectioned host are kept when switching between hosts during the
 same run. Saving writes those edits as host overrides and preserves preset
 references. Flat addresses mixed into a sectioned file receive generated IDs on
-save. The previous complete file is kept as `moonlight-ng.conf.bak`. An unresolved
+save. The previous complete file is kept as `warpu.conf.bak`. An unresolved
 default falls back to the first valid host. Invalid defaults disable automatic
 startup for that run.
 Automatic startup is also disabled for a run that recovers from the backup.

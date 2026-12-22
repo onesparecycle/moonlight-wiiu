@@ -3,7 +3,7 @@
 # Package the committed components without streaming code, local state or Git data.
 set -eu
 cd "$(dirname "$0")/.."
-dest=${1:-"$PWD/WiiU-System-UI-RC3.1.zip"}
+dest=${1:-"$PWD/WiiU-System-UI-RC3.2.zip"}
 case "$dest" in /*) ;; *) dest="$PWD/$dest" ;; esac
 if [ -e "$dest" ]; then echo "Output exists. Choose a new path." >&2; exit 1; fi
 tmp=$(mktemp -d)

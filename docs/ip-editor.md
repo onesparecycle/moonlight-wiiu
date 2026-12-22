@@ -1,6 +1,6 @@
 # Wii U system controls and IPv4 editor
 
-This kit contains the immediate-mode UI and IPv4 editor from Moonlight Ultimate RC3.1. The input model, rendering, Wii U adapter and host demonstration are separate. The controls can be used without the streaming client. Code in the kit is distributed under the GPL. See LICENSE and the individual source headers. The Wii U renderer and shaders come from [Moonlight Wii U](https://github.com/GaryOderNichts/moonlight-wiiu).
+This kit contains the immediate-mode UI and IPv4 editor from WarpU RC3.2. The input model, rendering, Wii U adapter and host demonstration are separate. The controls can be used without the streaming client. Code in the kit is distributed under the GPL. See LICENSE and the individual source headers. The Wii U renderer and shaders come from [Moonlight Wii U](https://github.com/GaryOderNichts/moonlight-wiiu).
 
 ## Try it on a computer
 
@@ -22,7 +22,7 @@ Open the images in build/ip_editor. The sample does not need a console, SDK, key
 | Use the stylus | Tap the upper or lower arrow for one step. Drag the middle to pull a neighboring number into the center. The original column keeps the gesture even if you cross a dot. |
 | Start from a hint | Tap a suggestion or press Y repeatedly. A star is a placeholder. Check every number against the computer before connecting. |
 | Enter the whole address | Press + and tap digits, or use the D-pad and A. Move between fields with L, R or a tap. Y deletes a digit. Press + or OK to copy the keypad draft to the wheels. B discards the entire keypad visit. |
-| Use a host name in Moonlight | X opens the keyboard. Use a tap or D-pad and X to type. Press + to complete a matching configured name, Y to delete or minus to clear. A applies the text. |
+| Use a host name in WarpU | X opens the keyboard. Use a tap or D-pad and X to type. Press R for .local or + to complete a matching configured name, Y to delete or minus to clear. A applies the text. |
 | Review and connect | A accepts a local number. A public or carrier-shared number entered in this dialog requires A again after review. B goes back. The editor never opens a connection itself. |
 
 ## Suggestions and limits
@@ -31,7 +31,7 @@ A valid existing IPv4 address wins on entry. Otherwise the editor uses the conso
 
 The four suggestions favor the local prefix and configured hosts on the same subnet. Edits lock individual numbers against later suggestions. A saved public address can appear, but the control never invents a public IP. It does not scan a LAN, request a public IP, or send partial names to a resolver. Numeric checks reject self, loopback, multicast, known network or broadcast destinations and common reserved ranges. These checks guide entry and do not filter DNS results or other connection paths.
 
-Moonlight uses its normal host resolver when connecting by name. Matching a configured address activates its existing profile. An unknown address updates the current slot for this session. Minus on Home saves it. A Steam profile requires a private IPv4 address. A hostname needs a resolver that knows the name. Local multicast name resolution depends on the network and platform.
+WarpU resolves .local names with a short local multicast query. Other names use the existing resolver. The keyboard only sends a name when you apply it. From Home, editing an unknown address updates the current slot for this session. From Computers, manual entry adds a Sunshine profile. Minus on Home saves the selection. Steam requires a private IPv4 address.
 
 ## Embed the controls
 

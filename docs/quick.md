@@ -10,7 +10,7 @@ sending input to the host again.
 | Resume | Close the controls and return to the game. |
 | Performance HUD | Show or hide the configured overlay for this stream. |
 | Volume | Use **L/R** or **Left/Right** to adjust Wii U audio in 5% steps. |
-| Disconnect | Return to the Moonlight menu and leave the host app running. |
+| Disconnect | Return to the WarpU menu and leave the host app running. |
 | Quit host app | On Sunshine, press **A** to open the confirmation and **X** to quit the active app. Press **B** to leave the confirmation. |
 
 The volume starts at 100% for each stream. The HUD starts in the configured

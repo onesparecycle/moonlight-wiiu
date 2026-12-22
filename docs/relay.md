@@ -1,26 +1,26 @@
-# Moonlight RC1 on a wired Wii U
+# WarpU and DSU on a wired Wii U
 
-This experimental build adds one GamePad input route to T01. The console runs Moonlight and streams H.264 and Opus from Sunshine. The emulator on the same host can subscribe directly to GamePad data over DSU (Cemuhook UDP). No USB radio board is required. The DSU server is disabled by default.
+The optional DSU route sends GamePad input directly to an emulator. The console runs WarpU and streams H.264 and Opus from Sunshine. The emulator on the same host can subscribe directly to GamePad data over DSU (Cemuhook UDP). No USB radio board is required. The DSU server is disabled by default.
 
 ## First test
 
-1. Merge the archive's `wiiu` folder into your SD card. Keep T01 and your existing keys. The new executable lives at `sd:/wiiu/apps/moonlight/moonlight-ultimate-rc1.wuhb`. Settings live in `moonlight-ng.conf` alongside it. The example is safe to leave alone.
-2. Launch **Moonlight RC1** in Aroma. Press **Y** and use the Sunshine computer's numeric LAN IPv4 address. Pair with **A**. For the first run, leave the input route on Moonlight. Stream a moving scene at 854 × 480, 60 FPS and 3500 kbps. Hold **L + R + Minus** for 750 ms to stop.
+1. Merge the archive's `wiiu` folder into your SD card. See the [migration guide](migration.md) before upgrading. The new executable lives at `sd:/wiiu/apps/warpu/warpu-rc3.2.wuhb`. Settings live in `warpu.conf` alongside it. The example is safe to leave alone.
+2. Launch **WarpU** in Aroma. Press **Y** and use the Sunshine computer's numeric LAN IPv4 address. Pair with **A**. For the first run, leave the input route on Direct. Stream a moving scene at 854 × 480, 60 FPS and 3500 kbps. Hold **L + R + Minus** for 750 ms to stop.
 3. On the host, use a separate emulator profile. Enable UDP controller input and add the **Wii U console's LAN IPv4 address** on **UDP 26760** as the first DSU server. Choose pad 0. Use a handheld controller in undocked mode. Set touch bounds to X 0–853 and Y 0–479. The desktop and the emulator must run on the same host for this test.
 4. On the console, open **+ → Tuning → Input route** (last row). Choose **DSU**, then **A** to try it or **+** to save. Start streaming. The UDP endpoint runs during the streaming session. If the emulator did its initial discovery earlier, refresh its controller list while the stream is active.
 5. Check every button, stick centers and all four touch corners. A GamePad tap should not move the host mouse. Hold a direction and disconnect. Confirm that the direction releases and the next connection starts neutral. Only then try **DSU + motion**. See the [sensor test](../tests/dsu_pad/README.md).
-6. Exit normally and inspect the matching CSV files in `sd:/wiiu/apps/moonlight/logs/`. The desktop tool runs with `python3 tools/inspect_logs.py /path/to/logs` or `py -3 tools/inspect_logs.py /path/to/logs` on Windows.
+6. Exit normally and inspect the matching CSV files in `sd:/wiiu/apps/warpu/logs/`. The desktop tool runs with `python3 tools/inspect_logs.py /path/to/logs` or `py -3 tools/inspect_logs.py /path/to/logs` on Windows.
 
 ### Configuration equivalents
 
 | Menu choice | viewonly | dsu | dsu_motion |
 |---|---|---|---|
-| Moonlight | false | false | false |
+| Direct | false | false | false |
 | View only | true | false | false |
 | DSU | false | true | false |
 | DSU + motion | false | true | true |
 
-View only always wins. DSU uses the GamePad exclusively. Keep `disable_gamepad = false` and `remote = auto` or `no`. A DSU session advertises zero Moonlight controllers and suppresses normal Moonlight mouse, touch and pad events. Xbox button swaps and host rumble apply to the ordinary pad route. With ZR, DSU suppresses Steam HID as well. The disconnect shortcuts remain local. Switching back to Moonlight restores regular controller support.
+View only always wins. DSU uses the GamePad exclusively. Keep `disable_gamepad = false` and `remote = auto` or `no`. A DSU session advertises zero Moonlight controllers and suppresses normal Moonlight mouse, touch and pad events. Xbox button swaps and host rumble apply to the ordinary pad route. With ZR, DSU suppresses Steam HID as well. The disconnect shortcuts remain local. Switching back to Direct restores regular controller support.
 
 ### Trust boundary and diagnostics
 
@@ -43,6 +43,6 @@ The DSU packets use a synthetic device ID and MAC address. Logs contain numeric 
 
 The source reviewed was [Mendeln00/lichii-wiiu-gamepad at fe49e11](https://github.com/Mendeln00/lichii-wiiu-gamepad/tree/fe49e11d44b8d601adf509ff4d342597b1781926). Its [Wii U plan](https://github.com/Mendeln00/lichii-wiiu-gamepad/blob/fe49e11d44b8d601adf509ff4d342597b1781926/wiiu/README.md) proposes a Moonlight relay. Its [working path](https://github.com/Mendeln00/lichii-wiiu-gamepad/blob/fe49e11d44b8d601adf509ff4d342597b1781926/docs/architecture.md) uses Toffee with a PC and an ESP32-C5 board to replace the console. That requires different capture, radio, audio and encoding code. Its latency measurements do not predict this client's performance.
 
-RC1 is an independent implementation using the [DSU protocol](https://github.com/v1993/cemuhook-protocol/tree/82bf8a8) and the project's [button layout](https://github.com/Mendeln00/lichii-wiiu-gamepad/blob/fe49e11d44b8d601adf509ff4d342597b1781926/docs/input-mapping.md). Their [DSU notes](https://github.com/Mendeln00/lichii-wiiu-gamepad/blob/fe49e11d44b8d601adf509ff4d342597b1781926/docs/adr/0003-eingabe-ueber-dsu.md) describe stale input handling in Lichii build 453 and touch on the first server's pad zero in build 457. Prefer a version with both fixes. For their Windows host module, use the Wii U IP in the DsuServer parameter and set TouchDevice to `min_x:0,min_y:0,max_x:853,max_y:479`. The Toffee defaults target another device.
+WarpU uses an independent implementation using the [DSU protocol](https://github.com/v1993/cemuhook-protocol/tree/82bf8a8) and the project's [button layout](https://github.com/Mendeln00/lichii-wiiu-gamepad/blob/fe49e11d44b8d601adf509ff4d342597b1781926/docs/input-mapping.md). Their [DSU notes](https://github.com/Mendeln00/lichii-wiiu-gamepad/blob/fe49e11d44b8d601adf509ff4d342597b1781926/docs/adr/0003-eingabe-ueber-dsu.md) describe stale input handling in Lichii build 453 and touch on the first server's pad zero in build 457. Prefer a version with both fixes. For their Windows host module, use the Wii U IP in the DsuServer parameter and set TouchDevice to `min_x:0,min_y:0,max_x:853,max_y:479`. The Toffee defaults target another device.
 
 A separate host display, dedicated audio endpoint, and an isolated emulator profile could let someone keep working on the PC. Those are host features. RC1 includes no display or audio drivers, emulator binaries, game files, console keys, Windows installers or auto-launch service. No live Lichii compatibility, motion calibration, GamePad latency or hardware stability is claimed.

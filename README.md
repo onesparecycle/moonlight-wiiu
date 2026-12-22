@@ -1,53 +1,65 @@
-# Moonlight Ultimate RC3.1 for Wii U
+<p align="center"><img src="res/iconTex.png" width="100" alt="WarpU linked screens"></p>
 
-[Roadmap through 1.0](docs/ROADMAP-1.0.md) · [Reading performance reports](docs/analysis.md) · [Candidate checks](docs/candidates.md)
+# WarpU · Wii U game streaming
 
-**One Aroma app for Sunshine, optional DSU input and experimental Steam Remote Play.** A uses the selected host protocol. For a flat configuration A uses Sunshine and ZR uses a separately paired Steam host. Start with the [WUHB](releases/Ultimate-RC3.1/moonlight-ultimate-rc3.1.wuhb) and the [wired test plan](docs/hardware.md).
+**The GamePad was ahead of its time. Your PC can finally catch up.**
 
-[Steam pairing](docs/steam.md) · [Lichii and DSU](docs/relay.md) · [Host tests and coverage](docs/candidates.md) · [294 donor issues and PRs](docs/donor-register.md)
+WarpU streams games and applications from a PC or Mac to a Wii U running Aroma. Your computer runs the game. The Wii U decodes the video, plays the audio and sends your controls back. The GamePad stays paired to the console. You get the good screen, real sticks and a couch.
 
-A wired GamePad test build based on [GaryOderNichts/moonlight-wiiu](https://github.com/GaryOderNichts/moonlight-wiiu/tree/760e776193f942b7d407028a8389a4f30a9331f2). Targets 854 × 480 at 60 FPS. **Hardware validation is pending.** This is an independent build.
+Our mission is **best-in-class streaming for the best console**. Yes, we mean the Wii U. The first test is simple to describe and hard to pass. Pick a computer without typing its address, play at a steady 854 × 480 at 60 FPS, then put the GamePad down and come back to the same game.
 
-![Desktop render of the session menu using a substitute font](docs/preview.png)
+**RC3.2 is a hardware test build.** The host tests pass. Sustained frame pacing and button-to-screen latency still need measurements on a real Wii U.
 
-## System controls
+[Install the WUHB](releases/WarpU-RC3.2/warpu-rc3.2.wuhb) · [Upgrade safely](docs/migration.md) · [Settings](warpu.conf) · [Русская версия](README.ru.md) · [Credits and licenses](CREDITS.md)
 
-RC3.1 uses a light system-style interface throughout the launcher, menus and in-stream controls. From Home press **Y** to edit the host. Tilt the left stick for speed control, hold **ZL/ZR** to accelerate, or drag an octet. **Y** cycles suggestions. **+** opens a numeric keypad for all four fields. **X** opens the host keyboard with offline completion. Verify the proposed number before connecting.
+![Choose a Sunshine computer in WarpU](docs/computers.png)
 
-![IPv4 wheels and suggestions on a simulated LAN](docs/ip-wheels.png)
+## From a cold start to a game
 
-[Reusable editor](docs/ip-editor.md) · [UI library](docs/system-ui.md) · [Standalone sample](samples/ip_editor/README.md)
+1. Back up your old app folder. Copy the SD package’s **wiiu** folder to the card root, or place the WUHB in `sd:/wiiu/apps/warpu/`. Leave `warpu.conf.example` as it is. When upgrading, let WarpU create `keys/`. It can import a complete Sunshine identity, the previous NG configuration and wake records without changing the old installation. Steam records and artwork need a [separate copy](docs/migration.md).
+2. Start [Sunshine](https://github.com/LizardByte/Sunshine) on a trusted LAN. Connect the Wii U over Ethernet if possible. With no host configured, WarpU opens **Computers**. Use **↑** on Home to return here. Tap a row or use the D-pad. Check the name and IP, then press **A**. **X** refreshes. **Y** opens manual setup.
+3. When prompted, press **A** to pair and enter the PIN in Sunshine. **X** on Home lists applications. Pick one and press **−** on Home to save the profile to `warpu.conf`. Press **A** to play or resume.
+4. During play, press **L + R + Plus**, then release. The quick panel can hide the overlay, adjust local volume or disconnect while leaving the game running. Hold **L + R + Minus** for 750 ms for the disconnect shortcut. Exit normally before removing the SD card.
 
-## First launch
+## What we changed
 
-Keep RC2 and a flat copy of moonlight-ng.conf for comparison. Back up the entire app folder before trying the new sectioned format. Do not load a sectioned file in an earlier build. The SD package supplies an example and leaves live configuration alone.
+| On the couch | Under the hood |
+| --- | --- |
+| Select a computer by name | RC3.2 browses Sunshine for 2.5 seconds using Bonjour. The client can resolve a saved `.local` name again after a DHCP change. No discovery task runs during a game. [Details and limits](docs/computers.md) |
+| Enter an address without fighting a keyboard | Tilt the left stick to spin an octet. Hold ZL or ZR to accelerate. Tap a suggestion, drag a wheel, or open the keypad with Plus. On the host keyboard, R adds `.local`. [Reusable controls](docs/ip-editor.md) |
+| Keep up to eight computers | Save an app, preset and protocol per host. Use L/R on Home to switch. ZL sends a [wake packet](docs/wake.md) when a host has supplied a usable MAC. [Profiles](docs/profiles.md) |
+| Know what went wrong when a game stutters | The overlay and SD logs separate network loss, frame recovery, decoding, presentation and audio. The code also handles missing decoder callbacks, late disconnects and canceled startup. [Test plan](docs/hardware.md) |
+| Put the GamePad to work | Sunshine is the default. [DSU](docs/relay.md) can route controls, touch and optional motion to a compatible emulator. [Steam Remote Play](docs/steam.md) has a separate experimental transport and desktop pairing helper. |
 
-1. Keep a backup of your current executable and configuration. Copy the WUHB to `sd:/wiiu/apps/moonlight/moonlight-ultimate-rc3.1.wuhb`. Keep your existing `keys/` folder. Never share the keys folder.
-2. Launch **Moonlight RC3.1** with Aroma. The first run can create keys. If there is no configuration file, press **Y** to edit the host IPv4 address. Left and right select the octet, up and down adjust by one and L/R adjust by ten. A applies and connects. Use a trusted local network.
-3. Press **A** to pair and enter the displayed PIN in Sunshine. After pairing use **X** to choose an app. If a game is already running, A resumes it. End the host session before switching to another app.
-4. Press **−** on Home to save to SD. Press **A** to play. Hold **L + R + −** for 0.75 seconds or **HOME** for three seconds to disconnect. By default the game stays open. Disconnect normally before leaving the app so logs can finish writing.
+![WarpU home screen with the Desktop application ready](docs/preview.png)
 
-## Editing the profile
+## Who built this
 
-Press **+** on Home. L/R switches between Stream, Tuning and Controls. Up/down moves through the list. Left/right changes a value. A applies settings for this run, + applies and saves, B discards pending edits. Tap the primary button, footer actions or rows to navigate. In the address editor press X for the keyboard. Type with the D-pad and X or tap keys. Y deletes a character, minus clears the field and A applies. The app grid displays six titles at a time. Use L/R to turn pages and A to select the focused card.
+We started from [GaryOderNichts’ Moonlight Wii U](https://github.com/GaryOderNichts/moonlight-wiiu/tree/760e776193f942b7d407028a8389a4f30a9331f2). That port made this project possible. Moonlight, Sunshine, steamlink-muos and Lichii each contributed something different. [Meet the people and see exactly what we used](CREDITS.md). On the console, press **↓** on Home, then **A**.
 
-[Profiles and presets](docs/profiles.md) · [Quick controls](docs/quick.md) · [Wake on LAN](docs/wake.md)
+**The WarpU changes are pure vibe coding.** A human, **onesparecycle**, set the direction, chose the trade-offs and kept asking for a better GamePad experience. **Astra 6.3** worked on design, implementation, tests and documentation. The upstream authors wrote the software we started from. Give them the credit. Send WarpU bugs our way.
 
-During play, press **L + R + Plus**, then release. The quick panel offers resume, overlay visibility, local volume and disconnect. Its Disconnect action always leaves the host app running. On Sunshine only, Quit host app opens an extra X confirmation. The original disconnect shortcut still follows `quitappafter`.
+When a test passes here, we can tell you which code ran and on what machine. For a claim about how the game feels, the GamePad gets the last word.
 
-Optional local artwork goes in `artwork/<numeric-app-id>.png` under the app directory. Supply square PNGs up to 1024 × 1024. The grid caches six 84 × 84 images per page. Hosts with matching app IDs share artwork. Missing or invalid images fall back to initials. ZL sends a single local wake packet for a previously seen address if the host supplied a usable MAC. Keep the local runtime folder private.
+## Controls and settings
 
-The [commented configuration](moonlight.conf) documents every parsed option. Repeat `address` to store up to eight hosts. L/R on Home changes the selected host, then A connects. Flat addresses share settings. A sectioned file can use different apps, protocols and presets for each machine. Save the example as moonlight-ng.conf in the Moonlight app directory. The old external host-override directory is ignored. Saving normalizes the file, resolves automatic bitrate to a number in flat files, groups comments at the top and drops unknown entries. Keep a separate backup for switching back to stock. The previous save is kept as `moonlight-ng.conf.bak`.
+On Home, **+** opens Stream, Tuning and Controls. Switch pages with L/R. **A** applies a change for this run, **+** saves and **B** cancels. **Y** edits the current address. To add a computer while keeping the old profile, go to **↑ → Y**. On a flat profile, **ZR** tries Steam. A Steam profile needs a private IPv4 address and its own pairing file.
+
+![IPv4 wheels on a simulated LAN](docs/ip-wheels.png)
+
+The [commented example](warpu.conf) explains the parser, ranges and defaults. Flat files share settings across addresses. Sectioned files allow different apps and presets. Saving groups comments at the top and drops unknown entries. Keep a backup of hand-edited files. The preceding save is retained as `warpu.conf.bak`. Local artwork belongs in `artwork/<numeric-app-id>.png` under the app directory. Square PNGs up to 1024 × 1024 work best.
+
+[Quick controls](docs/quick.md) · [System UI](docs/system-ui.md) · [Standalone sample](samples/ip_editor/README.md) · [Plan through 1.0](docs/ROADMAP-1.0.md) · [Donor review](docs/donor-register.md)
 
 ## Measurements
 
-Detailed overlay and per-frame SD logging are enabled by default for this test build. Log files live in `sd:/wiiu/apps/moonlight/logs/`. Copy the matching summary, events and frames CSVs to a computer and run the inspector with Python 3.8 or newer.
+Detailed overlay and per-frame SD logging are enabled by default for this test build. Log files live in `sd:/wiiu/apps/warpu/logs/`. Copy the matching summary, events and frames CSVs to a computer and run the inspector with Python 3.8 or newer.
 
 ```sh
 python3 tools/inspect_logs.py /path/to/logs --seconds 60 --html report.html
 ```
 
-See [telemetry fields](docs/telemetry.md), [hardware test plan and upstream review](docs/hardware.md) and [original upstream notes](docs/upstream.md). The image above is a host-side render with DejaVu Sans. The console uses its system font.
+See [telemetry fields](docs/telemetry.md), [hardware test plan and upstream review](docs/hardware.md) and [original upstream notes](docs/upstream.md). Screenshots are host renders with DejaVu Sans and synthetic computers. The console uses its system font.
 
 ## Build and verify
 
@@ -57,16 +69,13 @@ The source includes the pinned common library and ENet. No submodule download is
 docker run --rm --platform linux/amd64 -v "$PWD:/project" -w /project \
   garyodernichts/moonlightbuilder@sha256:ea2e20e7316bc11305cfbf53c1650489204b4280ed0f0ae528ac1c22b4278b9b \
   sh -c 'make clean && make -j4 dist'
-python3 tools/verify_wuhb.py moonlight.wuhb --rpx moonlight.rpx
+python3 tools/verify_wuhb.py warpu.wuhb --rpx warpu.rpx
 ```
 
 On a devkitPro machine use `make clean && make -j4 dist`. The output contains the WUHB and an example config. For host checks run `bash tests/rc.sh` with the dependencies in the [candidate guide](docs/candidates.md). This suite uses local fixtures and a loopback peer.
 
-## Source and credits
+Run `sh tools/export-system-ui.sh` or `sh tools/export-bonjour.sh` in the Git checkout to extract the controls or the [Bonjour kit](docs/bonjour-kit.md) with their own tests.
 
-The original Wii U client, Moonlight Embedded, Moonlight common, GameStream library, ENet, fonts/shaders and their contributors retain their respective copyrights. See [LICENSE](LICENSE) and the bundled notices. T01, NG and RC3.1 changes are GPL-3.0-or-later where applicable.
+## License
 
-- [moonlight-common-c at 046c231b](https://github.com/moonlight-stream/moonlight-common-c/tree/046c231b337e6567f06ace231c9c9e790d549ad7) includes local Wii U receive-buffer reporting, optional video buffer sizing, FEC recovery logging without synthetic loss, and a bounds check for the Opus channel map.
-- [ENet at 0032f5e7](https://github.com/cgutman/enet/tree/0032f5e750bda820fb90b25f99af65fc07ca978a) is bundled under that dependency.
-- [steamlink-muos](https://github.com/JoaoGabrielSantosFranco/steamlink-muos/tree/fa5fe730d7889325d30c55dd0c634f4c0e2e7774) by João Gabriel Santos Franco supplies MIT-licensed transport and pairing code. See [license](third_party/steamlink/LICENSE) and [tracking instructions](experimental/steam/README.md).
-- [Lichii Wii U GamePad](https://github.com/Mendeln00/lichii-wiiu-gamepad) informed the independent DSU implementation. No Toffee firmware or host emulator is bundled.
+WarpU is free software distributed under the [GNU GPL v3](LICENSE). New WarpU code uses GPL-3.0-or-later where indicated. Individual components retain their original licenses. See [credits](CREDITS.md) and [third-party notices](notices/README.md). WarpU is independent homebrew. The project is unaffiliated with Nintendo and Valve.

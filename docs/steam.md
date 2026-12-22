@@ -18,7 +18,7 @@ sh tools/steam-pair/build.sh
 ```
 
 1. On the host, open **Steam → Settings → Remote Play → Pair Steam Link**. Enter the PIN shown in your terminal. Never send anyone a PIN or a pairing file.
-2. On success move the generated 56-byte file from your working directory to `sd:/wiiu/apps/moonlight/keys/steam-192.168.1.40.bin`, using your actual address. Preserve other files in the folder. The SD file contains a reusable secret. Keep it off public repositories, shared drives and screenshots. Revoke the paired device in Steam if the card is lost.
+2. On success move the generated 56-byte file from your working directory to `sd:/wiiu/apps/warpu/keys/steam-192.168.1.40.bin`, using your actual address. Preserve other files in the folder. The SD file contains a reusable secret. Keep it off public repositories, shared drives and screenshots. Revoke the paired device in Steam if the card is lost.
 3. In the console client, use **Y** to set that same address, then press **A** to apply. The normal Sunshine check may fail if the host only runs Steam. After it returns to Home, press **ZR**. Sunshine pairing and the Sunshine app list are independent of this path.
 4. **B** cancels while connecting. During play, hold **L + R + Minus** for 750 ms or **HOME** for three seconds. Close and reconnect twice. Release ZR after launching so the trigger can arm.
 
@@ -26,7 +26,7 @@ sh tools/steam-pair/build.sh
 
 Start at 854 × 480, 60 FPS, 3500 kbps and stereo. Choose H.264 SDR on the host. HEVC and AV1 are unsupported. The host can choose its own size. The client checks the H.264 size at keyframes and stops on a size change. A missing sequence header on an IDR can also stop this candidate. No WAN, host picker from Steam, in-app PIN creation, Steam Input layout editor or Steam multi-controller forwarding is included.
 
-The normal controller path maps one GamePad to Steam's virtual pad. Face button swaps are available. Steam mouse and touchscreen forwarding are absent. View only or DSU suppresses the built-in Steam pad. DSU sends input separately to a compatible emulator. The Home label Moonlight refers to the default input path when launching with A. For ZR the corresponding path uses Steam.
+The normal controller path maps one GamePad to Steam's virtual pad. Face button swaps are available. Steam mouse and touchscreen forwarding are absent. View only or DSU suppresses the built-in Steam pad. DSU sends input separately to a compatible emulator. The Home label Direct refers to the default input path when launching with A. For ZR the corresponding path uses Steam.
 
 The network callback copies complete H.264 access units into two 512 KiB slots and Opus into two 4 KiB slots. A media worker feeds the existing hardware decoder and SDL audio. Full queues can drop frames. After losing a reference, the bridge waits for a new keyframe. The render loop starts after the first successful decode. Start with one minute of continuous motion and compare audio gaps, queue occupancy and frame intervals to the same scene on Sunshine.
 
