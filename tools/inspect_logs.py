@@ -40,6 +40,14 @@ def inspect(summary):
         for key in ("stream_error", "stage_failed", "stage_error", "video_socket_error", "control_error", "terminated"):
             if key in flags:
                 print(f"  {key} = {flags[key]}")
+        if flags.get("dsu"):
+            subscriptions = ("dsu_motion", "dsu_open", "dsu_subscribed", "dsu_reports",
+                             "dsu_rejected", "dsu_io_errors", "dsu_unavailable",
+                             "dsu_invalid_host", "dsu_open_error", "dsu_send_error",
+                             "dsu_receive_error")
+            print("  DSU  " + "  ".join(f"{key}={flags[key]}" for key in subscriptions if key in flags))
+            if "dsu_open" in flags and "dsu_subscribed" not in flags:
+                print("  No subscription recorded. Check the first DSU server and pad 0.")
         if "stop" not in flags:
             print("  No clean stop recorded. The last window may be missing.")
         if "detail_limit" in flags:

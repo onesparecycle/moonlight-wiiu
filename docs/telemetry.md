@@ -1,6 +1,6 @@
 # Measuring a GamePad session
 
-Set `overlay = 2` and `logs = 2` in `sd:/wiiu/apps/moonlight/moonlight.conf`. Stream a repeatable scene with continuous motion for a few minutes, then stop streaming normally before removing the card. Repeat with a single setting changed. Test logging overhead by comparing `logs = 2`, `1` and `0` with the same overlay.
+Set `overlay = 2` and `logs = 2` in `sd:/wiiu/apps/moonlight/moonlight-ng.conf`. Stream a repeatable scene with continuous motion for a few minutes, then stop streaming normally before removing the card. Repeat with a single setting changed. Test logging overhead by comparing `logs = 2`, `1` and `0` with the same overlay.
 
 Copy `sd:/wiiu/apps/moonlight/logs/` to your computer. From the project root run the following command using Python 3.8 or newer. You can also pass a single session's CSV filename.
 
