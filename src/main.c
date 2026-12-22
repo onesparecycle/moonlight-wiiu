@@ -20,6 +20,7 @@
 #include "connection.h"
 #include "wiiu/wiiu.h"
 #include "wiiu/menu.h"
+#include "wiiu/steam.h"
 #include "wiiu/metrics.h"
 extern int wiiu_video_buffer_kib;
 #include <SDL2/SDL.h>
@@ -173,7 +174,7 @@ int main(int argc, char* argv[]) {
   }
 
   SERVER_DATA server = {0};
-  bool active = false;
+  bool active = false, using_steam = false;
   bool auto_pending = autostream && config.address;
   while (wiiu_proc_running()) {
     if (active && connection_poll_termination()) state = STATE_STOP_STREAM;
@@ -203,6 +204,15 @@ int main(int argc, char* argv[]) {
       case STATE_PAIRING:
         pair(client, &server);
         state = server.currentGame ? STATE_DISCONNECTED : STATE_CONNECTED;
+        break;
+      case STATE_START_STEAM:
+        clear_server(&server);
+        menu_status("Steam Remote Play", "Checking the pairing file. Press B to cancel connection.", false);
+        using_steam = steam_begin(&config);
+        state = using_steam ? STATE_STEAM : STATE_DISCONNECTED;
+        break;
+      case STATE_STEAM:
+        if (!steam_tick()) state = STATE_STOP_STREAM;
         break;
       case STATE_START_STREAM: {
         if (!server.paired) { state = STATE_PAIRING; break; }
@@ -267,6 +277,10 @@ int main(int argc, char* argv[]) {
         wiiu_stream_draw();
         break;
       case STATE_STOP_STREAM:
+        if (using_steam) {
+          steam_end();
+          using_steam = false;
+        }
         if (active) {
           stop_session();
           active = false;
@@ -277,6 +291,7 @@ int main(int argc, char* argv[]) {
     }
   }
 
+  if (using_steam) steam_end();
   if (active) stop_session();
   menu_close();
   clear_server(&server);

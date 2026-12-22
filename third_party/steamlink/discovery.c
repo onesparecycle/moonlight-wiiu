@@ -108,7 +108,7 @@ static const char *streaming_result_text(int r) {
 
 int request_stream(const sl_config *cfg, const char *ip, int *port, uint8_t *session_key, size_t *keylen,
                    char *err, size_t errlen, const atomic_int *cancel) {
-    int s = open_socket(false);
+    int s = open_socket(true);
     if (s < 0) {
         snprintf(err, errlen, "socket: %s", strerror(errno));
         return -1;

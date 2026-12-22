@@ -28,7 +28,7 @@ include $(DEVKITPRO)/wut/share/wut_rules
 #-------------------------------------------------------------------------------
 TARGET		:=	moonlight
 BUILD		:=	build
-SOURCES		:=	src \
+SOURCES		:=	third_party/steamlink src \
 				src/wiiu \
 				libgamestream \
 				third_party/moonlight-common-c/src \
@@ -38,7 +38,7 @@ SOURCES		:=	src \
 				third_party/libuuid \
 				third_party/uuidstr
 DATA		:=	data
-INCLUDES	:=	src/wiiu \
+INCLUDES	:=	src/wiiu third_party/steamlink experimental/steam \
 				libgamestream \
 				third_party/moonlight-common-c/src \
 				third_party/moonlight-common-c/reedsolomon \
@@ -46,7 +46,7 @@ INCLUDES	:=	src/wiiu \
 				third_party/h264bitstream \
 				third_party/libuuid \
 				third_party/uuidstr
-SOURCE_FILES	:=	
+SOURCE_FILES	:=	experimental/steam/bridge.c
 CONTENT		:=
 ICON		:=	res/iconTex.png
 TV_SPLASH	:=	res/bootTvTex.png

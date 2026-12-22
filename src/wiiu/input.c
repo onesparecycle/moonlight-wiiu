@@ -2,6 +2,7 @@
 #include "wiiu.h"
 #include "metrics.h"
 #include "dsu_pad.h"
+#include "steam_pad.h"
 #include "dsu_server.h"
 #include <string.h>
 #include <stdatomic.h>
@@ -274,10 +275,20 @@ void wiiu_input_init(void)
 	WPADEnableURCC(1);
 }
 
+static sl_session *steam_owner;
+static uint64_t steam_fresh;
+static bool steam_zr_armed;
+
+void wiiu_steam_input(sl_session *owner) {
+  steam_owner = owner;
+  steam_fresh = 0;
+  steam_zr_armed = false;
+}
+
 void wiiu_input_update(void) {
   if (media_config.rumble)
     update_rumble();
-  refresh_slots();
+  if (!steam_owner) refresh_slots();
   VPADStatus vpad;
   VPADReadError err;
   bool fresh = VPADRead(VPAD_CHAN_0, &vpad, 1, &err) > 0 && err == VPAD_READ_SUCCESS;
@@ -288,6 +299,21 @@ void wiiu_input_update(void) {
       return;
   }
   if (relay) relay_poll(fresh ? &vpad : NULL);
+  if (steam_owner) {
+    if (!disable_gamepad && !media_config.viewonly) {
+      if (fresh) {
+        if (!(vpad.hold & VPAD_BUTTON_ZR)) steam_zr_armed = true;
+        if (!steam_zr_armed) vpad.hold &= ~VPAD_BUTTON_ZR;
+        sl_gamepad report = steam_map(&vpad, swap_buttons);
+        session_set_gamepad(steam_owner, &report);
+        steam_fresh = metrics_us();
+      } else if (steam_fresh && metrics_us() - steam_fresh >= 100000) {
+        session_set_gamepad(steam_owner, &(sl_gamepad){0});
+        steam_fresh = 0;
+      }
+    }
+    return;
+  }
   if (fresh && !disable_gamepad && !media_config.viewonly) {
     uint32_t btns = vpad.hold;
     int buttonFlags = 0;
