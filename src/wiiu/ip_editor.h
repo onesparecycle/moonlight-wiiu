@@ -20,7 +20,7 @@ typedef struct {
     size_t count;
     int selected;
     unsigned edited;
-    bool dragging;
+    bool dragging, prefilled;
     uint32_t touch_ms;
     uint8_t pad[4];
     unsigned filled;

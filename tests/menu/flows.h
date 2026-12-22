@@ -269,6 +269,7 @@ static void address_flows(void) {
     strcpy(c.hosts[2],"pc.home.arpa");
     KEY(Y); assert(page==ADDRESS && visible("Saved LAN"));
     assert(!memcmp(editor.wheel.octet,(uint8_t[]){10,42,7,100},4));
+    assert(editor.prefilled && !editor.edited);
     shot("ip-wheels");
     int idle=locks;
     press(0); assert(locks==idle);

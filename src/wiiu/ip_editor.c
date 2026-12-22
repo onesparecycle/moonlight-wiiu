@@ -15,7 +15,8 @@ void ip_editor_open(IpEditor *e, const char *current, const IpNetwork *net,
     uint8_t ip[] = {192,168,1,100};
     *e = (IpEditor){.saved=saved, .saved_count=count};
     if (net) e->net = *net;
-    if (!ip_parse(current,ip)) ip_prefill(net,ip);
+    e->prefilled = !ip_parse(current,ip);
+    if (e->prefilled) ip_prefill(net,ip);
     ip_wheel_reset(&e->wheel,ip,3);
     suggest(e);
 }

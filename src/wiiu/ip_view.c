@@ -46,7 +46,9 @@ static void ip_draw_wheels(const IpEditor *e)
     const char *type = kind==IP_PRIVATE && ip_same_subnet(&e->net,ip) ? "Local network" : ip_label(kind);
     char address[16], message[120];
     ip_format(ip,address);
-    snprintf(message,sizeof message,"%s     %s%s",address,type,valid ? "" : "  •  Choose a host address");
+    bool draft=e->selected>=0 ? e->hints[e->selected].octets<4 : e->prefilled && !e->edited;
+    const char *help = !valid ? "  •  Choose a host address" : draft ? "  •  Check the suggested numbers" : "";
+    snprintf(message,sizeof message,"%s     %s%s",address,type,help);
     ui_center(ui_rect(48,102,1184,53),29,valid ? UI_INK : UI_WARNING,message);
     for (int i=0; i<4; ++i) ip_draw_column(&e->wheel,i);
     if (!e->count) {
