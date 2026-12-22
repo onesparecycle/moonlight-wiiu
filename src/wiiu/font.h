@@ -22,14 +22,6 @@ void Font_Draw_TVDRC(void);
 
 void Font_Clear(void);
 
-void Font_Printw(uint32_t x, uint32_t y, const wchar_t* string);
-
-void Font_Print(uint32_t x, uint32_t y, const char* string);
-
-void Font_Printf(uint32_t x, uint32_t y, const char* msg, ...);
-
-void Font_SetSize(uint32_t size);
-
 void Font_SetColor(uint8_t r, uint8_t g, uint8_t b, uint8_t a);
 
 // Batch an entire menu into one CPU surface write and one cache flush.
