@@ -21,8 +21,14 @@
 #include <Limelight.h>
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #define MAX_INPUTS 6
+#define MAX_HOSTS 8
+#define MAX_PRESETS 8
+#define PROFILE_ID_LENGTH 32
+#define PROFILE_NAME_LENGTH 64
+#define PROFILE_OPTION_COUNT 29
 
 enum codecs { CODEC_UNSPECIFIED, CODEC_H264, CODEC_HEVC, CODEC_AV1 };
 
@@ -32,13 +38,43 @@ typedef enum mouse_modes {
   MOUSE_MODE_TOUCHSCREEN
 } mouse_modes;
 
+enum host_protocol { HOST_SUNSHINE, HOST_STEAM };
+
+// Inline storage keeps the configuration safe to copy into the menu draft.
+struct profile_options {
+  uint32_t mask;
+  int values[PROFILE_OPTION_COUNT];
+};
+
+struct host_profile {
+  char id[PROFILE_ID_LENGTH];
+  char name[PROFILE_NAME_LENGTH];
+  char preset[PROFILE_ID_LENGTH];
+  char app[256];
+  enum host_protocol protocol;
+  struct profile_options options;
+};
+
+struct config_profiles {
+  bool sectioned;
+  char app[256];
+  char preset[PROFILE_ID_LENGTH];
+  struct profile_options general;
+  struct host_profile hosts[MAX_HOSTS];
+  struct {
+    char id[PROFILE_ID_LENGTH];
+    struct profile_options options;
+  } presets[MAX_PRESETS];
+};
+
 typedef struct _CONFIGURATION {
   STREAM_CONFIGURATION stream;
   int debug_level;
   int overlay, logs, input_poll_ms, audio_samples, audio_queue_ms;
   int gamepad_only, latest_frame, rumble, video_buffer_kib, backlog_ms, adaptive_poll;
   int host_count, host_index, warnings;
-  char hosts[8][256];
+  char hosts[MAX_HOSTS][256];
+  struct config_profiles profiles;
   char* app;
   char* action;
   char* address;
@@ -71,4 +107,6 @@ bool config_file_parse(char* filename, PCONFIGURATION config);
 void config_parse(int argc, char* argv[], PCONFIGURATION config);
 
 bool config_select_host(PCONFIGURATION config, int index);
+enum host_protocol config_host_protocol(const CONFIGURATION *config);
+const char *config_host_name(const CONFIGURATION *config);
 bool config_save_ui(PCONFIGURATION config);

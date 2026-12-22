@@ -8,6 +8,128 @@ int disable_gamepad, swap_buttons, autostream;
 mouse_modes mouse_mode;
 void LiInitializeStreamConfiguration(PSTREAM_CONFIGURATION s) { memset(s,0,sizeof *s); }
 static void clear(CONFIGURATION *c) { free(c->address); free(c->app); }
+static void write_config(const char *text) {
+  FILE *fp = fopen("sd/moonlight-ng.conf", "wb");
+  assert(fp && fputs(text, fp) >= 0 && !fclose(fp));
+}
+
+static void profiles(void) {
+  CONFIGURATION c;
+  write_config("# Preserve this comment\n"
+               "[general]\ndefault_host=theater\napp=Desktop\nwidth=1280\nheight=720\n"
+               "mouse_mode=absolute\npointer_slop=3\n"
+               "[host.handheld]\naddress=192.168.1.11\nname=Handheld Sofa\n"
+               "preset=portable\napp=Indie Game\nwidth=960\n"
+               "[host.theater]\naddress=192.168.1.22\nprotocol=steam\n"
+               "preset=balanced\napp=Big Picture\nbitrate=-1\n"
+               "[preset.portable]\nbitrate=-1\nheight=480\nfps=30\n"
+               "input_poll_ms=4\nswap_buttons=yes\nmouse_mode=touchscreen\npointer_slop=8\n"
+               "backlog_ms=50\nadaptive_poll=true\n");
+  config_parse(0, NULL, &c);
+  assert(c.warnings == 0 && c.host_count == 2 && c.host_index == 1);
+  assert(config_host_protocol(&c) == HOST_STEAM);
+  assert(!strcmp(config_host_name(&c), "theater"));
+  assert(!strcmp(c.address, "192.168.1.22") && !strcmp(c.app, "Big Picture"));
+  assert(c.stream.width == 854 && c.stream.height == 480 && c.stream.bitrate == 3000);
+  assert(mouse_mode == MOUSE_MODE_ABSOLUTE && pointer_slop == 3 && !swap_buttons);
+  assert(!c.backlog_ms && !c.adaptive_poll);
+  assert(config_select_host(&c, 0));
+  assert(config_host_protocol(&c) == HOST_SUNSHINE);
+  assert(!strcmp(config_host_name(&c), "Handheld Sofa"));
+  assert(!strcmp(c.app, "Indie Game") && c.stream.width == 960 && c.stream.height == 480);
+  assert(c.stream.bitrate == 5000 && c.input_poll_ms == 4);
+  assert(mouse_mode == MOUSE_MODE_TOUCHSCREEN && pointer_slop == 8 && swap_buttons);
+  assert(c.backlog_ms == 50 && c.adaptive_poll);
+  c.backlog_ms = 80;
+  free(c.app);
+  c.app = strdup("New #1 = \"Game\"");
+  c.stream.fps = 60;
+  c.rumble = 1;
+  assert(config_select_host(&c, 1));
+  assert(!c.rumble && c.stream.fps == 60 && !strcmp(c.app, "Big Picture"));
+  assert(config_select_host(&c, 0));
+  assert(c.rumble && c.stream.fps == 60 && c.stream.bitrate == 10000);
+  assert(config_select_host(&c, 1));
+  assert(config_save_ui(&c));
+  clear(&c);
+  config_parse(0, NULL, &c);
+  assert(!c.warnings && c.host_index == 1 && config_host_protocol(&c) == HOST_STEAM);
+  assert(config_select_host(&c, 0));
+  assert(!strcmp(c.app, "New #1 = \"Game\"") && c.rumble && c.stream.bitrate == 10000);
+  assert(c.backlog_ms == 80 && c.adaptive_poll);
+  clear(&c);
+
+  write_config("[general]\nautostream=true\ndefault_host=missing\n"
+               "[host.working]\naddress=192.168.1.22\n"
+               "[host.missing]\naddress=999.0.0.0\n"
+               "[unknown]\nautostream=true\naddress=192.168.1.33\n");
+  config_parse(0, NULL, &c);
+  assert(c.warnings > 0 && c.host_count == 1 && c.host_index == 0 && !autostream);
+  clear(&c);
+
+  write_config("[general]\ndefault_host=2\nautostream=true\n"
+               "[host.valid-a]\naddress=192.168.1.11\n"
+               "[host.incomplete]\n"
+               "[host.valid-c]\naddress=192.168.1.33\n");
+  config_parse(0, NULL, &c);
+  assert(c.warnings == 2 && c.host_count == 2 && c.host_index == 0 && !autostream);
+  clear(&c);
+
+  write_config("[general]\ndefault_host=desk\nautostream=true\n"
+               "[host.desk]\naddress=192.168.1.11\nprotocol=\n");
+  config_parse(0, NULL, &c);
+  assert(c.warnings == 1 && c.host_count == 1 && !autostream);
+  clear(&c);
+
+  write_config("# Preserved through recovery\n[general]\nautostream=true\ndefault_host=second\n"
+               "[host.first]\naddress=192.168.1.11\npreset=gamepad-fast\n"
+               "[host.second]\naddress=192.168.1.22\npreset=tv-quality\n");
+  config_parse(0, NULL, &c);
+  assert(!c.warnings && autostream && c.host_index == 1 && c.stream.height == 720);
+  assert(config_select_host(&c, 0) && c.gamepad_only && c.latest_frame && c.input_poll_ms == 4);
+  assert(rename("sd/moonlight-ng.conf", "sd/moonlight-ng.conf.bak") == 0);
+  clear(&c);
+  config_parse(0, NULL, &c);
+  assert(c.warnings == 1 && c.host_index == 1 && !autostream);
+  assert(config_save_ui(&c));
+  FILE *recovered = fopen("sd/moonlight-ng.conf", "rb");
+  char line[128];
+  assert(recovered && fgets(line, sizeof line, recovered) && !fclose(recovered));
+  assert(!strcmp(line, "# Preserved through recovery\n"));
+  clear(&c);
+  config_parse(0, NULL, &c);
+  assert(!c.warnings && c.host_index == 1 && !autostream);
+  clear(&c);
+
+  write_config("address=192.168.1.11\nautostream=true\ndefault_host=1\n");
+  FILE *malformed = fopen("sd/moonlight-ng.conf", "ab");
+  assert(malformed);
+  fputs("default_host=", malformed);
+  for (int i = 0; i < 2048; ++i) fputc('x', malformed);
+  assert(!fclose(malformed));
+  config_parse(0, NULL, &c);
+  assert(c.warnings == 1 && c.host_count == 1 && !autostream);
+  clear(&c);
+
+  write_config("address=192.168.1.11\nautostream=true\ndefault_host=8\n");
+  config_parse(0, NULL, &c);
+  assert(c.warnings == 1 && c.host_index == 0 && !autostream);
+  clear(&c);
+
+  write_config("address=192.168.1.11\n[host.host-1]\naddress=192.168.1.22\n");
+  config_parse(0, NULL, &c);
+  assert(!c.warnings && c.host_count == 2 && !config_host_name(&c));
+  free(c.address);
+  c.address = strdup("192.168.1.33");
+  assert(config_save_ui(&c));
+  clear(&c);
+  config_parse(0, NULL, &c);
+  assert(!c.warnings && c.host_count == 2 && c.host_index == 0);
+  assert(!strcmp(c.address, "192.168.1.33") && !strcmp(config_host_name(&c), "host-2"));
+  assert(config_select_host(&c, 1) && !strcmp(config_host_name(&c), "host-1"));
+  clear(&c);
+}
+
 int main(int argc, char **argv) {
   CONFIGURATION c;
   assert(argc==2);
@@ -27,13 +149,12 @@ int main(int argc, char **argv) {
         "dsu=on\ndsu_motion=1\nviewonly=on\nviewonly=no\nrumble=YeS\ncolor_range=Full\nmouse_mode=absolute\n"
         "absolute_positioning=false\nmouse_mode=touchscreen\nabsolute_positioning=TrUe\n"
         "absolute_positioning=broken\nmouse_mode=broken\npointer_slop=24\npointer_slop=-1\npointer_slop=25\npointer_slop=6x\n"
-        "backlog_ms=50\nbacklog_ms=11\nadaptive_poll=yes\nlatest_frame=1\nswap_buttons=true\nremote=no\nfps=61\n",fp);
+        "latest_frame=1\nswap_buttons=true\nremote=no\nfps=61\n",fp);
   for(int i=0;i<2000;++i) fputc('x',fp);
   fputs("\ngamepad_only=true",fp);
   fclose(fp);
   config_parse(0,NULL,&c);
-  assert(c.backlog_ms==50 && c.adaptive_poll);
-  assert(c.warnings==13 && c.host_count==2 && c.host_index==1 && !strcmp(c.address,"mac.local"));
+  assert(c.warnings==12 && c.host_count==2 && c.host_index==1 && !strcmp(c.address,"mac.local"));
   assert(!strcmp(c.app,"Steam Big Picture") && c.stream.bitrate==3000 && c.stream.packetSize==1392);
   assert(c.video_buffer_kib==1024 && c.overlay==1 && c.audio_samples==512 && c.input_poll_ms==4 && !c.viewonly && c.rumble);
   assert(c.latest_frame && c.gamepad_only && c.stream.colorRange==COLOR_RANGE_FULL);
@@ -44,7 +165,6 @@ int main(int argc, char **argv) {
   assert(config_save_ui(&c));
   clear(&c);
   config_parse(0,NULL,&c);
-  assert(c.backlog_ms==50 && c.adaptive_poll);
   assert(!c.warnings && c.host_index==0 && c.video_buffer_kib==1024 && !strcmp(c.address,"192.168.1.11") && c.host_count==2);
   assert(!strcmp(c.app,"Test #1 = \"A\"") && swap_buttons && c.rumble && c.latest_frame);
   assert(mouse_mode==MOUSE_MODE_ABSOLUTE && pointer_slop==24);
@@ -79,5 +199,6 @@ int main(int argc, char **argv) {
   config_parse(0,NULL,&c);
   assert(c.warnings==8 && c.host_count==3 && !strcmp(c.address, "10.12.0.1"));
   clear(&c);
-  puts("Config round trip, validation, host selection and recovery passed.");
+  profiles();
+  puts("Config round trip, validation, host profiles, presets and recovery passed.");
 }
