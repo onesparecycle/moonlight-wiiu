@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<title>WarpU · Host setup guide</title>
+<style>
+*{box-sizing:border-box}html{scroll-padding-top:72px}
+body{margin:0;background:#f0f5f8;color:#183748;font:17px/1.58 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow-wrap:anywhere}
+a{color:#006c88;text-underline-offset:.18em}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #e28920;outline-offset:3px}
+.wrap{max-width:1070px;margin:auto;padding:0 24px}
+header{background:linear-gradient(125deg,#d2f3fc,#effafa 65%,#c9eeef);border-bottom:1px solid #bfdae3}
+.hero{display:grid;grid-template-columns:1fr .95fr;gap:40px;align-items:center;padding-top:46px;padding-bottom:48px}
+.brand{display:flex;align-items:center;gap:13px;font-size:23px;font-weight:770;color:#0b496b}
+.brand img{width:53px;height:53px}.brand span{font-size:13px;color:#346579;font-weight:650;letter-spacing:.04em}
+.hero h1{font-size:clamp(34px,4vw,48px);line-height:1.04;letter-spacing:-.048em;margin:19px 0 15px}
+.hero p{margin:0;max-width:43ch;color:#375667}.image{max-width:100%;border:5px solid white;border-radius:20px;box-shadow:0 10px 24px #23556c24}
+nav{position:sticky;top:0;z-index:2;background:#123d56;box-shadow:0 3px 6px #19364918}
+nav .wrap{display:flex;align-items:center;gap:9px;overflow:auto;white-space:nowrap;padding-block:9px}
+nav a,.pill{display:inline-block;font-size:15px;font-weight:660;text-decoration:none;padding:7px 13px;border-radius:24px;color:#fff}
+nav a:hover,nav a.active{background:#275974}nav a:last-child{margin-left:auto;background:#a6f1e7;color:#103849}
+main{padding-bottom:50px}section{margin:28px 0;border-radius:22px;border:1px solid #d5e0e6;background:white;padding:clamp(20px,4vw,55px)}
+h1,h2,h3{line-height:1.2;color:#123e57;letter-spacing:-.025em;font-weight:740}h1{font-size:32px;margin:0 0 22px}h2{font-size:24px;margin:36px 0 14px}h3{font-size:20px}
+.num{display:inline-block;float:right;margin-left:10px;font-size:18px;font-weight:750;color:#02797d}
+p,li{max-width:83ch}li+li{margin-top:.7em}ul,ol{padding-left:1.45em}li::marker{font-weight:bold;color:#02788e}
+code,pre{font: .92em/1.53 ui-monospace,SFMono-Regular,Consolas,monospace}code{background:#eaf4f6;padding:2px 4px;border-radius:4px;color:#104760}
+pre{margin:14px 0;padding:17px 19px;color:#ebfafb;background:#11384b;border-radius:13px;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:3}pre code{font:inherit;color:inherit;padding:0;background:none}
+.scroll{overflow:auto;margin:20px 0}table{border-collapse:collapse;font-size:.95em;text-align:left;width:100%}td,th{padding:12px 14px;border:1px solid #d4e4ea;vertical-align:top}th{background:#e3f4f8;color:#164b64}tr.even{background:#f8fbfc}
+#profiles{border:2px solid #77cfca}
+form[hidden]{display:none}form{display:flex;gap:16px;flex-wrap:wrap;background:#f2fafa;border-radius:15px;padding:20px;margin-top:23px}
+label{font-weight:680;flex:1;min-width:190px}input{display:block;width:100%;border-radius:8px;margin-top:6px;border:1px solid #8da6b6;background:white;color:#0c4258;font:inherit;padding:8px}
+output{width:100%;color:#0d6266;font-weight:600}output.error{color:#9e3820}
+button{cursor:pointer;border:none;background:#006f89;color:white;font:inherit;font-weight:650;padding:9px 16px;border-radius:30px}
+button:disabled,.save{display:none}.js .save{display:inline-block}.js .save:disabled{opacity:.55;cursor:default}
+.bar{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:12px}.bar h3{margin:0}
+article{margin-top:42px}
+footer{text-align:center;font-size:.9em;color:#3d6572;margin:30px 0}#extras{background:#e0f1f3}
+@media(max-width:740px){body{font-size:16px}.wrap{padding-inline:12px}.hero{grid-template-columns:1fr;padding:22px 18px;gap:20px}.hero h1{font-size:36px}.image{max-width:470px;width:100%}section{margin:15px 0;padding:20px 16px;border-radius:16px}nav a{font-size:14px;padding:6px 9px}nav .wrap{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;text-align:center;padding:5px 12px}nav a:last-child{margin-left:0}html{scroll-padding-top:95px}h1{font-size:27px}h2{font-size:22px}table,tbody,td,tr{display:block}tr{margin-bottom:13px;border:1px solid #cfe2e7;border-radius:10px;overflow:hidden}td{border:0;border-bottom:1px solid #d4e4ea;padding:9px 12px}td:first-child{background:#e6f4f8;color:#174e68;font-weight:650}td:last-child{border:0}thead{position:absolute;width:1px;height:1px;clip-path:inset(100%);overflow:hidden}td[data-title]::before{content:attr(data-title);display:block;text-transform:uppercase;letter-spacing:.08em;font-size:11px;font-weight:bold;color:#456173}pre{padding:13px;font-size:13px}}
+@media print{body{font-size:10pt;background:white}nav,button,form,.js .save{display:none}header{background:white}section{break-before:page;border:0;padding:0;margin:8px}article,tr{break-inside:avoid}pre,code{background:#eee;color:#111}h1,h2,h3{break-after:avoid}}
+</style></head>
+<body>
+<header><div class="wrap hero"><div>
+<div class="brand"><img src="{{ICON}}" alt="">WarpU <span>RC3.2.1 / HOST GUIDE</span></div>
+<h1>Get a game onto<br>your GamePad.</h1>
+<p>Set up Sunshine, pair your Wii U and test a wired 480p60 stream. Add a dedicated Lichii profile when the desktop works.</p>
+</div><img class="image" src="{{SCREEN}}" alt="WarpU computer picker with example hosts"></div></header>
+<nav aria-label="Guide"><div class="wrap">{{NAV}}<a href="#profiles">Get configs</a></div></nav>
+<main class="wrap">
+{{CHAPTERS}}
+<section id="profiles"><span class="num">06</span><h1>Prepare the profiles</h1>
+<p>Use the actual wired addresses below. Only the computer address goes into the Wii U file. The console address goes into the DSU setting on the PC. Changing the addresses also updates the Switch instructions, including the PowerShell and INI examples.</p>
+<noscript>These are static examples. Replace both addresses manually. Open in a browser with JavaScript to customize and save them.</noscript>
+<form id="builder" autocomplete="off" hidden>
+<label>Computer IPv4<input id="pc" type="text" inputmode="decimal" value="192.168.1.40" maxlength="15"></label>
+<label>Wii U IPv4<input id="console" type="text" inputmode="decimal" value="192.168.1.23" maxlength="15"></label>
+<output id="result" aria-live="polite"></output>
+</form>
+<p>This page works offline. It sends nothing and keeps your entries in this tab only. Saved files contain the addresses you choose. Windows paths in the Lichii JSON are examples. Replace them before use.</p>
+<p>Read the <a href="#start">file placement table</a> before applying any changes. Preserve existing settings, applications and keys. Save only one encoder fragment and one client example.</p>
+{{FILES}}
+</section>
+<section id="extras"><h1>Technical reference</h1><p><a href="#discovery">Computer picker</a> · <a href="#wake">Wake</a> · <a href="#telemetry">Logs</a> · <a href="#sensors">Sensor tests</a> · <a href="#mapping">DSU code</a></p></section>
+{{EXTRA}}
+<footer>WarpU · RC3.2.1 &nbsp; / &nbsp; Host guide · Hardware testing pending</footer>
+</main>
+<script>
+'use strict';
+const q=s=>document.querySelector(s),all=s=>Array.from(document.querySelectorAll(s));
+document.body.classList.add('js');
+all('table').forEach(t=>{
+  const labels=Array.from(t.querySelectorAll('th'),n=>n.textContent);
+  t.querySelectorAll('tbody tr').forEach(row=>Array.from(row.cells).forEach((cell,i)=>{
+    if(i>0 && labels[i])cell.dataset.title=labels[i];
+  }));
+});
+const form=q('#builder'),statusText=q('#result');
+form.hidden=false;
+form.addEventListener('submit',e=>e.preventDefault());
+const clients=all('article[id^="warpu-"]').map(n=>({code:n.querySelector('code'),text:n.querySelector('code').textContent,button:n.querySelector('button')}));
+const addresses=all('#start code,#switch code').filter(n=>/192\.168\.1\.(40|23)\b/.test(n.textContent)).map(n=>({code:n,text:n.textContent}));
+function privateIP(str){
+  const a=str.split('.');
+  if(a.length!==4 || !a.every(v=>/^(0|[1-9][0-9]{0,2})$/.test(v)&&Number(v)<=255))return false;
+  const [x,y]=a.map(Number);
+  return x===10 || (x===172 && y>=16 && y<=31) || (x===192 && y===168);
+}
+function update(){
+  const p=q('#pc').value.trim(), c=q('#console').value.trim();
+  const valid=privateIP(p)&&privateIP(c)&&p!==c;
+  statusText.classList.toggle('error',!valid);
+  statusText.textContent=valid ? 'WarpU host '+p+'   ·   Lichii DSU server '+c+':26760' : 'Enter two different private IPv4 addresses without ports or leading zeros.';
+  addresses.forEach(entry=>{
+    entry.code.textContent=entry.text.replace(/192\.168\.1\.(40|23)\b/g,(_,octet)=>{
+      if(octet==='40')return valid ? p : '<COMPUTER_IP>';
+      return valid ? c : '<WII_U_IP>';
+    });
+  });
+  clients.forEach(entry=>{
+    entry.button.disabled=!valid;
+    entry.code.textContent=valid ? entry.text.split('192.168.1.40').join(p) : 'Correct the addresses above to generate this profile.';
+  });
+}
+form.addEventListener('input',update);update();
+all('.save').forEach(btn=>btn.addEventListener('click',()=>{
+  const text=btn.closest('article').querySelector('code').textContent;
+  const a=document.createElement('a');
+  a.download=btn.dataset.name;
+  a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+  document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+}));
+</script></body></html>

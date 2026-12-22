@@ -14,6 +14,8 @@ Our mission is **best-in-class streaming for the best console**. Yes, we mean th
 
 ![Choose a Sunshine computer in WarpU](docs/computers.png)
 
+The SD package and server kit include **WarpU-Server-Guide-RC3.2.1.html**. Open it in your browser and choose **Get configs** to fill in the two LAN addresses locally. You can also [build and test the guide](docs/candidates.md#warpu-rc321).
+
 ## From a cold start to a game
 
 1. Back up your old app folder. Copy the SD package’s **wiiu** folder to the card root, or place the WUHB in `sd:/wiiu/apps/warpu/`. Leave `warpu.conf.example` as it is. When upgrading, let WarpU create `keys/`. It can import a complete Sunshine identity, the previous NG configuration and wake records without changing the old installation. Steam records and artwork need a [separate copy](docs/migration.md).

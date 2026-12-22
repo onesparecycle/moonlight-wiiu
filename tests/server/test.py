@@ -30,7 +30,8 @@ assert ' -f -g "' in app['cmd'] and app['elevated'] is False
 assert '192.168.1.23:26760' in guide and 'max_x:853,max_y:479' in guide
 for file in [base/'README.md',base/'CREDITS.md',*server.glob('*.md')]:
     content = file.read_text()
-    assert 'vibe coding' not in content.lower() and 'README.ru.md' not in content
+    if file.parent == base:
+        assert 'Human-led, AI-assisted.' in content and '25 years' in content
     for link in re.findall(r'\]\(([^)#]+)',content):
         if link.startswith('https://'): continue
         if link.startswith('releases/') and not (base/link).exists():

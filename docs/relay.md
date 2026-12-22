@@ -2,6 +2,8 @@
 
 The optional DSU route sends GamePad input directly to an emulator. The console runs WarpU and streams H.264 and Opus from Sunshine. The emulator on the same host can subscribe directly to GamePad data over DSU (Cemuhook UDP). No USB radio board is required. The DSU server is disabled by default.
 
+For Switch games, follow the [Lichii setup](../server/switch.md) to create a dedicated Handheld profile and set the touch bounds.
+
 ## First test
 
 1. Merge the archive's `wiiu` folder into your SD card. See the [migration guide](migration.md) before upgrading. The new executable lives at `sd:/wiiu/apps/warpu/warpu-rc3.2.1.wuhb`. Settings live in `warpu.conf` alongside it. The example is safe to leave alone.

@@ -55,3 +55,17 @@ The Linux suite passed via `bash tests/rc.sh`. With previews enabled each menu p
 The session harness exercised 45 scripted paths, including lookup cancellation, DHCP changes, one-shot endpoint handoff, DSU, exit and reconnect. The parser used synthetic packets. The socket adapter sent datagrams on a redirected loopback fixture. The storage suite created two disposable Sunshine identities and checked successful migration, mismatches, interrupted copies, existing installations and rollback safeguards. AddressSanitizer and UndefinedBehaviorSanitizer ran in the instrumented suites. LeakSanitizer was disabled in this environment.
 
 See [computer selection](computers.md) and [migration](migration.md) for hardware checks. Live multicast, Sunshine and Steam sessions, the physical SD card, touchscreen, real system font, 480p60 and input latency remain unverified on a console.
+
+## WarpU RC3.2.1
+
+The revised About screen passed the host suite, including 586 frames and 16,155 label checks per menu pass and 45 scripted session paths. The server tests load, save and reload both client examples with the WarpU parser. They check that Desktop and Switch can share a host address and retain separate applications and input routes. The checks also cover four encoder fragments and the Lichii application template.
+
+To generate a portable copy of the server guide, install Python 3 and Pandoc. The optional browser tests also require Python Playwright and Chromium. Set the CHROMIUM environment variable to a browser executable to override Playwright's default.
+
+```sh
+python3 tools/server_guide.py WarpU-Server-Guide-RC3.2.1.html
+sh tests/server/run.sh
+python3 tests/server/guide.py
+```
+
+The browser tests use offline 390 and 1280 pixel viewports, validate local links, swap the PC and Wii U addresses, reject invalid inputs and compare each of the seven downloads with its template. These checks do not run the Windows commands, start a live Sunshine or Lichii session, or measure the GamePad.
