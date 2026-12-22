@@ -360,7 +360,7 @@ int gs_pair(GS_CLIENT hnd, PSERVER_DATA server, const char *pin) {
     }
 
     if (strcmp(result, "1") != 0) {
-        gs_set_error(GS_FAILED, "Pairing was declined.");
+        ret = gs_set_error(GS_FAILED, "Pairing was declined.");
         goto cleanup;
     }
 
@@ -375,7 +375,7 @@ int gs_pair(GS_CLIENT hnd, PSERVER_DATA server, const char *pin) {
     }
 
     if (strlen(result) / 2 > 8191) {
-        gs_set_error(GS_FAILED, "Server certificate too big");
+        ret = gs_set_error(GS_FAILED, "Server certificate too big");
         goto cleanup;
     }
 
@@ -417,7 +417,7 @@ int gs_pair(GS_CLIENT hnd, PSERVER_DATA server, const char *pin) {
 
     free(result);
     result = NULL;
-    if ((ret = xml_status(data->memory, data->size) != GS_OK)) {
+    if ((ret = xml_status(data->memory, data->size)) != GS_OK) {
         goto cleanup;
     }
     if ((ret = xml_search(data->memory, data->size, "paired", &result)) != GS_OK) {
@@ -479,7 +479,7 @@ int gs_pair(GS_CLIENT hnd, PSERVER_DATA server, const char *pin) {
 
     free(result);
     result = NULL;
-    if ((ret = xml_status(data->memory, data->size) != GS_OK)) {
+    if ((ret = xml_status(data->memory, data->size)) != GS_OK) {
         goto cleanup;
     }
     if ((ret = xml_search(data->memory, data->size, "paired", &result)) != GS_OK) {
@@ -549,7 +549,7 @@ int gs_pair(GS_CLIENT hnd, PSERVER_DATA server, const char *pin) {
 
     free(result);
     result = NULL;
-    if ((ret = xml_status(data->memory, data->size) != GS_OK)) {
+    if ((ret = xml_status(data->memory, data->size)) != GS_OK) {
         goto cleanup;
     }
     if ((ret = xml_search(data->memory, data->size, "paired", &result)) != GS_OK) {
@@ -570,7 +570,7 @@ int gs_pair(GS_CLIENT hnd, PSERVER_DATA server, const char *pin) {
 
     free(result);
     result = NULL;
-    if ((ret = xml_status(data->memory, data->size) != GS_OK)) {
+    if ((ret = xml_status(data->memory, data->size)) != GS_OK) {
         goto cleanup;
     }
     if ((ret = xml_search(data->memory, data->size, "paired", &result)) != GS_OK) {
@@ -820,8 +820,11 @@ int gs_download_cover(GS_CLIENT hnd, const SERVER_DATA *server, int appid, const
 }
 
 GS_CLIENT gs_new(const char *keydir) {
-    struct GS_CLIENT_T *hnd = malloc(sizeof(struct GS_CLIENT_T));
-    memset(hnd, 0, sizeof(struct GS_CLIENT_T));
+    struct GS_CLIENT_T *hnd = calloc(1, sizeof(*hnd));
+    if (!hnd) {
+        gs_set_error(GS_OUT_OF_MEMORY, "Unable to allocate GameStream client");
+        return NULL;
+    }
     if (gs_conf_load(hnd, keydir) != GS_OK) {
         free(hnd);
         return NULL;
