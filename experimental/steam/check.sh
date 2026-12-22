@@ -16,8 +16,10 @@ compile() {
 }
 compile "${CC:-cc}" ${CFLAGS:-} test_wire.c "$work/pb.c" -o "$work/wire"
 "$work/wire"
+compile "${CC:-cc}" ${CFLAGS:-} bridge.c test_bridge.c -o "$work/bridge"
+"$work/bridge"
 if [ "${1:-}" = --ppc ]; then
-    for f in "$work/pb.c" test_wire.c; do
+    for f in "$work/pb.c" test_wire.c bridge.c test_bridge.c; do
         compile powerpc-eabi-gcc -mcpu=750 -meabi -mhard-float -c "$f" -o "$work/$(basename "$f").o"
     done
     echo "PowerPC objects compiled (no emulation or hardware execution)"
