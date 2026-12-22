@@ -22,7 +22,7 @@ static struct {
     sl_config cfg;
     SteamBridge bridge;
     void *video, *audio;
-    SDL_Thread *thread;
+    SDL_Thread *thread, *audio_thread;
     sl_session *net;
     atomic_int stop, ready, done;
     bool input, relay, decoder, sound;
@@ -89,6 +89,24 @@ static bool decode(const BridgePacket *p) {
     return !s.wait_idr;
 }
 
+// Audio has its own single consumer so decoder submission or presentation
+// stalls cannot hold up draining the network callback's two-slot audio queue.
+// Bound each pass even if the bridge capacity grows in the future.
+static int audio_media(void *unused) {
+    (void)unused;
+    while (!atomic_load(&s.stop)) {
+        unsigned drained = 0;
+        const BridgePacket *p;
+        while (drained < 4 && !atomic_load(&s.stop) && (p = bridge_peek(&s.bridge.audio))) {
+            audio_callbacks_wiiu.decodeAndPlaySample((char *)p->data, (int)p->len);
+            bridge_release(&s.bridge.audio);
+            ++drained;
+        }
+        if (!drained) SDL_Delay(1);
+    }
+    return 0;
+}
+
 static int media(void *unused) {
     (void)unused;
     int port = 0;
@@ -113,6 +131,12 @@ static int media(void *unused) {
     };
     s.sound = audio_callbacks_wiiu.init(AUDIO_CONFIGURATION_STEREO, &stereo, NULL, 0) == 0;
     if (!s.sound) metrics_event("steam_audio_unavailable", 1);
+    else if (!(s.audio_thread = SDL_CreateThreadWithStackSize(audio_media, "SteamAudio", 256 * 1024, NULL))) {
+        // Audio is optional. Undo successful init and continue the video stream.
+        audio_callbacks_wiiu.cleanup();
+        s.sound = false;
+        metrics_event("steam_audio_unavailable", 1);
+    }
     uint64_t deadline = now_ms() + 20000, next_request = 0;
     s.wait_idr = true;
     while (!atomic_load(&s.stop)) {
@@ -127,11 +151,6 @@ static int media(void *unused) {
             session_request_keyframe(s.net);
             next_request = now + 200;
         }
-        const BridgePacket *a = bridge_peek(&s.bridge.audio);
-        if (a) {
-            if (s.sound) audio_callbacks_wiiu.decodeAndPlaySample((char *)a->data, (int)a->len);
-            bridge_release(&s.bridge.audio);
-        }
         const BridgePacket *v = bridge_peek(&s.bridge.video);
         if (v) {
             if (decode(v)) {
@@ -141,7 +160,7 @@ static int media(void *unused) {
             bridge_release(&s.bridge.video);
             if (s.failure) break;
         }
-        if (!v && !a) SDL_Delay(1);
+        if (!v) SDL_Delay(1);
     }
 done:
     atomic_store(&s.done, 1);
@@ -209,6 +228,7 @@ void steam_end(void) {
         wiiu_steam_input(NULL);
     }
     if (s.thread) SDL_WaitThread(s.thread, NULL);
+    if (s.audio_thread) SDL_WaitThread(s.audio_thread, NULL);
     if (s.net) session_stop(s.net);
     if (s.relay) wiiu_stop_dsu();
     if (s.sound) audio_callbacks_wiiu.cleanup();
