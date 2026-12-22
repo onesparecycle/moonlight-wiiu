@@ -3,7 +3,16 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <poll.h>
+#ifdef __WIIU__
+#include <SDL2/SDL_thread.h>
+#include <SDL2/SDL_mutex.h>
+#define lock_session(s) SDL_LockMutex((s)->lock)
+#define unlock_session(s) SDL_UnlockMutex((s)->lock)
+#else
 #include <pthread.h>
+#define lock_session(s) pthread_mutex_lock(&(s)->lock)
+#define unlock_session(s) pthread_mutex_unlock(&(s)->lock)
+#endif
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -43,19 +52,23 @@ enum {
 typedef struct {
     uint8_t *buf;
     size_t len, cap;
+    bool failed;
 } buffer;
 
 static void buf_reserve(buffer *b, size_t extra) {
+    if (b->failed || extra > MAX_MESSAGE - b->len) { b->failed = true; return; }
     if (b->len + extra <= b->cap) return;
     size_t cap = b->cap ? b->cap : 4096;
     while (cap < b->len + extra) cap *= 2;
-    b->buf = realloc(b->buf, cap);
-    if (!b->buf) abort();
+    uint8_t *mem = realloc(b->buf, cap);
+    if (!mem) { b->failed = true; return; }
+    b->buf = mem;
     b->cap = cap;
 }
 
 static void buf_append(buffer *b, const void *data, size_t len) {
     buf_reserve(b, len);
+    if (b->failed || !len) return;
     memcpy(b->buf + b->len, data, len);
     b->len += len;
 }
@@ -100,10 +113,18 @@ struct sl_session {
     size_t keylen;
     int sock;
     struct sockaddr_in peer;
+    buffer whole;
+    uint8_t control_buf[65536], video_buf[1 << 20];
+#ifdef __WIIU__
+    SDL_Thread *thread;
+    SDL_mutex *lock;
+#else
+    pthread_mutex_t lock;
     pthread_t thread;
+#endif
     atomic_bool stop;
     atomic_int phase, activity;
-    pthread_mutex_t lock; /* guards reason + gamepad */
+
     char reason[160];
 
     uint8_t my_id, peer_id;
@@ -134,9 +155,9 @@ struct sl_session {
 };
 
 static void set_reason(sl_session *s, const char *reason) {
-    pthread_mutex_lock(&s->lock);
+    lock_session(s);
     if (!s->reason[0]) snprintf(s->reason, sizeof(s->reason), "%s", reason);
-    pthread_mutex_unlock(&s->lock);
+    unlock_session(s);
     LOG("session end: %s", reason);
 }
 
@@ -185,7 +206,7 @@ static void send_control(sl_session *s, int msg_type, const pbw *body) {
                  msg_type == MSG_SERVER_HANDSHAKE;
     if (plain) {
         if (body->len > sizeof(out) - 1) return;
-        memcpy(out + 1, body->buf, body->len);
+        if (body->len) memcpy(out + 1, body->buf, body->len);
         n = 1 + body->len;
     } else {
         n = 1 + sl_encrypt_control(s->key, s->keylen, s->send_seq++, body->buf, body->len, out + 1);
@@ -249,11 +270,11 @@ static void hid_respond(sl_session *s, uint64_t request_id, int64_t result, cons
 
 static void hid_build_report(sl_session *s, uint8_t out[48]) {
     memset(out, 0, 48);
-    pthread_mutex_lock(&s->lock);
+    lock_session(s);
     for (int i = 0; i < 6; i++) put_le16(out + 2 * i, (uint16_t) s->pad.axes[i]);
     put_le16(out + 16, s->pad.buttons);
     s->pad_dirty = false;
-    pthread_mutex_unlock(&s->lock);
+    unlock_session(s);
     out[27] = s->hid_report_version;
 }
 
@@ -416,7 +437,7 @@ static void send_set_config(sl_session *s, bool reliable_data, bool remote_hid) 
     pb_bool(&client, 11, true);
     pb_int(&client, 12, 2);
     pb_bool(&client, 13, false);
-    pb_str(&caps, 1, "Anbernic RG40XXH (MuOS) native Steam Link");
+    pb_str(&caps, 1, "Moonlight Ultimate for Wii U");
     pb_int(&caps, 3, 20000);
     pb_uint(&caps, 14, SL_CODEC_OPUS);
     pb_uint(&caps, 15, SL_CODEC_H264);
@@ -444,6 +465,7 @@ static bool repeated_has(const uint8_t *data, size_t len, int field, uint64_t va
             int shift = 0;
             while (p < end) {
                 uint8_t b = *p++;
+                if (shift >= 64) return false;
                 v |= (uint64_t) (b & 0x7f) << shift;
                 shift += 7;
                 if (!(b & 0x80)) break;
@@ -457,7 +479,7 @@ static bool repeated_has(const uint8_t *data, size_t len, int field, uint64_t va
 static void on_control(sl_session *s, const uint8_t *msg, size_t len) {
     if (len < 1) return;
     int type = msg[0];
-    static __thread uint8_t plain[65536];
+    uint8_t *plain = s->control_buf;
     const uint8_t *body = msg + 1;
     size_t bl = len - 1;
     bool encrypted = !(type == MSG_AUTH_REQUEST || type == MSG_AUTH_RESPONSE || type == MSG_CLIENT_HANDSHAKE ||
@@ -487,7 +509,7 @@ static void on_control(sl_session *s, const uint8_t *msg, size_t len) {
                 if (s->rtx[i].used && s->rtx[i].channel == CH_CONTROL && s->rtx[i].payload[0] == MSG_CLIENT_HANDSHAKE)
                     s->rtx[i].used = false;
             uint8_t token[32];
-            sl_auth_token(s->key, s->keylen, token);
+            if (!sl_auth_token(s->key, s->keylen, token)) { atomic_store(&s->stop, true); return; }
             pbw m;
             pbw_init(&m);
             pb_bytes(&m, 1, token, 32);
@@ -521,6 +543,7 @@ static void on_control(sl_session *s, const uint8_t *msg, size_t len) {
                 atomic_store(&s->stop, true);
                 break;
             }
+            hid = hid && !s->cfg.no_input;
             s->remote_hid = hid;
             send_set_config(s, reliable, hid);
             break;
@@ -597,18 +620,7 @@ static void on_control(sl_session *s, const uint8_t *msg, size_t len) {
             atomic_store(&s->stop, true);
             break;
         default: {
-            static uint8_t seen[256];
-            if (!seen[type]++) {
-                char hex[100] = "";
-                for (size_t i = 0; i < bl && i < 48; i++) {
-                    char c = (char) body[i];
-                    hex[i] = c >= 32 && c < 127 ? c : '.';
-                    hex[i + 1] = 0;
-                }
-                char raw[100] = "";
-                for (size_t i = 0; i < bl && i < 24; i++) snprintf(raw + 2 * i, 3, "%02x", body[i]);
-                LOG("<- control message %d (%zu bytes) '%s' %s", type, bl, hex, raw);
-            }
+            // Unknown control data is private.
             break;
         }
     }
@@ -622,6 +634,7 @@ static void append_escaped(buffer *b, const uint8_t *data, size_t len, uint8_t f
         return;
     }
     buf_reserve(b, len * 3 / 2 + 8);
+    if (b->failed) return;
     if (flags & VF_NEED_START_SEQ) {
         static const uint8_t sc[4] = {0, 0, 0, 1};
         buf_append(b, sc, 4);
@@ -677,9 +690,9 @@ static void on_video_data(sl_session *s, const uint8_t *msg, size_t len) {
     }
     s->expected_seq = seq + 1;
 
-    static __thread uint8_t plain[1 << 20];
+    uint8_t *plain = s->video_buf;
     if (flags & VF_ENCRYPTED) {
-        int n = dl <= sizeof(plain) ? sl_decrypt_zero_iv(s->key, s->keylen, data, dl, plain) : -1;
+        int n = dl <= sizeof(s->video_buf) ? sl_decrypt_zero_iv(s->key, s->keylen, data, dl, plain) : -1;
         if (n < 0) {
             LOG("video: decrypt failed");
             s->frame_started = false;
@@ -707,6 +720,7 @@ static void on_video_data(sl_session *s, const uint8_t *msg, size_t len) {
         return;
     }
     append_escaped(&s->frame, data, dl, flags);
+    if (s->frame.failed) { atomic_store(&s->stop, true); return; }
     if (flags & VF_FRAME_FINISH) {
         if (s->cb.video_frame) s->cb.video_frame(s->cb.ctx, s->frame.buf, s->frame.len, s->frame_key);
         s->frame_started = false;
@@ -751,7 +765,9 @@ static void on_unreliable(sl_session *s, uint8_t type, int channel, uint16_t fra
         a->total = frag;
         a->parts = calloc((size_t) frag + 1, sizeof(uint8_t *));
         a->lens = calloc((size_t) frag + 1, sizeof(size_t));
+        if (!a->parts || !a->lens) { free(a->parts); free(a->lens); memset(a, 0, sizeof(*a)); return; }
         a->parts[0] = malloc(len ? len : 1);
+        if (!a->parts[0]) { assembly_reset(a); return; }
         memcpy(a->parts[0], payload, len);
         a->lens[0] = len;
         a->bytes = len;
@@ -767,14 +783,15 @@ static void on_unreliable(sl_session *s, uint8_t type, int channel, uint16_t fra
     }
     a->bytes += len;
     a->parts[idx] = malloc(len ? len : 1);
+    if (!a->parts[idx]) { assembly_reset(a); return; }
     memcpy(a->parts[idx], payload, len);
     a->lens[idx] = len;
     if (++a->got < a->total + 1) return;
-    static __thread buffer whole;
-    whole.len = 0;
-    for (int i = 0; i <= a->total; i++) buf_append(&whole, a->parts[i], a->lens[i]);
+    s->whole.len = 0;
+    for (int i = 0; i <= a->total; i++) buf_append(&s->whole, a->parts[i], a->lens[i]);
     assembly_reset(a);
-    deliver(s, channel, whole.buf, whole.len);
+    if (s->whole.failed) { atomic_store(&s->stop, true); return; }
+    deliver(s, channel, s->whole.buf, s->whole.len);
 }
 
 /* Reliable messages are delivered in packet-id order, reassembling fragments. */
@@ -782,6 +799,7 @@ static void on_reliable(sl_session *s, uint8_t type, int channel, uint16_t frag,
                         const uint8_t *payload, size_t len) {
     if (!s->windows[channel]) s->windows[channel] = calloc(1, sizeof(reliable_window));
     reliable_window *w = s->windows[channel];
+    if (!w) { atomic_store(&s->stop, true); return; }
     if (!w->init) {
         w->init = true;
         w->expected = pid;
@@ -795,6 +813,7 @@ static void on_reliable(sl_session *s, uint8_t type, int channel, uint16_t frag,
     slot->pid = pid;
     slot->frag = frag;
     slot->data = malloc(len ? len : 1);
+    if (!slot->data) { slot->valid = false; atomic_store(&s->stop, true); return; }
     memcpy(slot->data, payload, len);
     slot->len = len;
 
@@ -820,23 +839,23 @@ static void on_reliable(sl_session *s, uint8_t type, int channel, uint16_t frag,
             complete = c->valid && c->pid == (uint16_t) (w->expected + i);
         }
         if (!complete) break;
-        static __thread buffer whole;
-        whole.len = 0;
+        s->whole.len = 0;
         for (int i = 0; i <= n; i++) {
             window_slot *c = &w->slot[(uint16_t) (w->expected + i) % WINDOW];
-            buf_append(&whole, c->data, c->len);
+            buf_append(&s->whole, c->data, c->len);
             free(c->data);
             c->valid = false;
         }
         w->expected = (uint16_t) (w->expected + n + 1);
-        deliver(s, channel, whole.buf, whole.len);
+        if (s->whole.failed) { atomic_store(&s->stop, true); return; }
+        deliver(s, channel, s->whole.buf, s->whole.len);
     }
 }
 
 static void on_ping(sl_session *s, const uint8_t *payload, size_t len) {
     if (len < 5 || payload[0] != 1) return; /* k_EStreamDiscoveryPingRequest */
     uint32_t ml = get_le32(payload + 1);
-    if (5 + (size_t) ml > len) return;
+    if (ml > len - 5) return;
     uint64_t seq = 0, size_requested = 0;
     pbr r = pbr_make(payload + 5, ml);
     pbf f;
@@ -934,6 +953,7 @@ static void *net_thread(void *arg) {
     int connect_tries = 0;
     s->last_recv_ms = now_ms();
     uint8_t *pkt = malloc(65536);
+    if (!pkt) atomic_store(&s->stop, true);
     while (!atomic_load(&s->stop)) {
         uint64_t now = now_ms();
         int phase = atomic_load(&s->phase);
@@ -961,9 +981,9 @@ static void *net_thread(void *arg) {
         }
         if (atomic_exchange(&s->keyframe_wanted, false)) request_keyframe(s);
         if (s->hid_started) {
-            pthread_mutex_lock(&s->lock);
+            lock_session(s);
             bool dirty = s->pad_dirty;
-            pthread_mutex_unlock(&s->lock);
+            unlock_session(s);
             if ((dirty && now - s->last_report_ms >= 4) || now - s->last_report_ms >= 1000) hid_send_report(s, false);
         }
         if (phase != SL_PHASE_CONNECTING && now - s->last_recv_ms > 10000) {
@@ -993,38 +1013,79 @@ static void *net_thread(void *arg) {
     return NULL;
 }
 
+#ifdef __WIIU__
+static int run_network(void *ctx) { net_thread(ctx); return 0; }
+#endif
+
+static void destroy_session(sl_session *s) {
+#ifdef __WIIU__
+    SDL_DestroyMutex(s->lock);
+#else
+    pthread_mutex_destroy(&s->lock);
+#endif
+    if (s->sock >= 0) close(s->sock);
+    volatile uint8_t *k = s->key;
+    for (size_t i = 0; i < sizeof(s->key); ++i) k[i] = 0;
+    free(s);
+}
+
 sl_session *session_start(const sl_config *cfg, const char *ip, int port, const uint8_t *key, size_t keylen,
                           const sl_callbacks *cb) {
+    if (!cfg || !ip || !key || (keylen != 16 && keylen != 32) || !cb || port <= 0 || port > 65535) return NULL;
     sl_session *s = calloc(1, sizeof(*s));
+    if (!s) return NULL;
+    s->sock = -1;
     s->cfg = *cfg;
+    memset(s->cfg.secret, 0, sizeof s->cfg.secret);
     s->cb = *cb;
     memcpy(s->key, key, keylen);
     s->keylen = keylen;
     s->audio_ch = s->video_ch = -1;
     s->input_enabled = true;
-    pthread_mutex_init(&s->lock, NULL);
+#ifdef __WIIU__
+    s->lock = SDL_CreateMutex();
+    if (!s->lock) { free(s); return NULL; }
+#else
+    if (pthread_mutex_init(&s->lock, NULL)) { free(s); return NULL; }
+#endif
     uint8_t id;
-    do sl_random(&id, 1);
+    do { if (!sl_random(&id, 1)) goto fail; }
     while (id == 0);
     s->my_id = id;
     s->peer.sin_family = AF_INET;
     s->peer.sin_port = htons((uint16_t) port);
-    inet_pton(AF_INET, ip, &s->peer.sin_addr);
+    if (inet_pton(AF_INET, ip, &s->peer.sin_addr) != 1) goto fail;
     s->sock = socket(AF_INET, SOCK_DGRAM, 0);
-    int rcvbuf = 4 << 20;
+    if (s->sock < 0) goto fail;
+#ifdef __WIIU__
+    int on = 1;
+    if (setsockopt(s->sock, SOL_SOCKET, SO_NONBLOCK, &on, sizeof on)) goto fail;
+#endif
+    int rcvbuf = 1 << 20;
     setsockopt(s->sock, SOL_SOCKET, SO_RCVBUF, &rcvbuf, sizeof(rcvbuf));
     struct sockaddr_in any = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_ANY)};
-    bind(s->sock, (struct sockaddr *) &any, sizeof(any));
+    if (bind(s->sock, (struct sockaddr *) &any, sizeof(any))) goto fail;
     atomic_store(&s->phase, SL_PHASE_CONNECTING);
-    pthread_create(&s->thread, NULL, net_thread, s);
+#ifdef __WIIU__
+    s->thread = SDL_CreateThreadWithStackSize(run_network, "SteamNet", 512 * 1024, s);
+    if (!s->thread) goto fail;
+#else
+    if (pthread_create(&s->thread, NULL, net_thread, s)) goto fail;
+#endif
     return s;
+fail:
+    destroy_session(s);
+    return NULL;
 }
 
 void session_stop(sl_session *s) {
     if (!s) return;
     atomic_store(&s->stop, true);
+#ifdef __WIIU__
+    SDL_WaitThread(s->thread, NULL);
+#else
     pthread_join(s->thread, NULL);
-    close(s->sock);
+#endif
     for (int i = 0; i < CH_MAX; i++) {
         assembly_reset(&s->assemblies[i]);
         if (s->windows[i])
@@ -1033,8 +1094,8 @@ void session_stop(sl_session *s) {
         free(s->windows[i]);
     }
     free(s->frame.buf);
-    pthread_mutex_destroy(&s->lock);
-    free(s);
+    free(s->whole.buf);
+    destroy_session(s);
 }
 
 int session_phase(sl_session *s) { return atomic_load(&s->phase); }
@@ -1042,18 +1103,18 @@ int session_phase(sl_session *s) { return atomic_load(&s->phase); }
 int session_activity(sl_session *s) { return atomic_load(&s->activity); }
 
 void session_reason(sl_session *s, char *out, size_t len) {
-    pthread_mutex_lock(&s->lock);
+    lock_session(s);
     snprintf(out, len, "%s", s->reason);
-    pthread_mutex_unlock(&s->lock);
+    unlock_session(s);
 }
 
 void session_set_gamepad(sl_session *s, const sl_gamepad *pad) {
-    pthread_mutex_lock(&s->lock);
+    lock_session(s);
     if (memcmp(&s->pad, pad, sizeof(*pad)) != 0) {
         s->pad = *pad;
         s->pad_dirty = true;
     }
-    pthread_mutex_unlock(&s->lock);
+    unlock_session(s);
 }
 
 void session_request_keyframe(sl_session *s) { atomic_store(&s->keyframe_wanted, true); }

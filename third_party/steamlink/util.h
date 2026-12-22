@@ -26,7 +26,6 @@ typedef struct {
     size_t secret_len;
     char host[64];
     int width, height, fps, bitrate_kbps;
+    bool no_input;
 } sl_config;
 
-/* Reads device.json written by tools/proto/pair.py, plus optional overrides. */
-bool config_load(sl_config *cfg, const char *path);

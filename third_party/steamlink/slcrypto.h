@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-void sl_random(void *out, size_t len);
+bool sl_random(void *out, size_t len);
 
 /* CCrypto::SymmetricEncrypt: AES-ECB(key, iv) || AES-CBC(key, iv, PKCS7(plain)). out needs len + 32 bytes. */
 size_t sl_symmetric_encrypt(const uint8_t *key, size_t keylen, const uint8_t *plain, size_t len, uint8_t *out);
@@ -21,7 +21,7 @@ int sl_decrypt_control(const uint8_t *key, size_t keylen, const uint8_t *body, s
 /* AES-CBC with a zero IV and PKCS7, used for encrypted video frames. Returns length or -1. */
 int sl_decrypt_zero_iv(const uint8_t *key, size_t keylen, const uint8_t *data, size_t len, uint8_t *out);
 
-void sl_auth_token(const uint8_t *session_key, size_t keylen, uint8_t out[32]);
+bool sl_auth_token(const uint8_t *session_key, size_t keylen, uint8_t out[32]);
 
 void sl_sha256(const void *data, size_t len, uint8_t out[32]);
 

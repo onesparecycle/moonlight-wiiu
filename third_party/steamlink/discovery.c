@@ -2,8 +2,6 @@
 
 #include <arpa/inet.h>
 #include <errno.h>
-#include <ifaddrs.h>
-#include <net/if.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <stdio.h>
@@ -51,7 +49,7 @@ size_t lan_pack(const pbw *hdr, const pbw *body, uint8_t *pkt, size_t cap) {
     n += hdr->len;
     put_le32(pkt + n, (uint32_t) body->len);
     n += 4;
-    memcpy(pkt + n, body->buf, body->len);
+    if (body->len) memcpy(pkt + n, body->buf, body->len);
     n += body->len;
     return n;
 }
@@ -66,79 +64,17 @@ static void send_framed(int s, const struct sockaddr_in *to, const pbw *hdr, con
 int lan_unpack(const uint8_t *pkt, size_t len, const uint8_t **body, size_t *bodylen) {
     if (len < 16 || memcmp(pkt, SIGNATURE, 8) != 0) return -1;
     uint32_t hl = get_le32(pkt + 8);
-    if (12 + (size_t) hl + 4 > len) return -1;
+    if (hl > len - 16) return -1;
     int type = 0;
     pbr r = pbr_make(pkt + 12, hl);
     pbf f;
     while (pbr_next(&r, &f) == 1)
         if (f.field == 2) type = (int) f.v;
     uint32_t bl = get_le32(pkt + 12 + hl);
-    if (16 + (size_t) hl + bl > len) return -1;
+    if (bl > len - 16 - hl) return -1;
     *body = pkt + 16 + hl;
     *bodylen = bl;
     return type;
-}
-
-static void broadcast_targets(int s, const pbw *hdr, const pbw *body) {
-    struct sockaddr_in to = {.sin_family = AF_INET, .sin_port = htons(LAN_PORT)};
-    to.sin_addr.s_addr = htonl(INADDR_BROADCAST);
-    send_framed(s, &to, hdr, body);
-    struct ifaddrs *ifs = NULL;
-    if (getifaddrs(&ifs) != 0) return;
-    for (struct ifaddrs *i = ifs; i; i = i->ifa_next) {
-        if (!i->ifa_addr || i->ifa_addr->sa_family != AF_INET || !(i->ifa_flags & IFF_BROADCAST) ||
-            (i->ifa_flags & IFF_LOOPBACK) || !i->ifa_broadaddr)
-            continue;
-        to.sin_addr = ((struct sockaddr_in *) i->ifa_broadaddr)->sin_addr;
-        send_framed(s, &to, hdr, body);
-    }
-    freeifaddrs(ifs);
-}
-
-int discover_hosts(uint64_t client_id, sl_host *hosts, int max, int timeout_ms, const volatile int *cancel) {
-    int s = open_socket(false);
-    if (s < 0) return 0;
-    pbw hdr, body;
-    pbw_init(&hdr);
-    pbw_init(&body);
-    pb_uint(&hdr, 1, client_id);
-    pb_uint(&hdr, 2, MSG_DISCOVERY);
-    pb_uint(&body, 1, 1);
-    int found = 0;
-    uint64_t end = now_ms() + (uint64_t) timeout_ms, next_send = 0;
-    while (now_ms() < end && found < max && !(cancel && *cancel)) {
-        if (now_ms() >= next_send) {
-            broadcast_targets(s, &hdr, &body);
-            next_send = now_ms() + 1000;
-        }
-        struct pollfd p = {.fd = s, .events = POLLIN};
-        if (poll(&p, 1, 100) <= 0) continue;
-        uint8_t buf[4096];
-        struct sockaddr_in from;
-        socklen_t fl = sizeof(from);
-        ssize_t n = recvfrom(s, buf, sizeof(buf), 0, (struct sockaddr *) &from, &fl);
-        const uint8_t *b;
-        size_t bl;
-        if (n <= 0 || parse_framed(buf, (size_t) n, &b, &bl) != MSG_STATUS) continue;
-        char ip[64];
-        inet_ntop(AF_INET, &from.sin_addr, ip, sizeof(ip));
-        bool dup = false;
-        for (int i = 0; i < found; i++) dup |= strcmp(hosts[i].ip, ip) == 0;
-        if (dup) continue;
-        sl_host *h = &hosts[found++];
-        snprintf(h->ip, sizeof(h->ip), "%s", ip);
-        snprintf(h->hostname, sizeof(h->hostname), "%s", ip);
-        pbr r = pbr_make(b, bl);
-        pbf f;
-        while (pbr_next(&r, &f) == 1)
-            if (f.field == 4 && f.wire == 2)
-                snprintf(h->hostname, sizeof(h->hostname), "%.*s", (int) f.len, (const char *) f.data);
-        LOG("discovery: found %s (%s)", h->hostname, h->ip);
-    }
-    pbw_free(&hdr);
-    pbw_free(&body);
-    close(s);
-    return found;
 }
 
 static void make_header(const sl_config *cfg, int msg_type, pbw *hdr) {
@@ -171,8 +107,8 @@ static const char *streaming_result_text(int r) {
 }
 
 int request_stream(const sl_config *cfg, const char *ip, int *port, uint8_t *session_key, size_t *keylen,
-                   char *err, size_t errlen, const volatile int *cancel) {
-    int s = open_socket(true);
+                   char *err, size_t errlen, const atomic_int *cancel) {
+    int s = open_socket(false);
     if (s < 0) {
         snprintf(err, errlen, "socket: %s", strerror(errno));
         return -1;
@@ -184,12 +120,13 @@ int request_stream(const sl_config *cfg, const char *ip, int *port, uint8_t *ses
         return -1;
     }
     uint32_t request_id;
-    sl_random(&request_id, sizeof(request_id));
+    if (!sl_random(&request_id, sizeof(request_id))) { close(s); return -1; }
     request_id = (request_id & 0x7fffffff) | 1;
 
     uint8_t id[8], token[64];
     put_le64(id, cfg->device_id);
     size_t tl = sl_symmetric_encrypt(cfg->secret, cfg->secret_len, id, 8, token);
+    if (!tl) { close(s); return -1; }
     pbw req, hdr;
     pbw_init(&req);
     pb_uint(&req, 1, request_id);
@@ -218,7 +155,7 @@ int request_stream(const sl_config *cfg, const char *ip, int *port, uint8_t *ses
     snprintf(err, errlen, "PC nao respondeu ao pedido de streaming");
     uint64_t end = now_ms() + 30000, resend = now_ms() + 5000;
     while (now_ms() < end) {
-        if (cancel && *cancel) {
+        if (cancel && atomic_load(cancel)) {
             snprintf(err, errlen, "Cancelado");
             break;
         }

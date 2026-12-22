@@ -33,7 +33,7 @@ static int aes_run(const uint8_t *key, size_t keylen, bool cbc, const uint8_t *i
     return ok ? n1 + n2 : -1;
 }
 
-void sl_random(void *out, size_t len) { RAND_bytes(out, (int) len); }
+bool sl_random(void *out, size_t len) { if (RAND_bytes(out, (int) len) != 1) abort(); return true; }
 
 size_t sl_symmetric_encrypt(const uint8_t *key, size_t keylen, const uint8_t *plain, size_t len, uint8_t *out) {
     uint8_t iv[16];
@@ -54,7 +54,7 @@ size_t sl_encrypt_control(const uint8_t *key, size_t keylen, uint64_t seq, const
     uint8_t plain[2048];
     if (len + 8 > sizeof(plain)) return 0;
     put_le64(plain, seq);
-    memcpy(plain + 8, payload, len);
+    if (len) memcpy(plain + 8, payload, len);
     unsigned int maclen = 16;
     HMAC(EVP_md5(), key, (int) keylen, plain, len + 8, out, &maclen);
     int n = aes_run(key, keylen, true, out, true, true, plain, len + 8, out + 16);
@@ -134,8 +134,8 @@ int sl_rsa_oaep_encrypt(const char *pem, const uint8_t *in, size_t len, uint8_t 
     return ret ? -1 : (int) total;
 }
 
-void sl_auth_token(const uint8_t *session_key, size_t keylen, uint8_t out[32]) {
+bool sl_auth_token(const uint8_t *session_key, size_t keylen, uint8_t out[32]) {
     static const char magic[] = "Steam In-Home Streaming";
     unsigned int n = 32;
-    HMAC(EVP_sha256(), session_key, (int) keylen, (const uint8_t *) magic, sizeof(magic) - 1, out, &n);
+    return HMAC(EVP_sha256(), session_key, (int) keylen, (const uint8_t *) magic, sizeof(magic) - 1, out, &n) != NULL && n == 32;
 }
