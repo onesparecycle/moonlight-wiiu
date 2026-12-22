@@ -25,7 +25,7 @@ static PAPP_LIST apps;
 static CONFIGURATION draft;
 extern int autostream, swap_buttons;
 extern mouse_modes mouse_mode;
-static int draft_touch, draft_swap, draft_auto, draft_audio;
+static int draft_touch, draft_swap, draft_auto, draft_audio, draft_route;
 
 static void label(int x, int y, int size, int width, unsigned color,
                   const char *fmt, ...) __attribute__((format(printf,6,7)));
@@ -115,7 +115,11 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
     bool running = paired && server->currentGame;
     const char *action = !c->address ? "Set address" : !online ? "Connect" :
                          !paired ? "Pair host" : running ? "Resume" : "Play";
-    header(unsaved ? "Session    /    Unsaved changes" : "Session");
+    const char *route = c->viewonly ? "View only" : !c->dsu ? "Moonlight" :
+                        c->dsu_motion ? "DSU + motion" : "DSU";
+    char title[64];
+    snprintf(title, sizeof(title), "Session   /   %s%s", route, unsaved ? "   *" : "");
+    header(title);
     Font_Box(62, 142, 1156, 194, 22, CARD);
     Font_Box(94, 176, 14, 14, 7, paired ? TAG : WARNING);
     label(126, 192, 26, 748, paired ? TAG : WARNING, "%s    /    %s",
@@ -142,7 +146,7 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
               "Start Sunshine on the host and connect both devices to the same network.");
     }
     if (c->warnings > 0)
-        label(65, 587, 24, 1150, WARNING, "Config warnings   %d     Check moonlight.conf", c->warnings);
+        label(65, 587, 24, 1150, WARNING, "Config warnings   %d     Check moonlight-ng.conf", c->warnings);
     else if (c->host_count > 1)
         label(65, 587, 24, 1150, TAG, "L / R    Switch host     %d of %d", c->host_index+1, c->host_count);
     footer(paired ? "X   Apps      Y   Address      +   Settings      -   Save      B   Disconnect" :
@@ -217,6 +221,8 @@ static const int bitrate[] = {1000,1500,2000,2500,3000,3500,4000,4500,5000,6000,
 static const int packets[] = {1024,1200,1280,1392};
 static const int tri[] = {0,1,2};
 static const int binary[] = {0,1};
+static const int routes[] = {0,1,2,3};
+static const char *inputs[] = {"Moonlight", "View only", "DSU", "DSU + motion"};
 static const char *ranges[] = {"Limited", "Full"};
 static const char *touch[] = {"Touchpad", "Pointer", "Touchscreen"};
 static const char *onoff[] = {"Off", "On"};
@@ -240,7 +246,7 @@ static struct option options[] = {
     OPT("Audio queue limit", "Zero disables the cap. The device may require a higher limit.", audio_queue_ms, queues, "ms", NULL),
     OPT("GamePad only", "Experimental. Skip TV rendering while streaming.", gamepad_only, binary, "", onoff),
     OPT("Latest frame", "Experimental. Present the newest decoded frame first.", latest_frame, binary, "", onoff),
-    {"View only", "Disable game controls. Hold HOME for 3 seconds to disconnect.", NULL, binary, 2, "", onoff},
+    {"Input route", "DSU shares one pad on a trusted LAN. Motion is experimental.", &draft_route, routes, 4, "", inputs},
     OPT("GamePad rumble", "Experimental. Requires vibration support on the host.", rumble, binary, "", onoff),
     {"Swap A/B and X/Y", "Use Xbox button positions in games. Menus are unchanged.", &draft_swap, binary, 2, "", onoff},
     {"Touch input", "Touchpad is relative. Pointer follows the stylus directly.", &draft_touch, tri, 3, "", touch},
@@ -260,7 +266,7 @@ static void draw_options(void)
     for (int i = 0; i < 6; i++) {
         int n = (row / 6) * 6 + i;
         struct option *o = &options[n];
-        int value = o->value ? *o->value : (int)draft.viewonly;
+        int value = *o->value;
         int y = 131 + i*65;
         if (row == n) {
             Font_Box(62, y, 1156, 61, 13, HILITE);
@@ -284,6 +290,9 @@ static void options_input(PCONFIGURATION c, uint32_t buttons)
 {
     if (buttons & VPAD_BUTTON_B) page = HOME;
     else if (buttons & (VPAD_BUTTON_A | VPAD_BUTTON_PLUS)) {
+        draft.viewonly = draft_route == 1;
+        draft.dsu = draft_route >= 2;
+        draft.dsu_motion = draft_route == 3;
         draft.localaudio = draft_audio;
         swap_buttons = draft_swap;
         mouse_mode = (mouse_modes)draft_touch;
@@ -299,7 +308,6 @@ static void options_input(PCONFIGURATION c, uint32_t buttons)
     else if (buttons & VPAD_BUTTON_UP) row = (row+COUNT(options)-1)%COUNT(options);
     else if (buttons & (VPAD_BUTTON_LEFT | VPAD_BUTTON_RIGHT)) {
         struct option *o = &options[row];
-        if (!o->value) { draft.viewonly = !draft.viewonly; return; }
         int i = 0;
         if (buttons & VPAD_BUTTON_LEFT) {
             for (i = o->count-1; i >= 0 && o->steps[i] >= *o->value; i--) {}
@@ -389,6 +397,7 @@ static void home_input(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server, 
     bool online = state == STATE_CONNECTED;
     if (buttons & VPAD_BUTTON_PLUS) {
         draft = *c;
+        draft_route = c->viewonly ? 1 : !c->dsu ? 0 : c->dsu_motion ? 3 : 2;
         draft_audio = draft.localaudio;
         draft_touch = mouse_mode;
         draft_swap = swap_buttons;

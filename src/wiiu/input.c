@@ -1,6 +1,8 @@
 #include "../config.h"
 #include "wiiu.h"
 #include "metrics.h"
+#include "dsu_pad.h"
+#include "dsu_server.h"
 #include <string.h>
 #include <stdatomic.h>
 
@@ -229,6 +231,43 @@ static void handleTouch(VPADTouchData touch) {
   }
 }
 
+// Only the input worker reads VPAD. Never open a DSU socket for a
+// normal Moonlight stream. The session owner joins us before close.
+static bool relay, relay_motion;
+static uint64_t relay_fresh_us;
+
+bool wiiu_start_dsu(const char *host, bool motion)
+{
+  if (disable_gamepad || !dsu_open(host)) return false;
+  dsu_pad_reset();
+  relay_fresh_us = 0;
+  relay_motion = motion;
+  relay = true;
+  return true;
+}
+
+void wiiu_stop_dsu(void)
+{
+  if (!relay) return;
+  dsu_close(metrics_us());
+  dsu_pad_reset();
+  relay = relay_motion = false;
+}
+
+static void relay_poll(const VPADStatus *vpad)
+{
+  uint64_t now = metrics_us();
+  if (vpad) {
+    DsuSample sample;
+    dsu_pad_sample(&sample, vpad, relay_motion);
+    relay_fresh_us = now;
+    dsu_tick(&sample, now);
+  } else {
+    if (now - relay_fresh_us >= 100000) dsu_pad_reset();
+    dsu_tick(NULL, now);
+  }
+}
+
 void wiiu_input_init(void)
 {
 	KPADInit();
@@ -248,6 +287,7 @@ void wiiu_input_update(void) {
     if (request_exit(0, vpad.hold & VPAD_BUTTON_HOME, (vpad.hold & combo) == combo))
       return;
   }
+  if (relay) relay_poll(fresh ? &vpad : NULL);
   if (fresh && !disable_gamepad && !media_config.viewonly) {
     uint32_t btns = vpad.hold;
     int buttonFlags = 0;

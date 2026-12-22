@@ -54,6 +54,7 @@ typedef struct _CONFIGURATION {
   bool unsupported;
   bool quitappafter;
   bool viewonly;
+  bool dsu, dsu_motion;
   bool mouse_emulation;
   char* inputs[MAX_INPUTS];
   int inputsCount;

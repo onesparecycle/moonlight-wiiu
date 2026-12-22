@@ -82,7 +82,7 @@ static int stream(GS_CLIENT client, PSERVER_DATA server, PCONFIGURATION config) 
     return -1;
   }
 
-  int gamepads = config->viewonly ? 0 : wiiu_input_num_controllers();
+  int gamepads = (config->viewonly || config->dsu) ? 0 : wiiu_input_num_controllers();
   int mask = (1 << gamepads) - 1;
   config->stream.supportedVideoFormats = VIDEO_FORMAT_H264;
   int ret = gs_start_app(client, server, &config->stream, appId, server->isGfe, config->sops, config->localaudio, mask);
@@ -127,6 +127,7 @@ static void pair(GS_CLIENT client, PSERVER_DATA server) {
 
 static void stop_session(void) {
   stop_input_thread();
+  wiiu_stop_dsu();
   LiStopConnection();
   metrics_stop();
 }
@@ -142,7 +143,7 @@ int main(int argc, char* argv[]) {
   wiiu_net_init();
   wiiu_input_init();
   Font_Init();
-  menu_status("Starting Moonlight", "Reading moonlight.conf", false);
+  menu_status("Starting Moonlight", "Reading moonlight-ng.conf", false);
 
   CONFIGURATION config = {0};
   config_parse(argc, argv, &config);
@@ -194,14 +195,20 @@ int main(int argc, char* argv[]) {
       case STATE_START_STREAM: {
         if (!server.paired) { state = STATE_PAIRING; break; }
         menu_status(server.currentGame ? "Resuming session" : "Starting stream", config.address, false);
+        bool relay = config.dsu && !config.viewonly;
+        // Suppress every Moonlight input path in relay mode, including
+        // mouse/touch and external controllers. Local exit stays available.
         wiiu_media_options(config.input_poll_ms, config.audio_samples, config.audio_queue_ms,
-                           config.gamepad_only, config.latest_frame, config.viewonly, config.rumble);
+                           config.gamepad_only, config.latest_frame, config.viewonly || relay,
+                           config.rumble && !relay);
         metrics_start(config.overlay, config.logs, config.stream.width, config.stream.height,
                       config.stream.fps, config.stream.bitrate, config.stream.packetSize);
         wiiu_video_buffer_kib = config.video_buffer_kib;
         metrics_event("color_range", config.stream.colorRange);
         metrics_event("viewonly", config.viewonly);
-        metrics_event("rumble", config.rumble);
+        metrics_event("rumble", media_config.rumble);
+        metrics_event("dsu", relay);
+        metrics_event("dsu_motion", relay && config.dsu_motion);
         metrics_event("streaming_remotely", config.stream.streamingRemotely);
         metrics_event("localaudio", config.localaudio);
         metrics_event("overlay", config.overlay);
@@ -209,6 +216,16 @@ int main(int argc, char* argv[]) {
         metrics_event("mouse_mode", mouse_mode);
         metrics_event("disable_gamepad", disable_gamepad);
         metrics_event("swap_buttons", swap_buttons);
+        if (relay && (disable_gamepad || config.stream.streamingRemotely == STREAM_CFG_REMOTE ||
+                      !wiiu_start_dsu(config.address, config.dsu_motion))) {
+          metrics_event("dsu_unavailable", 1);
+          metrics_stop();
+          snprintf(message_buffer, sizeof(message_buffer),
+                   "DSU unavailable. Check LAN IPv4, GamePad and UDP 26760.");
+          is_error = 1;
+          state = STATE_CONNECTED;
+          break;
+        }
         int rc = stream(client, &server, &config);
         if (!rc) {
           active = true;
@@ -218,6 +235,7 @@ int main(int argc, char* argv[]) {
           int expected = STATE_START_STREAM;
           atomic_compare_exchange_strong(&state, &expected, STATE_STREAMING);
         } else {
+          wiiu_stop_dsu();
           metrics_event("stream_error", rc);
           metrics_stop();
           is_error = 1;

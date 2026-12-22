@@ -12,17 +12,17 @@ int main(int argc, char **argv) {
   CONFIGURATION c;
   assert(argc==2);
   config_parse(0,NULL,&c);
-  assert(!c.address && c.app && !c.warnings && c.logs==2);
+  assert(!c.address && c.app && !c.warnings && c.logs==2 && !c.dsu && !c.dsu_motion);
   assert(config_file_parse(argv[1], &c));
   assert(!c.warnings && c.stream.width==854 && c.stream.height==480 && c.stream.fps==60);
   clear(&c);
-  FILE *fp=fopen("sd/moonlight.conf","wb");
+  FILE *fp=fopen("sd/moonlight-ng.conf","wb");
   assert(fp);
   fputs("\xef\xbb\xbf# Preserved note\r\nAddress=192.168.1.11\r\naddress=mac.local\n"
         "default_host=2\naddress = 10.1.2.999\napp = Steam Big Picture\r\n"
         "audio_samples=512\naudio_samples=999\nbitrate=-1\npacketsize=1393\n"
         "input_poll_ms=4\nvideo_buffer_kib=1024\ninput_poll_ms=0\noverlay=1\nunknown=1\n"
-        "viewonly=on\nviewonly=no\nrumble=YeS\ncolor_range=Full\nmouse_mode=absolute\n"
+        "dsu=on\ndsu_motion=1\nviewonly=on\nviewonly=no\nrumble=YeS\ncolor_range=Full\nmouse_mode=absolute\n"
         "latest_frame=1\nswap_buttons=true\nremote=no\nfps=61\n",fp);
   for(int i=0;i<2000;++i) fputc('x',fp);
   fputs("\ngamepad_only=true",fp);
@@ -42,9 +42,9 @@ int main(int argc, char **argv) {
   assert(!strcmp(c.app,"Test #1 = \"A\"") && swap_buttons && c.rumble && c.latest_frame);
   assert(config_save_ui(&c));
   clear(&c);
-  assert(unlink("sd/moonlight.conf")==0);
+  assert(unlink("sd/moonlight-ng.conf")==0);
   config_parse(0,NULL,&c);
-  assert(c.warnings==1 && c.host_count==2 && c.host_index==0);
+  assert(c.dsu && c.dsu_motion && c.warnings==1 && c.host_count==2 && c.host_index==0);
   clear(&c);
   puts("Config round trip, validation, host selection and recovery passed.");
 }

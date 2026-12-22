@@ -30,7 +30,7 @@
 #ifndef MOONLIGHT_WIIU_PATH
 #define MOONLIGHT_WIIU_PATH "/vol/external01/wiiu/apps/moonlight"
 #endif
-#define CONF MOONLIGHT_WIIU_PATH "/moonlight.conf"
+#define CONF MOONLIGHT_WIIU_PATH "/moonlight-ng.conf"
 
 extern int disable_gamepad, swap_buttons, autostream;
 extern mouse_modes mouse_mode;
@@ -120,6 +120,8 @@ static bool apply(PCONFIGURATION c, const char *key, char *v) {
   FLAG(localaudio, c->localaudio)
   FLAG(quitappafter, c->quitappafter)
   FLAG(viewonly, c->viewonly)
+  FLAG(dsu, c->dsu)
+  FLAG(dsu_motion, c->dsu_motion)
 
   if (IS(address)) {
     if (c->host_count >= 8 || !host_ok(v)) return false;
@@ -284,6 +286,8 @@ bool config_save_ui(PCONFIGURATION c) {
   BOOL(autostream,autostream);
   BOOL(quitappafter,c->quitappafter);
   BOOL(viewonly,c->viewonly);
+  BOOL(dsu,c->dsu);
+  BOOL(dsu_motion,c->dsu_motion);
   BOOL(localaudio,c->localaudio);
   if (fflush(out) || ferror(out)) ok = false;
   if (fclose(out)) ok = false;

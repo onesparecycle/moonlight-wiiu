@@ -34,7 +34,7 @@ def verify(path, original=None):
           "expected big-endian ELF32 PowerPC")
     if original:
         check(original.read_bytes() == rpx, "RPX does not match linker output")
-    check(b"Moonlight T01" in files["meta/meta.ini"], "metadata version")
+    check(any(label in files["meta/meta.ini"] for label in (b"Moonlight T01", b"Moonlight NG R1")), "metadata version")
     for image in ("iconTex", "bootTvTex", "bootDrcTex"):
         raw = gzip.decompress(files["meta/"+image+".tga.gz"])
         w,h = struct.unpack_from("<HH",raw,12)

@@ -9,6 +9,10 @@ latte-assembler
 
 # will be auto-copied from 'make dist'
 dist/wiiu/apps/moonlight/moonlight.conf
+dist/wiiu/apps/moonlight/moonlight-ng.conf.example
+moonlight-ng.conf
+moonlight-ng.conf.bak
+moonlight-ng.conf.tmp
 
 # Local test sessions, pairing data and backups
 **/keys/

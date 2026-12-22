@@ -4,7 +4,7 @@
 #define _GNU_SOURCE
 #endif
 
-#define VERSION_STRING "T01"
+#define VERSION_STRING "NG R1"
 
 enum {
   STATE_INVALID,
@@ -68,6 +68,9 @@ extern DECODER_RENDERER_CALLBACKS decoder_callbacks_wiiu;
 
 // input
 void wiiu_input_init(void);
+// Configure only while the input thread is stopped.
+bool wiiu_start_dsu(const char *host, bool motion);
+void wiiu_stop_dsu(void);
 void wiiu_reset_rumble(void);
 void wiiu_rumble(unsigned short controllerNumber, unsigned short lowFreqMotor,
                  unsigned short highFreqMotor);

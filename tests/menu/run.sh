@@ -78,6 +78,17 @@ int main(){
     assert(!strcmp(c.address,"192.168.1.111")&&!strcmp(c.app,"Test & Games"));
     assert(c.input_poll_ms==12&&c.rumble==1&&swap_buttons==1&&mouse_mode==1&&c.stream.colorRange==1&&c.localaudio==1&&autostream);
     assert(!c.warnings);
+    assert(!c.dsu && !c.viewonly && !c.dsu_motion);
+    KEY(PLUS);KEY(R);KEY(UP);KEY(DOWN);
+    for(int i=0;i<5;i++){KEY(DOWN);}
+    assert(row==11);
+    KEY(RIGHT);KEY(A);assert(c.viewonly&&!c.dsu);
+    KEY(PLUS);KEY(R);for(int i=0;i<5;i++){KEY(DOWN);}
+    KEY(RIGHT);KEY(A);assert(c.dsu&&!c.viewonly&&!c.dsu_motion);
+    KEY(PLUS);KEY(R);for(int i=0;i<5;i++){KEY(DOWN);}
+    KEY(RIGHT);KEY(PLUS);assert(c.dsu&&c.dsu_motion&&!c.viewonly);
+    free(c.address);free(c.app);config_parse(0,NULL,&c);
+    assert(c.dsu&&c.dsu_motion&&!c.viewonly);
     free(c.address); free(c.app); menu_close();
     FT_Done_Face(ft_face);FT_Done_FreeType(ft_lib);puts("Navigation OK");
 }
