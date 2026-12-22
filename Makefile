@@ -13,8 +13,8 @@ TOPDIR ?= $(CURDIR)
 # APP_SHORTNAME sets the short name of the application
 # APP_AUTHOR sets the author of the application
 #-------------------------------------------------------------------------------
-APP_NAME := Moonlight Ultimate | RC3
-APP_SHORTNAME := Moonlight RC3
+APP_NAME := Moonlight Ultimate | RC3.1
+APP_SHORTNAME := Moonlight RC3.1
 APP_AUTHOR	:= GaryOderNichts
 
 include $(DEVKITPRO)/wut/share/wut_rules
@@ -156,7 +156,7 @@ all: $(BUILD)
 
 dist: all
 	cp moonlight.conf dist/wiiu/apps/moonlight/moonlight-ng.conf.example
-	cp moonlight.wuhb dist/wiiu/apps/moonlight/moonlight-ultimate-rc3.wuhb
+	cp moonlight.wuhb dist/wiiu/apps/moonlight/moonlight-ultimate-rc3.1.wuhb
 #	cd dist; zip -FSr moonlight-wiiu.zip wiiu
 
 $(BUILD):
