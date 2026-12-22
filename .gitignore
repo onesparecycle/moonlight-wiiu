@@ -26,3 +26,6 @@ device.json
 device.json.*
 steamlink*.log
 *.h264
+steam-*.bin
+steam-*.bin.*
+tools/steam-pair/steam-pair

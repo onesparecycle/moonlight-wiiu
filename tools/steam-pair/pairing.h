@@ -5,7 +5,7 @@
 enum { PAIR_STARTING, PAIR_SHOW_PIN, PAIR_DONE, PAIR_FAILED };
 
 typedef struct {
-    const char *config_path; /* device.json to write on success */
+    const char *config_path; /* a new private profile to write on success */
     const char *cafile;      /* bundled CA certificates (optional) */
     const char *device_name; /* shown in Steam's paired device list */
     volatile int cancel;

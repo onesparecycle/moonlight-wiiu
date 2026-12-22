@@ -1,6 +1,8 @@
 #include "pairing.h"
 
 #include <arpa/inet.h>
+#include <fcntl.h>
+#include "profile.h"
 #include <netinet/in.h>
 #include <poll.h>
 #include <stdio.h>
@@ -131,21 +133,17 @@ static bool expect(pair_job *j, ws_conn *ws, int field, uint8_t **out, size_t *o
 }
 
 static bool save_config(pair_job *j, uint64_t device_id, const uint8_t *secret, uint64_t steamid) {
-    char tmp[4200], hex[65];
-    for (int i = 0; i < 32; i++) snprintf(hex + 2 * i, 3, "%02x", secret[i]);
-    snprintf(tmp, sizeof(tmp), "%s.tmp", j->config_path);
-    FILE *f = fopen(tmp, "w");
-    if (!f) return false;
-    char when[32];
-    time_t t = time(NULL);
-    strftime(when, sizeof(when), "%Y-%m-%dT%H:%M:%SZ", gmtime(&t));
-    fprintf(f,
-            "{\n  \"device_id\": %llu,\n  \"secret\": \"%s\",\n  \"device_name\": \"%s\",\n  \"steamid\": %llu,\n"
-            "  \"paired_at\": \"%s\"\n}\n",
-            (unsigned long long) device_id, hex, j->device_name, (unsigned long long) steamid, when);
-    fclose(f);
-    chmod(tmp, 0600);
-    return rename(tmp, j->config_path) == 0;
+    uint8_t record[56] = "WUSTEAM1";
+    int fd = open(j->config_path, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (fd < 0) return false;
+    put_le64(record + 8, device_id);
+    put_le64(record + 16, steamid);
+    memcpy(record + 24, secret, 32);
+    bool ok = write(fd, record, sizeof record) == sizeof record && fsync(fd) == 0;
+    if (close(fd) != 0) ok = false;
+    if (!ok) unlink(j->config_path);
+    sl_wipe(record, sizeof record);
+    return ok;
 }
 
 static const char *auth_result_text(int r) {
@@ -212,7 +210,7 @@ static void on_lan_packet(pairing *p, const uint8_t *pkt, size_t len, const stru
         memcpy(secret, shared, 32);
     }
     if (!save_config(p->job, p->device_id, secret, steamid)) {
-        fail(p->job, "Nao consegui gravar o device.json na pasta do app");
+        fail(p->job, "Cannot write a new profile. Check free space and existing files.");
         p->done = true;
         return;
     }
@@ -331,6 +329,7 @@ void *pair_run(void *arg) {
     while (pbr_next(&r, &f) == 1)
         if (f.field == 1) pin = f.v;
     free(sub);
+    if (!pin || pin > 9999) { fail(j, "No valid PIN returned."); goto out; }
     snprintf(j->pin, sizeof(j->pin), "%04u", (unsigned) pin);
 
     /* Identity + key escrow ticket, built like the official client (tools/proto/pair.py). */
@@ -378,6 +377,7 @@ void *pair_run(void *arg) {
     pbw_free(&req);
     LOG("pairing: PIN shown, waiting for the PC");
     atomic_store(&j->phase, PAIR_SHOW_PIN);
+    fprintf(stderr, "In Steam, open Settings > Remote Play > Pair Steam Link. PIN  %s\n", j->pin);
 
     /* The PC may answer over the WebSocket (relayed) or straight over the LAN. */
     p.udp = open_lan_socket();

@@ -62,25 +62,27 @@ tls_conn *tls_connect(const char *host, int port, const char *cafile, char *err,
     int fd = tcp_connect(host, port, err, errlen);
     if (fd < 0) return NULL;
     tls_conn *c = calloc(1, sizeof(*c));
+    if (!c) { close(fd); return NULL; }
     c->fd = fd;
     c->ctx = SSL_CTX_new(TLS_client_method());
-    SSL_CTX_set_min_proto_version(c->ctx, TLS1_2_VERSION);
+    if (!c->ctx || !SSL_CTX_set_min_proto_version(c->ctx, TLS1_2_VERSION)) {
+        snprintf(err, errlen, "TLS initialization failed");
+        tls_close(c);
+        return NULL;
+    }
     SSL_CTX_set_verify(c->ctx, SSL_VERIFY_PEER, NULL);
     bool loaded = cafile && access(cafile, R_OK) == 0 && SSL_CTX_load_verify_locations(c->ctx, cafile, NULL) == 1;
     for (int i = 0; SYSTEM_CA_FILES[i]; i++)
         if (access(SYSTEM_CA_FILES[i], R_OK) == 0 && SSL_CTX_load_verify_locations(c->ctx, SYSTEM_CA_FILES[i], NULL))
             loaded = true;
     SSL_CTX_set_default_verify_paths(c->ctx);
-    /* Handhelds without an RTC often boot in 1970: only then skip validity dates (chain + hostname still
-     * checked). With a sane clock certificates are fully validated. */
-    if (time(NULL) < 1767225600) { /* 2026-01-01 */
-        LOG("tls: system clock looks unset, not checking certificate dates");
-        X509_VERIFY_PARAM_set_flags(SSL_CTX_get0_param(c->ctx), X509_V_FLAG_NO_CHECK_TIME);
-    }
     c->ssl = SSL_new(c->ctx);
-    SSL_set_fd(c->ssl, fd);
-    SSL_set_tlsext_host_name(c->ssl, host);
-    SSL_set1_host(c->ssl, host);
+    if (!c->ssl || !SSL_set_fd(c->ssl, fd) || !SSL_set_tlsext_host_name(c->ssl, host) ||
+        !SSL_set1_host(c->ssl, host)) {
+        snprintf(err, errlen, "TLS setup failed");
+        tls_close(c);
+        return NULL;
+    }
     if (SSL_connect(c->ssl) != 1) {
         long v = SSL_get_verify_result(c->ssl);
         if (v != X509_V_OK)
