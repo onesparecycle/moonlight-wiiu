@@ -115,6 +115,7 @@ static inline void ui_chevron(int cx, int cy, int dx, int dy, unsigned color)
 static inline void ui_globe(int x, int y)
 {
     const unsigned blue = 0x2995BC;
+    Font_Box(x-31,y-31,62,62,31,UI_WHITE);
     Font_Box(x-28,y-28,56,56,28,blue);
     Font_Box(x-24,y-24,48,48,24,0xEDFAFF);
     for (int j=-23; j<=23; ++j) {
@@ -130,6 +131,10 @@ static inline void ui_screen(const char *title)
 {
     Font_BeginCanvas();
     ui_gradient(ui_rect(0,0,1280,87),0,0x60C6EB,0xAEDEF5);
+    for (int y=4; y<86; y+=8) {
+        unsigned color = ui_mix(0x74CFEE,0xBCE6F9,y*3);
+        for (int x=2+(y&8)/2; x<1279; x+=8) Font_Box(x,y,2,2,0,color);
+    }
     Font_Box(0,87,1280,3,0,0x52B9DC);
     Font_Box(0,90,1280,4,0,UI_WHITE);
     ui_gradient(ui_rect(0,94,1280,520),0,0xE4E8EA,0xF5F6F6);
@@ -141,5 +146,5 @@ static inline void ui_screen(const char *title)
     if (w > 1040) w = 1040;
     int x = (1280-w-80)/2;
     ui_globe(x+29,45);
-    Font_Label(x+75,60,41,w,0x265469,title);
+    Font_Label(x+75,60,41,w,FONT_LABEL_OUTLINE | 0x434C51,title);
 }

@@ -4,7 +4,7 @@ Include `src/wiiu/system_ui.h` and keep `ui_geometry.h` alongside it. The geomet
 
 Use a 1280 × 720 logical canvas with the origin at the top left. Map touch coordinates into the same space. The screen template reserves rows 0–93 for the title and rows 614–719 for the footer. Leave room inside the body for the top shadow. The menu uses 62 pixels of horizontal margin.
 
-Supply the declarations in `font.h` and implement `Font_BeginCanvas`, `Font_EndCanvas`, `Font_Box`, `Font_TextWidth` and `Font_Label` for your renderer. Colors are 24-bit RGB. Measure and draw with the same font and pixel size. Label coordinates specify the left edge and baseline. Clip or ellipsize text to the width supplied.
+Supply the declarations in `font.h` and implement `Font_BeginCanvas`, `Font_EndCanvas`, `Font_Box`, `Font_TextWidth` and `Font_Label` for your renderer. Colors are 24-bit RGB. Mask out the optional FONT_LABEL_OUTLINE bit when drawing a plain title. Measure and draw with the same font and pixel size. Label coordinates specify the left edge and baseline. Clip or ellipsize text to the width supplied.
 
 ```c
 #include "system_ui.h"

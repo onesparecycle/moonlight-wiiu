@@ -24,6 +24,9 @@ static GX2Texture fontTexture = {};
 static GX2Sampler fontSampler = {};
 static FT_Library ft_lib = NULL;
 static FT_Face ft_face   = NULL;
+// ASCII dominates wheel readouts and static legends. Cache advances only,
+// never FreeType's mutable glyph slots. Zero means no entry.
+static uint16_t advances[80][96];
 
 static uint8_t font_r = 255, font_g = 255, font_b = 255, font_a = 255;
 
@@ -36,6 +39,7 @@ static const float font_vertex_buffer[] __attribute__ ((aligned (GX2_VERTEX_BUFF
 
 void Font_Init(void)
 {
+    memset(advances,0,sizeof advances);
     // Load the system font
     void *font = NULL;
     uint32_t size = 0;
@@ -149,6 +153,7 @@ void Font_EndCanvas(void)
 void Font_Box(int x, int y, int width, int height, int radius, uint32_t rgb)
 {
     if (!canvas || width <= 0 || height <= 0) return;
+    const uint8_t rgba[] = {(uint8_t)(rgb>>16),(uint8_t)(rgb>>8),(uint8_t)rgb,255};
     if (radius > width / 2) radius = width / 2;
     if (radius > height / 2) radius = height / 2;
     for (int j = 0; j < height; j++) {
@@ -164,12 +169,8 @@ void Font_Box(int x, int y, int width, int height, int radius, uint32_t rgb)
         if (end > FONT_BUFFER_WIDTH) end = FONT_BUFFER_WIDTH;
         if (end <= start) continue;
         uint8_t *dst = canvas + 4*((j+y)*fontTexture.surface.pitch + start);
-        for (int i = start; i < end; i++, dst += 4) {
-            dst[0] = rgb >> 16;
-            dst[1] = rgb >> 8;
-            dst[2] = rgb;
-            dst[3] = 255;
-        }
+        // Preserve RGBA byte order on both host and PowerPC.
+        for (int i=start; i<end; ++i,dst+=4) memcpy(dst,rgba,sizeof rgba);
     }
 }
 
@@ -235,11 +236,15 @@ static int measure(int size, int width, const char *text, size_t *bytes)
     const char *start = text;
     while (*text) {
         uint32_t c = read_char(&text);
-        if (!FT_Load_Char(ft_face, c, FT_LOAD_DEFAULT)) {
-            int advance = ft_face->glyph->advance.x >> 6;
-            if (advance > width - used) break;
-            used += advance;
+        uint16_t *cached = size<80 && c>=32 && c<128 ? &advances[size][c-32] : NULL;
+        int advance=0;
+        if (cached && *cached) advance=*cached;
+        else if (!FT_Load_Char(ft_face,c,FT_LOAD_DEFAULT)) {
+            advance=ft_face->glyph->advance.x >> 6;
+            if (cached && advance>0 && advance<=UINT16_MAX) *cached=(uint16_t)advance;
         }
+        if (advance > width-used) break;
+        used += advance;
         if (bytes) *bytes = text - start;
     }
     return used;
@@ -275,7 +280,15 @@ void Font_Label(int x, int y, int size, int width, uint32_t rgb, const char *tex
         else { c = 0x2026; shortened = false; }
         if (FT_Load_Char(ft_face, c, FT_LOAD_RENDER)) continue;
         FT_GlyphSlot slot = ft_face->glyph;
-        draw_bitmap(&slot->bitmap, x + slot->bitmap_left, y - slot->bitmap_top);
+        int left=x+slot->bitmap_left, top=y-slot->bitmap_top;
+        if (rgb & FONT_LABEL_OUTLINE) {
+            Font_SetColor(255,255,255,216);
+            for (int j=-2; j<=2; j+=2)
+                for (int i=-2; i<=2; i+=2)
+                    if (i || j) draw_bitmap(&slot->bitmap,left+i,top+j);
+            Font_SetColor(rgb>>16,rgb>>8,rgb,255);
+        }
+        draw_bitmap(&slot->bitmap,left,top);
         x += slot->advance.x >> 6;
     }
 }

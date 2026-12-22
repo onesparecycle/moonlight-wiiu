@@ -4,7 +4,7 @@
 #include <string.h>
 
 // Record draw commands. No SDK, font files, rendering context or controller.
-static struct box { UiRect r; int radius; uint32_t color; } boxes[1024];
+static struct box { UiRect r; int radius; uint32_t color; } boxes[4096];
 static struct label { int x, y, size, w; uint32_t color; const char *text; } labels[4];
 static int nbox, nlabel;
 static bool open;

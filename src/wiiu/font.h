@@ -29,6 +29,8 @@ void Font_BeginCanvas(void);
 void Font_EndCanvas(void);
 void Font_Image(int x, int y, int width, int height, const uint8_t *rgba);
 void Font_Box(int x, int y, int width, int height, int radius, uint32_t rgb);
+// Optional label style bit. A backend can ignore this above the RGB bytes.
+#define FONT_LABEL_OUTLINE 0x01000000u
 // Pixel advance and UTF-8 bytes that fit, measured with the same face as Font_Label.
 int Font_TextWidth(int size, const char *text);
 size_t Font_Fit(int size, int width, const char *text);
