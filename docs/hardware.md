@@ -1,4 +1,4 @@
-# T01 hardware test plan
+# RC1 wired GamePad test plan
 
 ## First run
 
@@ -8,12 +8,21 @@ Use SDR at 1280 × 720 or 1920 × 1080 on the host. Start at 60 Hz with a game t
 
 | Server | First test |
 |---|---|
-| Windows 10/11 NVIDIA | DDX, NVENC P1, quarter-resolution two-pass, VBV increase 0 |
-| Windows 10/11 AMD | DDX, AMF ultra-low-latency, preanalysis off. Compare default latency VBR against CBR if frame peaks correlate with losses. |
+| Windows 10/11 NVIDIA | Desktop Duplication, NVENC P1, quarter-resolution two-pass, VBV increase 0 |
+| Windows 10/11 AMD | Desktop Duplication, AMF ultra-low-latency, preanalysis off. Compare default latency VBR against CBR if frame peaks correlate with losses. |
 | Windows Intel | DDX, Quick Sync medium preset |
 | Apple Silicon M1 or M5 | VideoToolbox real-time, SDR, confirm hardware encoding. Verify virtual controller support in the installed Sunshine build before troubleshooting the Wii U buttons. Use a controller attached to the Mac as a video-only control. |
 
 Check the negotiated codec and capture path in the host logs. Do not equate FPS with input latency. Film the same response on the host, TV in game mode and GamePad at 240 FPS for relative delay. Record physical button presses and the screen together to measure the full path.
+
+## Host setup checks
+
+Use the [Sunshine configuration reference](https://docs.lizardbyte.dev/projects/sunshine/master/md_docs_2configuration.html) and the [setup guide](https://docs.lizardbyte.dev/projects/sunshine/master/md_docs_2getting__started.html) matching the installed version. Record the version and encoder from the first session log.
+
+- **Windows 10 and 11.** Choose the monitor attached to the encoding GPU, use SDR and start with a 60 Hz desktop. Confirm the capture and hardware encoder in the host log. Check virtual input in Sunshine and verify one controller in joy.cpl after connecting. Older releases require ViGEmBus. Avoid forwarding the same GamePad through a second driver or DSU at the same time. If pressing HOME opens the Windows overlay, use L + R + Minus to end the stream.
+- **Apple Silicon M1 and M5.** Start with the arm64 build, VideoToolbox and vt_realtime enabled. Select a 60 Hz display mode and grant the capture and input permissions requested by the installed version. Use the same stream settings on both chips. On an M1, compare a 720p source with 1080p only if the host misses its frame budget. On an M5, verify that a high-refresh desktop is not causing uneven capture. A faster host alone cannot shorten the final console-to-GamePad hop.
+- **macOS input and audio depend on the Sunshine version.** The [older release guide](https://docs.lizardbyte.dev/projects/sunshine/v2026.214.224301/md_docs_2getting__started.html) describes unsupported gamepads and loopback audio. The development guide describes the Virtual HID Broker and native system audio on macOS 14 and later. When available, check Troubleshooting → Virtual Input and start with a blank Audio Sink. Otherwise use a controller connected to the Mac or DSU for compatible emulators. Confirm sound with a known stereo source. Localaudio requests playback on the host as well.
+- **Disconnects.** Keep the documented 10,000 ms ping timeout as the control. A longer timeout just delays how soon the host gives up. It cannot recover dropped video. Check the first failing stage. Use 1024-byte packets as a single-variable comparison if packet loss or an MTU error is evident. There is no established universal 5000 kbps crash threshold. The client already requests H.264. Verify that codec in the log before changing the host's HEVC advertisement.
 
 ## Experiments
 
