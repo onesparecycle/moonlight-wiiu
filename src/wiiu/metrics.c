@@ -16,8 +16,9 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include "../storage.h"
 #ifndef LOG_DIR
-#define LOG_DIR "/vol/external01/wiiu/apps/moonlight/logs"
+#define LOG_DIR WARPU_PATH "/logs"
 #endif
 #ifndef DETAIL_LIMIT
 #define DETAIL_LIMIT (32u * 1024u * 1024u)

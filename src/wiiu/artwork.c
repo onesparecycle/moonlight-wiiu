@@ -5,9 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifndef MOONLIGHT_WIIU_PATH
-#define MOONLIGHT_WIIU_PATH "/vol/external01/wiiu/apps/moonlight"
-#endif
+#include "../storage.h"
 #define MAX_SOURCE_DIM 1024
 #define PAGE_SIZE 6
 static uint8_t tiles[PAGE_SIZE][ARTWORK_SIZE * ARTWORK_SIZE * 4];
@@ -21,8 +19,8 @@ const uint8_t *artwork_get(int slot) {
 static void load(int slot, int id)
 {
     if (id <= 0) return;
-    char path[sizeof(MOONLIGHT_WIIU_PATH) + 40];
-    snprintf(path, sizeof path, MOONLIGHT_WIIU_PATH "/artwork/%d.png", id);
+    char path[sizeof(WARPU_PATH) + 40];
+    snprintf(path, sizeof path, WARPU_PATH "/artwork/%d.png", id);
     png_image image = {0};
     image.version = PNG_IMAGE_VERSION;
     if (!png_image_begin_read_from_file(&image, path)) { png_image_free(&image); return; }

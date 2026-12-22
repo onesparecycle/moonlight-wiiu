@@ -7,10 +7,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#ifndef MOONLIGHT_WIIU_PATH
-#define MOONLIGHT_WIIU_PATH "/vol/external01/wiiu/apps/moonlight"
-#endif
-#define PAIR_DIR MOONLIGHT_WIIU_PATH "/runtime"
+#include "../storage.h"
+#define PAIR_DIR WARPU_PATH "/runtime"
 #define PAIR_FILE PAIR_DIR "/paired-hosts.bin"
 #define PAIR_TMP PAIR_DIR "/paired-hosts.tmp"
 

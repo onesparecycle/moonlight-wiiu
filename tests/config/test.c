@@ -9,7 +9,7 @@ mouse_modes mouse_mode;
 void LiInitializeStreamConfiguration(PSTREAM_CONFIGURATION s) { memset(s,0,sizeof *s); }
 static void clear(CONFIGURATION *c) { free(c->address); free(c->app); }
 static void write_config(const char *text) {
-  FILE *fp = fopen("sd/moonlight-ng.conf", "wb");
+  FILE *fp = fopen("sd/warpu.conf", "wb");
   assert(fp && fputs(text, fp) >= 0 && !fclose(fp));
 }
 
@@ -112,12 +112,12 @@ static void profiles(void) {
   config_parse(0, NULL, &c);
   assert(!c.warnings && autostream && c.host_index == 1 && c.stream.height == 720);
   assert(config_select_host(&c, 0) && c.gamepad_only && c.latest_frame && c.input_poll_ms == 4);
-  assert(rename("sd/moonlight-ng.conf", "sd/moonlight-ng.conf.bak") == 0);
+  assert(rename("sd/warpu.conf", "sd/warpu.conf.bak") == 0);
   clear(&c);
   config_parse(0, NULL, &c);
   assert(c.warnings == 1 && c.host_index == 1 && !autostream);
   assert(config_save_ui(&c));
-  FILE *recovered = fopen("sd/moonlight-ng.conf", "rb");
+  FILE *recovered = fopen("sd/warpu.conf", "rb");
   char line[128];
   assert(recovered && fgets(line, sizeof line, recovered) && !fclose(recovered));
   assert(!strcmp(line, "# Preserved through recovery\n"));
@@ -127,7 +127,7 @@ static void profiles(void) {
   clear(&c);
 
   write_config("address=192.168.1.11\nautostream=true\ndefault_host=1\n");
-  FILE *malformed = fopen("sd/moonlight-ng.conf", "ab");
+  FILE *malformed = fopen("sd/warpu.conf", "ab");
   assert(malformed);
   fputs("default_host=", malformed);
   for (int i = 0; i < 2048; ++i) fputc('x', malformed);
@@ -165,7 +165,7 @@ int main(int argc, char **argv) {
   assert(!c.warnings && c.stream.width==854 && c.stream.height==480 && c.stream.fps==60);
   assert(mouse_mode==MOUSE_MODE_RELATIVE && pointer_slop==0);
   clear(&c);
-  FILE *fp=fopen("sd/moonlight-ng.conf","wb");
+  FILE *fp=fopen("sd/warpu.conf","wb");
   assert(fp);
   fputs("\xef\xbb\xbf# Preserved note\r\nAddress=192.168.1.11\r\naddress=mac.local\n"
         "default_host=2\naddress = 10.1.2.999\napp = Steam Big Picture\r\n"
@@ -195,26 +195,26 @@ int main(int argc, char **argv) {
   assert(mouse_mode==MOUSE_MODE_ABSOLUTE && pointer_slop==24);
   assert(config_save_ui(&c));
   clear(&c);
-  assert(unlink("sd/moonlight-ng.conf")==0);
+  assert(unlink("sd/warpu.conf")==0);
   config_parse(0,NULL,&c);
   assert(c.dsu && c.dsu_motion && c.warnings==1 && c.host_count==2 && c.host_index==0);
   assert(mouse_mode==MOUSE_MODE_ABSOLUTE && pointer_slop==24);
   clear(&c);
-  fp=fopen("sd/moonlight-ng.conf","wb");
+  fp=fopen("sd/warpu.conf","wb");
   assert(fp);
   fputs("mouse_mode=touchscreen\nabsolute_positioning=false\npointer_slop=7\n",fp);
   fclose(fp);
   config_parse(0,NULL,&c);
   assert(!c.warnings && mouse_mode==MOUSE_MODE_RELATIVE && pointer_slop==7);
   clear(&c);
-  fp=fopen("sd/moonlight-ng.conf","ab");
+  fp=fopen("sd/warpu.conf","ab");
   assert(fp);
   fputs("mouse_mode=touchscreen\npointer_slop=0\n",fp);
   fclose(fp);
   config_parse(0,NULL,&c);
   assert(!c.warnings && mouse_mode==MOUSE_MODE_TOUCHSCREEN && pointer_slop==0);
   clear(&c);
-  fp=fopen("sd/moonlight-ng.conf","wb");
+  fp=fopen("sd/warpu.conf","wb");
   assert(fp);
   fputs("address=192.168.01.4\naddress=192.168.1\naddress=256.0.0.1\n"
         "address=host..lan\naddress=-host.local\naddress=host-.lan\n"

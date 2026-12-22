@@ -9,10 +9,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#ifndef MOONLIGHT_WIIU_PATH
-#define MOONLIGHT_WIIU_PATH "/vol/external01/wiiu/apps/moonlight"
-#endif
-#define DIR MOONLIGHT_WIIU_PATH "/runtime"
+#include "../storage.h"
+#define DIR WARPU_PATH "/runtime"
 #define FILE_PATH DIR "/wake-hosts.bin"
 #define TEMP_PATH DIR "/wake-hosts.tmp"
 #define MAX_HOSTS 16

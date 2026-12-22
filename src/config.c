@@ -19,6 +19,7 @@
 
 #include "config.h"
 #include "wiiu/host_key.h"
+#include "storage.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -26,12 +27,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <sys/stat.h>
 
-#ifndef MOONLIGHT_WIIU_PATH
-#define MOONLIGHT_WIIU_PATH "/vol/external01/wiiu/apps/moonlight"
-#endif
-#define CONF MOONLIGHT_WIIU_PATH "/moonlight-ng.conf"
+#define CONF WARPU_CONFIG
 
 extern int disable_gamepad, swap_buttons, autostream;
 extern mouse_modes mouse_mode;
@@ -612,8 +609,11 @@ void config_parse(int argc, char **argv, PCONFIGURATION c) {
   c->fullscreen = true;
   c->codec = CODEC_H264;
   c->port = 47989;
-  strcpy(c->key_dir, MOONLIGHT_WIIU_PATH "/keys");
-  mkdir(MOONLIGHT_WIIU_PATH, 0755);
+  if (!storage_prepare()) {
+    ++c->warnings;
+    return;
+  }
+  strcpy(c->key_dir, WARPU_KEYS);
   if (!config_file_parse(CONF, c)) {
     int primary_error = errno;
     if (config_file_parse(CONF ".bak", c)) {
