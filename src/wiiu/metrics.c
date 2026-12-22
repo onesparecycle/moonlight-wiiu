@@ -267,7 +267,9 @@ static void consume(Logs *log, Window *w, const Sample *s)
       w->assembly += s->assembly;
       w->queue += s->queue;
       if (s->depth > w->depth) w->depth = s->depth;
-      if (s->status == 0) {
+      if (s->status == 4) {
+        event(log, s->us, "output_pending", s->frame);
+      } else if (s->status == 0) {
         measure(&w->decode, s->decode);
       } else if (s->status == 1) {
         w->oversized++;

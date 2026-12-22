@@ -57,12 +57,15 @@ static void metrics_audio(uint32_t ms, bool trimmed) { audioMs = ms; audioTrims 
 typedef struct { int status, width, height, nextLine; void *framebuffer; } H264DecodeResult;
 typedef struct { int frameCount; H264DecodeResult **decodeResults; } H264DecodeOutput;
 static void frame_callback(H264DecodeOutput*);
-static int outputMode, pending;
+static int outputMode, pending, flushes;
+static void *prior;
+static int H264DECFlush(void *d) { ++flushes; return 0; }
 int LiGetPendingVideoFrames(void) { return pending; }
 static int H264DECExecute(void *d, void *b) {
   H264DecodeResult r = {100, 864, 480, 1024, b}, *results[] = {&r};
   H264DecodeOutput out = {1,results};
-  if (outputMode == 1) return 0;
+  if (outputMode == 1) { prior = b; return 0; }
+  if (outputMode == 8) r.framebuffer = prior;
   if (outputMode == 2) out.frameCount = 0;
   if (outputMode == 3) r.framebuffer = d;
   if (outputMode == 4) r.width = 1920;
@@ -220,7 +223,18 @@ static void test_decode(void)
   assert(wiiu_decoder_submit_decode_unit(&du) == DR_NEED_IDR && status == 2);
   assert(!readyCount);
   decoderRc = 0;
-  for (outputMode = 1; outputMode <= 7; ++outputMode) {
+  outputMode = 1;
+  du.frameNumber = 41;
+  assert(wiiu_decoder_submit_decode_unit(&du) == DR_OK && !readyCount && status == 4);
+  outputMode = 8;
+  du.frameNumber++;
+  assert(wiiu_decoder_submit_decode_unit(&du) == DR_OK && readyCount == 1);
+  yuv_texture_t *delayed = take_oldest();
+  assert(delayed->frame_number == 41 && delayed->yTex.surface.image == prior);
+  wiiu_release_texture(delayed);
+  outputMode = 2;
+  assert(wiiu_decoder_submit_decode_unit(&du) == DR_NEED_IDR && !readyCount && flushes);
+  for (outputMode = 3; outputMode <= 7; ++outputMode) {
     assert(wiiu_decoder_submit_decode_unit(&du) == DR_NEED_IDR && status == 2);
     assert(!readyCount);
     for (unsigned i = 0; i < NUM_BUFFERS; i++) assert(!textures[i].in_use);

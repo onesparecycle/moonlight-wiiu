@@ -13,7 +13,7 @@ void metrics_draw(bool drc);
 
 uint64_t metrics_us(void);
 // Capture start_ms via LiGetMillis(), start_us via metrics_us() on submission.
-// status = 0 decoded, 1 oversize, 2 decoder error.
+// status = 0 decoded, 1 oversize, 2 decoder error, 3 backlog resync, 4 pending.
 void metrics_decode(PDECODE_UNIT du, uint64_t start_ms, uint64_t start_us, int status);
 // Called only by the Steam decoder worker immediately before submission.
 void metrics_steam_pending(unsigned pending);

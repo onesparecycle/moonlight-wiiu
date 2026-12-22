@@ -33,7 +33,7 @@ static unsigned late_streak;
 static uint64_t cooldown_until;
 static bool logged_layout;
 static struct {
-  int calls, width, height, pitch, status;
+  int calls, count, width, height, pitch, status;
   void *image;
 } picture;
 
@@ -42,6 +42,7 @@ static struct {
 static void frame_callback(H264DecodeOutput *output)
 {
   ++picture.calls;
+  picture.count = output ? output->frameCount : -1;
   if (!output || output->frameCount != 1 || !output->decodeResults ||
       !output->decodeResults[0]) return;
   const H264DecodeResult *result = output->decodeResults[0];
@@ -50,6 +51,19 @@ static void frame_callback(H264DecodeOutput *output)
   picture.height = result->height;
   picture.pitch = result->nextLine;
   picture.status = result->status;
+}
+
+// Only one destination may stay pending. Leave space for a frame held by
+// the renderer and for the next Execute. Flush before returning any destination
+// whose ownership is uncertain to the free pool.
+static yuv_texture_t *delayed;
+static void discard_pending(yuv_texture_t *current)
+{
+  if (!delayed && !current) return;
+  H264DECFlush(decoder);
+  if (current) wiiu_release_texture(current);
+  if (delayed) wiiu_release_texture(delayed);
+  delayed = NULL;
 }
 
 static bool confirmed_picture(const GX2Texture *y)
@@ -127,7 +141,10 @@ static bool createYUVTextures(GX2Texture* yPlane, GX2Texture* uvPlane, uint32_t 
   GX2InitTextureRegs(uvPlane);
 
   uint32_t size = H264_FRAME_SIZE(H264_FRAME_PITCH(width), height);
-  if (yPlane->surface.imageSize + uvPlane->surface.imageSize > size)
+  if (yPlane->surface.pitch != H264_FRAME_PITCH(width) ||
+      uvPlane->surface.pitch * 2 != yPlane->surface.pitch ||
+      yPlane->surface.imageSize != yPlane->surface.pitch * height ||
+      yPlane->surface.imageSize + uvPlane->surface.imageSize > size)
     return false;
   yPlane->surface.image = memalign(H264_MEM_ALIGNMENT, size);
   if (!yPlane->surface.image)
@@ -168,6 +185,7 @@ static int wiiu_decoder_setup(int videoFormat, int width, int height, int redraw
   wiiu_reset_frames();
   cooldown_until = late_streak = 0;
   logged_layout = false;
+  delayed = NULL;
   int res = -1;
   decoder = memalign(H264_MEM_ALIGNMENT, H264_MEM_REQUIREMENT);
   decodebuffer = memalign(H264_MEM_ALIGNMENT, DECODER_BUFFER_SIZE + 64);
@@ -222,12 +240,14 @@ static int wiiu_decoder_submit_decode_unit(PDECODE_UNIT du) {
   uint64_t start_us = metrics_us();
   if (du->fullLength > DECODER_BUFFER_SIZE) {
     // A discarded reference frame invalidates inter-frame dependencies.
+    discard_pending(NULL);
     metrics_decode(du, start_ms, start_us, 1);
     return DR_NEED_IDR;
   }
 
   if (should_resync(du, start_ms)) {
     // Let common-c flush its queue and recover references at the next IDR.
+    discard_pending(NULL);
     metrics_decode(du, start_ms, start_us, 3);
     return DR_NEED_IDR;
   }
@@ -259,24 +279,32 @@ static int wiiu_decoder_submit_decode_unit(PDECODE_UNIT du) {
   // malformed parameter sets and slice headers as recoverable decoder errors.
   if ((res & ~0xff) != 0 || res == H264_ERROR_INVALID_PPS ||
       res == H264_ERROR_INVALID_SPS || res == H264_ERROR_INVALID_SLICEHEADER) {
-    wiiu_release_texture(tex);
+    discard_pending(tex);
     metrics_event("h264_execute", res);
     goto failed;
   }
 
-  if (!confirmed_picture(&tex->yTex)) {
-    wiiu_release_texture(tex);
+  tex->frame_number = du->frameNumber;
+  if (!delayed && (!picture.calls || (picture.calls == 1 && picture.count == 0))) {
+    delayed = tex;
+    metrics_decode(du, start_ms, start_us, 4);
+    return DR_OK;
+  }
+  yuv_texture_t *completed = delayed ? delayed : tex;
+  if (!confirmed_picture(&completed->yTex)) {
+    discard_pending(tex);
     metrics_event("unconfirmed_output", picture.calls);
     goto failed;
   }
-  tex->frame_number = du->frameNumber;
+  delayed = delayed ? tex : NULL;
   metrics_decode(du, start_ms, start_us, 0);
-  wiiu_queue_frame(tex);
+  wiiu_queue_frame(completed);
   return DR_OK;
 
 bad_length:
   metrics_event("invalid_bitstream_length", length);
 failed:
+  discard_pending(NULL);
   metrics_decode(du, start_ms, start_us, 2);
   return DR_NEED_IDR;
 }
