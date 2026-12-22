@@ -1,63 +1,97 @@
-# Sunshine on Apple Silicon · M1 and M5
+# Mac host with GamePad controls and system sound
 
-Start with **Desktop, a wired Mac and a controller paired directly to the Mac**. That gives you a working way to play while you test the picture and sound. Then choose an input route for the GamePad. The main difference between Mac installations is the Sunshine build and its input support.
+**Use Sunshine with Virtual HID Broker on an Apple silicon Mac running macOS 15 or newer.** On the Wii U choose **Direct**. A game on the Mac should see an Xbox Series controller when the stream starts. The GamePad should play the Mac's stereo mix. No second controller, microphone or loopback driver is needed for this path.
 
-## 1. Identify your build
+Both packages below are **pre-releases**. The broker requires a separate license. The [LizardByte store](https://app.lizardbyte.dev/store/) lists a trial with its annual plan and a lifetime option. Check the current terms before signing up. The trial is a good time to test the actual game you want to play.
 
-This guide uses [Sunshine v2026.914.233613](https://github.com/SunshineStream/Sunshine/releases/tag/v2026.914.233613) as its stable reference. Check the version in the startup log before following instructions for another release.
+## 1. Get the two matching downloads
 
-| Build | What to expect on Mac |
+| Download | What it provides |
 | --- | --- |
-| [v2026.914.233613](https://docs.lizardbyte.dev/projects/sunshine/v2026.914.233613/md_docs_2getting__started.html) | The [requirements](https://docs.lizardbyte.dev/projects/sunshine/v2026.914.233613/) list macOS 14.2 or newer. The Mac guide describes native system audio and marks virtual gamepads unsupported. |
-| [Development branch](https://docs.lizardbyte.dev/projects/sunshine/master/md_docs_2getting__started.html) | The prebuilt DMG currently targets Apple Silicon on macOS 15 or newer. The install section describes a separately licensed Virtual HID Broker. The same page still carries an older gamepad warning. Verify the backend and a real button press before relying on it. |
-| [Older v2026.214.224301](https://docs.lizardbyte.dev/projects/sunshine/v2026.214.224301/md_docs_2getting__started.html) | The guide calls for audio loopback and lists no Mac gamepad support. An existing loopback setup may still be useful when testing an older installation. |
+| [Sunshine v2026.1222.2918](https://github.com/SunshineStream/Sunshine/releases/tag/v2026.1222.2918) · [Apple silicon DMG](https://github.com/SunshineStream/Sunshine/releases/download/v2026.1222.2918/Sunshine-macOS-arm64.dmg) | Screen capture, hardware H.264, stereo system audio and the Moonlight controller receiver |
+| [libvirtualhid v2026.1221.331.14](https://github.com/LizardByte/libvirtualhid/releases/tag/v2026.1221.331.14) · [universal DMG](https://github.com/LizardByte/libvirtualhid/releases/download/v2026.1221.331.14/libvirtualhid-macOS-universal.dmg) | The signed Virtual HID Broker service and Virtual HID Control test app |
 
-## 2. Install and authorize
+The Mac release matters. September's [Sunshine v2026.914.233613](https://docs.lizardbyte.dev/projects/sunshine/v2026.914.233613/md_docs_2getting__started.html) supports native audio but predates [Mac gamepad support](https://github.com/SunshineStream/Sunshine/pull/5807). A stale warning about controllers remains in the December setup page. The [December input code](https://github.com/SunshineStream/Sunshine/blob/v2026.1222.2918/src/platform/macos/input.cpp) checks the broker and machine license. Its [dependency lock](https://github.com/SunshineStream/Sunshine/blob/v2026.1222.2918/package-lock.cmake#L71-L78) selects the exact libvirtualhid revision above. Use the tagged downloads even if a generic download button offers an older stable version.
 
-1. Download **Sunshine-macOS-arm64.dmg** from your chosen release. Drag Sunshine into Applications, eject the disk image and launch the installed copy from a logged-in desktop. Run only one instance. If you previously used Homebrew, check for a running service before opening the app.
-2. Connect the Mac and the Wii U Ethernet adapter to the same trusted LAN. Allow Sunshine to accept incoming connections on the Mac. Leave the firewall enabled. This setup needs no router port forwarding.
-3. In **System Settings → Privacy & Security**, review the following permissions for the running copy of Sunshine. Choose **Quit & Reopen** when macOS offers it.
-4. On the Mac itself open [Sunshine's local administration page](https://localhost:47990). Verify the local address before accepting its initial self-signed certificate. Set a unique login. In Applications confirm **Desktop** is present.
+**Evidence.** The [upstream Xbox tests](https://github.com/LizardByte/libvirtualhid/pull/208) exercised both Xbox One and Series through Apple's GameController framework and Steam with a signed broker. The [maintainer repeated the GameController checks](https://github.com/LizardByte/libvirtualhid/pull/208#pullrequestreview-5676468163). This verifies a key part of the controller path. WarpU still needs an end-to-end session on a real Wii U with each Mac.
 
-| Permission | Why and when |
+### Check the downloads
+
+For the two exact files above, run these commands in Terminal and compare the results with the GitHub release digests below. If a hash differs, stop and check the version before installing anything.
+
+```sh
+cd ~/Downloads
+shasum -a 256 Sunshine-macOS-arm64.dmg libvirtualhid-macOS-universal.dmg
+```
+
+```text
+c8dd1d1f73ebad39ad31e68482a2e240ff76cc304b891d6257f266834bf33934  Sunshine-macOS-arm64.dmg
+b30753063abf695684f78ba4905037285a1e73f7dcc5167f57d84faa81d02aea  libvirtualhid-macOS-universal.dmg
+```
+
+## 2. Install the host and the gamepad service
+
+1. **Prepare the Mac.** Connect the Mac and Wii U by Ethernet to the same trusted private network. Keep the firewall on and UPnP off. No router port forwarding is required. Stop any previous Sunshine app or Homebrew service. Back up the [configuration directory](https://github.com/SunshineStream/Sunshine/blob/v2026.1222.2918/src/platform/macos/misc.mm#L349-L356) at `~/.config/sunshine/` privately. It can contain keys and pairings.
+2. **Install Sunshine.** Open the arm64 disk image, drag Sunshine to Applications and eject it. Launch the installed copy from a logged-in desktop. On the Mac open [the local web UI](https://localhost:47990). Verify the local address before accepting its initial self-signed certificate. Set a unique login. Keep **Desktop** under Applications.
+3. **Allow screen, sound and LAN access.** In System Settings → Privacy & Security, allow Sunshine under [Screen & System Audio Recording](https://support.apple.com/guide/mac-help/mchld6aa7d23/mac) and [Local Network](https://support.apple.com/guide/mac-help/mchla4f49138/mac). Audio permission may appear on first playback. Choose Quit & Reopen if offered. Allow [Accessibility](https://support.apple.com/guide/mac-help/mh43185/mac) for Sunshine if using mouse or keyboard forwarding.
+4. **Install the broker separately.** Open the universal disk image. Review and run **Install libvirtualhid.command** from that signed package. It requests administrator authorization to install the service and test app. Keep macOS security protections enabled.
+5. **Authorize the broker.** In Privacy & Security → **Device Control and Data Access** (called **Accessibility** on older versions), add and enable `/Applications/VirtualHIDBroker.app`. This is a broad permission. Check the app and publisher first. The service cannot show its own permission prompt. After changing access, restart the Mac or restart just the service with the following [upstream command](https://github.com/SunshineStream/Sunshine/blob/v2026.1222.2918/docs/getting_started.md#L460-L483).
+
+```sh
+sudo launchctl kickstart -k system/dev.lizardbyte.app.libvirtualhid
+```
+
+6. **Activate once on this Mac.** Use Applications → Virtual HID Control → License or Sunshine → Troubleshooting → Virtual HID Broker License. Keep the key out of configuration files and logs. A yearly license needs online validation when the service restarts. See [installation and offline behavior](https://github.com/LizardByte/libvirtualhid/blob/v2026.1221.331.14/docs/macos-gamepad.md).
+7. **Test locally.** In Virtual HID Control create a single Xbox Series test device. Check that the intended game or Steam → Settings → Controller sees and responds to a test button and stick. Remove the test controller and close the test app. A leftover test device can take player one. Then check Sunshine → Troubleshooting → Virtual Input for broker and license status.
+
+## 3. Capture the game and everything you hear
+
+- **Display.** Keep an awake, unlocked 16:9 SDR display at 60 Hz. Start at 1920 × 1080 or 1280 × 720. On a headless Mac mini, connect a real display for this first trial. On a notebook, leave the lid open. Keep Output Name blank for the main screen. If another display is captured, use its numeric ID from Sunshine's startup log and recheck after changing docks.
+- **Video.** Start on Auto or apply the [Mac settings fragment](profiles/macos.conf). The [native VideoToolbox encoder](https://github.com/SunshineStream/Sunshine/blob/v2026.1222.2918/src/platform/macos/vt_encoder.mm#L670-L693) requires hardware acceleration. Look for `h264_vt` or `VideoToolbox session uses` in the active stream log. A startup probe by itself proves little. M1 and M5 use the same profile. If the game misses 60 FPS locally, reduce its rendering resolution first. For high-refresh panels, compare a fixed 60 Hz mode and a 60 FPS game limit separately.
+- **Audio.** In Configuration → Audio/Video, enable audio streaming and **clear Audio Sink completely**. Save and apply. The [empty field selects the system tap](https://github.com/SunshineStream/Sunshine/blob/v2026.1222.2918/src/platform/macos/microphone.mm#L104-L138). A named device selects an audio input and may ask for microphone permission. Leave the normal output device selected in macOS. In Sunshine's session log expect `Using macOS system audio tap for capture.`
+- **Where sound plays.** The [global stereo tap](https://github.com/SunshineStream/Sunshine/blob/v2026.1222.2918/src/platform/macos/av_audio.mm#L653-L685) can pick up other apps and notification sounds too. Close private audio sources before sharing. Leave WarpU's **Play audio on host** off for listening at the Wii U. To hear both the Mac speakers and GamePad, choose **Plus → R → R → Play audio on host → On** in WarpU or set `localaudio = true` in `warpu.conf`. Reconnect after changing it. Two nearby speakers can make a short delay sound like an echo.
+- **Controls.** In Sunshine → Configuration → Input enable gamepad input, choose Virtual HID Broker and select Xbox Series. Save, apply and reconnect. If a game only supports another profile, try DualSense next and restart the game. The [configuration reference](https://github.com/SunshineStream/Sunshine/blob/v2026.1222.2918/docs/configuration.md#gamepad_driver) lists the supported settings.
+
+To edit files instead of using the UI, quit Sunshine and merge the fragment into the active `sunshine.conf`. Remove a previous `audio_sink` entry, retain your unrelated settings and applications, then restart. The equivalent controller and sound settings are below. They belong on the Mac.
+
+```ini
+controller = enabled
+gamepad_driver = virtualhid
+gamepad = xseries
+stream_audio = enabled
+```
+
+## 4. Pair and prove both paths on the Wii U
+
+1. On WarpU Home press **Up**, then **X** to refresh Computers. Match the displayed IPv4 address to Ethernet in Mac network settings. Select the Mac, press **A**, then **A** to pair when prompted. Enter the PIN on that Mac in Sunshine. Press **X** on Home and choose **Desktop**. Start with the [wired client settings](client/warpu-wired.conf).
+2. On Home press **Plus → R → Input route → Direct**. Use **Plus** to save. Leave `viewonly`, `dsu` and `disable_gamepad` false. Request **854 × 480, 60 FPS, 3500 kbps, 1392-byte packets and stereo**. Press **A** on Home to stream.
+3. **Check the mix.** Play a left/right stereo test on the Mac, then mix a game sound with another ordinary audio source. Listen on the GamePad. Pause each source independently. Both should be audible in the right channel positions, with no microphone pickup.
+4. **Check real game input.** Leave all other controllers disconnected. With the stream running, open Steam → Settings → Controller → Test Device Inputs, or the game's own control screen. Test one press and release of every face button, both sticks and their clicks, D-pad and shoulders. Verify the player stops when you release the stick. Repeat inside the game. Use WarpU's **Swap A/B and X/Y** only if you prefer the other layout.
+5. **Check reconnects.** Press and release **L + R + Plus**, disconnect, then reconnect twice. Verify one controller, working stereo and no stuck inputs each time. Run the [75-second moving-scene test](verification.md) and review [the final minute of logs](../docs/analysis.md). Record the macOS and package versions, game, display mode, input profile, active encoder and audio route. Measure on M1 and M5 independently.
+
+## 5. Find the failing link
+
+| Symptom | First action |
 | --- | --- |
-| [Screen & System Audio Recording](https://support.apple.com/guide/mac-help/mchld6aa7d23/mac) | Allow screen capture and system audio. An audio prompt can appear when the first stream starts. |
-| [Local Network](https://support.apple.com/guide/mac-help/mchla4f49138/mac) | On macOS 15 and later, allow access when Sunshine advertises itself on the LAN. |
-| [Accessibility](https://support.apple.com/guide/mac-help/mh43185/mac) | Allow Sunshine if you want it to inject mouse or keyboard events. This permission alone cannot create a virtual gamepad. |
-| Microphone | The stable build requests it for a specifically configured audio input such as a loopback device. Start with the system audio path below. |
+| Mac missing from Computers | Try the Mac's wired IPv4 address with Y. If the address works, check Local Network access, guest isolation and Bonjour using [Computers](../docs/computers.md). |
+| Black screen after replacing Sunshine | Verify permissions for the running copy in Applications, then quit and reopen it. Try one active SDR display. |
+| Picture with silence or microphone sound | Clear the Audio Sink, enable audio streaming, check the audio recording permission and reconnect. Check the tap log and WarpU's local volume. |
+| No controller in Virtual HID Control | `license_required` points to activation, `backend_unavailable` to the service, and `backend_failure` to broker permissions. Check license status with `/usr/local/bin/libvirtualhid-license status`. |
+| Test device works, streaming pad absent | Remove the local test device. Verify Sunshine's actual version, gamepad backend and input switch. Check Direct on WarpU, then open a fresh Desktop stream before starting the game. |
+| Game sees a controller but buttons do nothing | Verify both December packages. Compare Xbox Series and DualSense, reconnecting after each change. Check the game's controller mappings and Steam Input independently. |
+| Two players or double input | Close the test app and extra mapping utilities. Disconnect local pads, restart the game and verify one virtual device. |
 
-## 3. Set the display, encoder and sound
-
-- Use an awake, unlocked **16:9 SDR display at a fixed 60 Hz** where available. Start at 1920 × 1080 or 1280 × 720. On a headless Mac mini, first establish a working session with a display attached. On a laptop, leave the lid open for this test. If the image stretches, try a 16:9 external display or a 16:9 game window and inspect a circle and the four corners.
-- Leave **Output Name** empty for the main display. To select a different one, use the numeric ID shown in Sunshine's detected-display log. Recheck it after changing a dock or monitor. The [Mac capture code](https://github.com/SunshineStream/Sunshine/blob/v2026.914.233613/src/platform/macos/display.mm#L238-L277) shows how the display is selected and the requested stream dimensions are applied.
-- Start with encoder selection on Auto. During a stream, look for **h264_videotoolbox** in the active encoder log. If needed, use the [Mac profile](profiles/macos.conf) to request VideoToolbox, real-time encoding and hardware operation. Save and apply in the web UI. For file edits, quit Sunshine first, back up the active configuration privately and merge only the relevant keys. Default locations are [~/.config/sunshine/](https://github.com/SunshineStream/Sunshine/blob/v2026.914.233613/src/platform/macos/misc.mm#L105-L113) with [sunshine.conf and sunshine.log](https://github.com/SunshineStream/Sunshine/blob/v2026.914.233613/src/config.cpp#L883-L888). Restart and check which encoder actually started.
-- Keep **Audio Sink** blank for the native system tap. The [stable audio implementation](https://github.com/SunshineStream/Sunshine/blob/v2026.914.233613/src/platform/macos/microphone.mm#L103-L133) selects that path when the setting is empty. Play an ordinary stereo recording with distinct left and right sounds. If you need a loopback device, route the Mac's audio to that device and enter its exact input name, such as `BlackHole 2ch`. Check the recording permission and reconnect. Clear the field and restore the original sound output to return to the native path.
-
-**M1**. If the game itself misses 60 FPS, lower its rendering resolution to 720p and check the Mac's own display again. Keep the stream unchanged.
-
-**M5**. If a high-refresh or variable-refresh screen shows uneven motion on the GamePad, compare a fixed 60 Hz output and a 60 FPS game limit. Test the changes separately. More GPU headroom gives no guarantee about the Wii U decoder or the wireless hop to the handheld.
-
-Use the same [VideoToolbox settings](https://docs.lizardbyte.dev/projects/sunshine/v2026.914.233613/md_docs_2configuration.html) on both chips. Avoid custom one-reference-frame H.264 overrides. [Sunshine deliberately omits one](https://github.com/SunshineStream/Sunshine/blob/v2026.914.233613/src/video.cpp#L1422-L1444) after observing all-keyframe output and excessive bandwidth on Apple Silicon.
-
-## 4. Find, pair and test
-
-On WarpU, press **Up → X** on Home to refresh Computers. Check the address against the Mac's Ethernet details. Select the Mac, press **A**, then use **A** to pair when prompted. Enter the displayed PIN in Sunshine on the Mac. On WarpU press **X**, choose **Desktop** and save with **Minus**. Press **Plus**, then **R** for Tuning. Select **Input route → View only** for the first playback test. Use **A** to apply and **A** on Home to play.
-
-If discovery fails, run each check separately in Terminal on a Mac on the same LAN. A second Mac is useful because a host may see its own advertisement even when multicast cannot reach the Wii U. Stop each command with Control-C. Substitute the host's [actual local name](https://support.apple.com/guide/mac-help/mchlp2322/mac) for `studio.local`.
+To isolate DNS on the LAN, run each command on a Mac. Stop with Control-C and replace the example with the host's [actual local name](https://support.apple.com/guide/mac-help/mchlp2322/mac).
 
 ```sh
 dns-sd -B _nvstream._tcp local.
 dns-sd -G v4 studio.local
 ```
 
-The first checks for a [published streaming service](https://github.com/SunshineStream/Sunshine/blob/v2026.914.233613/src/platform/macos/publish.cpp#L101-L118). The second asks for the Mac's IPv4 address. If the name resolves but the service is missing, try **Y → X** in Computers, type the name and use **R** for `.local`. If neither works, use the Ethernet IPv4 address manually. If that works, check local-network permission, guest isolation and which interface carries multicast. See [Computers](../docs/computers.md) for the picker's limits.
+## 6. Alternatives and rollback
 
-## 5. Choose the controller route
+**No broker license for a compatible emulator.** An emulator with full DSU input support can subscribe directly to WarpU at the Wii U's private IPv4 address, UDP 26760, pad 0. Use the DSU route only for such an emulator. This does not create a system-wide macOS gamepad. Some emulators only consume motion. The [Lichii walkthrough](switch.md) targets Windows. See [relay checks](../docs/relay.md) for the packet and touch tests.
 
-| Goal | Action and acceptance test |
-| --- | --- |
-| Ordinary Mac game on the stable reference | Keep WarpU on **View only** and use the controller attached to the Mac. Verify the game accepts input and that the GamePad still opens WarpU's quick menu. |
-| GamePad input for a compatible emulator | Select **DSU** and start streaming. Configure the emulator on the same Mac to subscribe to the Wii U's LAN IPv4 address on UDP 26760, pad 0. First verify that this emulator build accepts full buttons and sticks over DSU. Some implementations use DSU only for motion. Test touch next and motion last. See [Switch setup](switch.md) and [relay checks](../docs/relay.md). |
-| Virtual gamepad on a supported newer build | Follow that build's Mac instructions for the separately installed broker, Device Control and Data Access permission, and machine license. Check **Troubleshooting → Virtual Input** and enable a gamepad in **Configuration → Input**. Select **Direct** on WarpU and verify one button and both sticks in the game before testing extra features. |
+**Community route for noncommercial testing.** The [OpenJoystickDriver fork](https://github.com/srikanthamsa/sunshine-macos-gamepads/tree/99df5220ad9defc92b0243d2e879304379a80fd8) documents successful Moonlight input on an Apple silicon Mac. At review time the fork has no prebuilt GitHub release. It requires a source build and a separate [OpenJoystickDriver](https://gitlab.com/xte/openjoystickdriver/OpenJoystickDriver) installation. Check the driver's license and compatible API version before proceeding. The fork uses a local socket and access token. Keep that token private. [Issue 13](https://github.com/srikanthamsa/sunshine-macos-gamepads/issues/13) reports a controller visible to Steam but missing in native GameController games. [Issue 18](https://github.com/srikanthamsa/sunshine-macos-gamepads/issues/18) covers the driver move and SDK update. Check your game before relying on this route.
 
-For a repeatable trial, stream a moving scene at **854 × 480, 60 FPS, 3500 kbps, 1392-byte packets and stereo** for 75 seconds. Set those parameters in WarpU. Disconnect cleanly, reconnect twice and review [the final minute of telemetry](../docs/analysis.md). If a change causes a regression, restore the previous settings and repeat with the same game and input path. Keep the Mac build number, capture display, actual encoder and audio route with the result. Physical M1, M5 and Wii U performance remains to be measured.
+**Roll back.** Save and exit the game. End the stream, quit Sunshine and restore the previous app and private settings backup. Use Virtual HID Control → License → Deactivate this machine if retiring the broker. Restore the original display and audio settings. For a video-only diagnostic, choose View only in WarpU and use a controller physically attached to the Mac.

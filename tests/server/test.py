@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Offline consistency checks against the reviewed v2026.914.233613 settings."""
+"""Offline consistency checks against the versioned Windows and Apple silicon settings."""
 import json
 from pathlib import Path
 import re
@@ -10,7 +10,8 @@ expected = {
     'windows-nvidia': dict(capture='ddx',encoder='nvenc',nvenc_preset='1',nvenc_twopass='quarter_res',nvenc_vbv_increase='0'),
     'windows-amd': dict(capture='ddx',encoder='amdvce',amd_usage='ultralowlatency',amd_quality='balanced',amd_preanalysis='disabled',amd_rc='vbr_latency'),
     'windows-intel': dict(capture='ddx',encoder='quicksync',qsv_preset='medium',qsv_coder='auto'),
-    'macos': dict(encoder='videotoolbox',vt_software='disabled',vt_realtime='enabled')
+    'macos': dict(encoder='videotoolbox',vt_realtime='enabled',
+                  controller='enabled',gamepad_driver='virtualhid',gamepad='xseries',stream_audio='enabled')
 }
 assert {p.stem for p in (server/'profiles').glob('*.conf')} == set(expected)
 for name, options in expected.items():
@@ -20,6 +21,11 @@ for name, options in expected.items():
             k,v = line.split('=')
             pairs.append((k.strip(),v.strip()))
     assert len(pairs)==len(options) and dict(pairs)==options, name
+mac = (server/'macos.md').read_text()
+fragment = (server/'profiles/macos.conf').read_text()
+for version in ('v2026.1222.2918', 'v2026.1221.331.14'):
+    assert version in fragment and version in mac and ('download/'+version+'/') in mac
+assert 'clear Audio Sink' in mac and 'localaudio = true' in mac
 apps = json.loads((server/'apps/lichii.json').read_text())
 assert apps['env']=={} and len(apps['apps'])==1
 app = apps['apps'][0]
