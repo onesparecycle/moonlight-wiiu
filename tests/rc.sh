@@ -19,6 +19,7 @@ sh tests/ip_platform/run.sh
 sh tests/ip_editor/run.sh
 sh tests/config/run.sh
 sh tests/server/run.sh
+python3 tests/lichii_apps/test.py
 sh tests/storage/run.sh
 sh tests/mdns/run.sh
 sh tests/bonjour/run.sh
