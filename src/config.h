@@ -36,7 +36,7 @@ typedef struct _CONFIGURATION {
   STREAM_CONFIGURATION stream;
   int debug_level;
   int overlay, logs, input_poll_ms, audio_samples, audio_queue_ms;
-  int gamepad_only, latest_frame, rumble, video_buffer_kib;
+  int gamepad_only, latest_frame, rumble, video_buffer_kib, backlog_ms, adaptive_poll;
   int host_count, host_index, warnings;
   char hosts[8][256];
   char* app;

@@ -113,6 +113,9 @@ static bool apply(PCONFIGURATION c, const char *key, char *v) {
   NUMBER(packetsize, stream.packetSize, 512, 1456, 16)
   if (IS(video_buffer_kib) && n && n < 128) return false;
   NUMBER(video_buffer_kib, video_buffer_kib, 0, 2816, 16)
+  if (IS(backlog_ms) && n && n < 34) return false;
+  NUMBER(backlog_ms, backlog_ms, 0, 250, 1)
+  FLAG(adaptive_poll, c->adaptive_poll)
   NUMBER(default_host, host_index, 1, 8, 1)
   NUMBER(overlay, overlay, 0, 2, 1)
   NUMBER(logs, logs, 0, 2, 1)
@@ -298,6 +301,8 @@ bool config_save_ui(PCONFIGURATION c) {
   NUM(audio_queue_ms,c->audio_queue_ms);
   BOOL(gamepad_only,c->gamepad_only);
   BOOL(rumble,c->rumble);
+  NUM(backlog_ms,c->backlog_ms);
+  BOOL(adaptive_poll,c->adaptive_poll);
   BOOL(latest_frame,c->latest_frame);
   BOOL(disable_gamepad,disable_gamepad);
   BOOL(swap_buttons,swap_buttons);

@@ -27,12 +27,13 @@ int main(int argc, char **argv) {
         "dsu=on\ndsu_motion=1\nviewonly=on\nviewonly=no\nrumble=YeS\ncolor_range=Full\nmouse_mode=absolute\n"
         "absolute_positioning=false\nmouse_mode=touchscreen\nabsolute_positioning=TrUe\n"
         "absolute_positioning=broken\nmouse_mode=broken\npointer_slop=24\npointer_slop=-1\npointer_slop=25\npointer_slop=6x\n"
-        "latest_frame=1\nswap_buttons=true\nremote=no\nfps=61\n",fp);
+        "backlog_ms=50\nbacklog_ms=11\nadaptive_poll=yes\nlatest_frame=1\nswap_buttons=true\nremote=no\nfps=61\n",fp);
   for(int i=0;i<2000;++i) fputc('x',fp);
   fputs("\ngamepad_only=true",fp);
   fclose(fp);
   config_parse(0,NULL,&c);
-  assert(c.warnings==12 && c.host_count==2 && c.host_index==1 && !strcmp(c.address,"mac.local"));
+  assert(c.backlog_ms==50 && c.adaptive_poll);
+  assert(c.warnings==13 && c.host_count==2 && c.host_index==1 && !strcmp(c.address,"mac.local"));
   assert(!strcmp(c.app,"Steam Big Picture") && c.stream.bitrate==3000 && c.stream.packetSize==1392);
   assert(c.video_buffer_kib==1024 && c.overlay==1 && c.audio_samples==512 && c.input_poll_ms==4 && !c.viewonly && c.rumble);
   assert(c.latest_frame && c.gamepad_only && c.stream.colorRange==COLOR_RANGE_FULL);
@@ -43,6 +44,7 @@ int main(int argc, char **argv) {
   assert(config_save_ui(&c));
   clear(&c);
   config_parse(0,NULL,&c);
+  assert(c.backlog_ms==50 && c.adaptive_poll);
   assert(!c.warnings && c.host_index==0 && c.video_buffer_kib==1024 && !strcmp(c.address,"192.168.1.11") && c.host_count==2);
   assert(!strcmp(c.app,"Test #1 = \"A\"") && swap_buttons && c.rumble && c.latest_frame);
   assert(mouse_mode==MOUSE_MODE_ABSOLUTE && pointer_slop==24);
