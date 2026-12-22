@@ -21,7 +21,7 @@ cat > "$tmp/include/h264/stream.h" <<'HEADER'
 int H264DECGetImageSize(const uint8_t *, size_t, int, int32_t *, int32_t *);
 HEADER
 "${CC:-cc}" -std=c11 -D_DEFAULT_SOURCE -g -O1 -Wall -Wextra -Werror \
-  -fsanitize=address,undefined -fno-omit-frame-pointer -pthread \
+  -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie -fno-omit-frame-pointer -pthread \
   -I"$tmp/include" -Itests/dsu_pad -Ithird_party/moonlight-common-c/src \
   -Ithird_party/steamlink -Iexperimental/steam -Isrc/wiiu \
   tests/steam/lifecycle.c src/wiiu/steam.c experimental/steam/bridge.c \
