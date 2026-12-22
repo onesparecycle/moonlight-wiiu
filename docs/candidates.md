@@ -33,3 +33,17 @@ Use the same compiler and host suite. Add the libpng 16 runtime. Run `bash tests
 3. Exercise the keyboard using only the D-pad and then only the stylus. Turn app pages with L/R and footer taps. Check that bad artwork cannot block selection. Verify the named PC wakes on a trusted LAN after ZL. Wake delivery is unverified until the PC responds.
 4. Test quick controls during a deliberate host video stall. After 100 ms without a draw, the client can show the panel over a blank background. The game continues while the menu is open. Inspect the host for input leaks and confirm the screen clears properly on resume.
 5. The Steam, relay and TV presets are trials. Verify real pairing, audio, input, video and recovery on the intended device before relying on them. Keep experimental settings disabled if a required check fails.
+
+## RC3.1 · System controls and fast address entry
+
+This build keeps the RC3 configuration format. The light theme is the only menu theme. The launcher artwork is original. The [editor guide](ip-editor.md) describes the portable controls, the touch targets and their behavior. The [sample](../samples/ip_editor/README.md) runs without the Wii U SDK. The desktop images use DejaVu Sans. Final parity with the Wii U system font and controls has not been measured on the console.
+
+The full host suite passed with 537 rendered frames and 14,395 labels per menu pass. In the coverage pass, system_ui.h reached 97/97 instrumented lines, ip_view.c reached 98/98, font.c reached 159/159 and menu.c reached 555/557. The menu exercised 92.21% of the measured branch outcomes. These figures apply to the instrumented files in the menu harness. Separate sanitizer runs cover IP ranking, wheel timing, UI geometry, the controller adapter and the editor state machine.
+
+### First five minutes on the official Ethernet adapter
+
+1. Back up the entire existing app folder. Copy in the new WUHB and retain your live configuration and keys. Check the boot logo, title outline, focus rim and readable settings on TV and GamePad. Check the first and last letters of each footer button.
+2. Open Y. Compare the suggested numbers with the host's address and the router's active Ethernet subnet. Check that the Wii U's own numeric address is rejected. A synthetic last octet is a starting point. Verify your actual PC address before pressing A.
+3. Test a gentle stick tilt, full tilt, a quick ZR tap, a sustained ZL hold and a single-step correction. Release and check for overshoot. Drag a value through the center, lift, and select another column. Test a Pro Controller if available. A lost GamePad must not keep the other pad locked out.
+4. Type 255, try 256 and correct it. Switch between all four keypad fields with L/R and touch. B should roll all changes back. On the wheels, try a public number and use B on the review screen. Avoid sending any connection to an unknown host. Use X and + to complete an existing DNS name.
+5. Switch between two configured hosts with different protocols. Save and reopen. Check both addresses and the selected app. Stream from a trusted Sunshine PC, open the quick controls and disconnect. Run the wired tests above. Keep any screenshots with hostnames or PINs private.
