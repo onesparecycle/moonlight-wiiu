@@ -217,7 +217,7 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
     const char *name = config_host_name(c);
     const char *action = !host ? "Set address" : steam ? "Start Steam" : !online ? "Connect" :
                          !paired ? "Pair host" : running ? "Resume" : "Play";
-    const char *route = c->viewonly ? "View only" : !c->dsu ? (steam ? "Steam" : "Moonlight") :
+    const char *route = c->viewonly ? "View only" : !c->dsu ? (steam ? "Steam" : "Direct") :
                         c->dsu_motion ? "DSU + motion" : "DSU";
     const char *status = !host ? "No host" : !online ? "Disconnected" :
                          !paired ? "Pair required" : running ? "In session" : "Ready";
@@ -226,8 +226,8 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
     if (name) snprintf(title,sizeof title,"%d/%d   %s%s",c->host_index+1,c->host_count,
                        unsaved ? "* " : "",name);
     else if (c->host_count > 1)
-        snprintf(title,sizeof title,"Moonlight    %d / %d%s",c->host_index+1,c->host_count,unsaved ? "   *" : "");
-    else snprintf(title,sizeof title,"Moonlight%s",unsaved ? "    (Unsaved)" : "");
+        snprintf(title,sizeof title,"WarpU    %d / %d%s",c->host_index+1,c->host_count,unsaved ? "   *" : "");
+    else snprintf(title,sizeof title,"WarpU%s",unsaved ? "    (Unsaved)" : "");
     header(title);
     ui_face(ui_rect(62,117,1156,257),27,UI_NORMAL);
     monitor(1029,211,0x4C8FAB);
@@ -477,7 +477,7 @@ static const int packets[] = {1024,1200,1280,1392};
 static const int tri[] = {0,1,2};
 static const int binary[] = {0,1};
 static const int routes[] = {0,1,2,3};
-static const char *inputs[] = {"Moonlight", "View only", "DSU", "DSU + motion"};
+static const char *inputs[] = {"Direct", "View only", "DSU", "DSU + motion"};
 static const char *ranges[] = {"Limited", "Full"};
 static const char *touch[] = {"Touchpad", "Pointer", "Touchscreen"};
 static const char *onoff[] = {"Off", "On"};
@@ -524,10 +524,10 @@ static void draw_options(void)
         "Stream    /    1 of 3", "Tuning    /    2 of 3", "Controls    /    3 of 3"
     };
     static const char *routing[] = {
-        "Moonlight sends controllers and touch input directly to your host.",
+        "WarpU sends controllers and touch input directly to your host.",
         "Watch without sending any input. Hold HOME to end the stream.",
-        "Share one GamePad by DSU on a trusted LAN. Moonlight input is off.",
-        "Experimental motion over DSU. Use only on a trusted LAN. Moonlight input is off."
+        "Share one GamePad by DSU on a trusted LAN. Direct input is off.",
+        "Experimental motion over DSU. Use only on a trusted LAN. Direct input is off."
     };
     header(pages[row / 6]);
     for (int i = 0; i < 6; i++) {
@@ -551,7 +551,7 @@ static void draw_options(void)
     else if (draft_route && (options[row].value == &draft_touch ||
                              options[row].value == &draft_swap ||
                              options[row].value == &draft.rumble))
-        help = "This setting only takes effect when Input route is Moonlight.";
+        help = "This setting only takes effect when Input route is Direct.";
     paragraph(65, 558, 26, 1150, MUTED, help);
     const struct key_hint keys[] = {
         {"D-pad", "Edit"}, {"L/R", "Page"}, {"A", "Apply"}, {"+", "Save"}, {"B", "Cancel"}

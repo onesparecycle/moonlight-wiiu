@@ -502,7 +502,7 @@ void metrics_start(int overlay, int logs, int width, int height, int fps,
     session.panel.warning = true;
     return;
   }
-  OSSetThreadName(&writer, "MoonlightMetrics");
+  OSSetThreadName(&writer, "WarpUMetrics");
   atomic_store(&active, true);
   metrics_event("width", width);
   metrics_event("height", height);

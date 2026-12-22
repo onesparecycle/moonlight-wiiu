@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarize Moonlight Wii U telemetry on a desktop (Python 3.8+)."""
+"""Summarize WarpU and Moonlight Wii U telemetry on a desktop (Python 3.8+)."""
 import argparse
 import csv
 import html

@@ -35,11 +35,13 @@ def verify(path, original=None):
     if original:
         check(original.read_bytes() == rpx, "RPX does not match linker output")
     labels = (b"Moonlight Wii U | Test 01", b"Moonlight Wii U | NG Relay 1", b"Moonlight Ultimate | RC1",
-              b"Moonlight Ultimate | RC2", b"Moonlight Ultimate | RC3", b"Moonlight Ultimate | RC3.1")
+              b"Moonlight Ultimate | RC2", b"Moonlight Ultimate | RC3", b"Moonlight Ultimate | RC3.1", b"WarpU | RC3.2")
     meta = files["meta/meta.ini"].rstrip(b"\0").splitlines()
     check(any(b"longname="+label in meta for label in labels), "metadata version")
     if b"longname=Moonlight Ultimate | RC3.1" in meta:
         check(b"shortname=Moonlight RC3.1" in meta, "short name")
+    if b"longname=WarpU | RC3.2" in meta:
+        check(b"shortname=WarpU RC3.2" in meta, "short name")
     for image in ("iconTex", "bootTvTex", "bootDrcTex"):
         raw = gzip.decompress(files["meta/"+image+".tga.gz"])
         w,h = struct.unpack_from("<HH",raw,12)

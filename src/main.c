@@ -174,7 +174,7 @@ int main(int argc, char* argv[]) {
   wiiu_net_init();
   wiiu_input_init();
   Font_Init();
-  menu_status("Starting Moonlight", "Reading moonlight-ng.conf", false);
+  menu_status("Starting WarpU", "Reading moonlight-ng.conf", false);
 
   static CONFIGURATION config;
   memset(&config, 0, sizeof config);

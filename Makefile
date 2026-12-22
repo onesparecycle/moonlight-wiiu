@@ -13,9 +13,9 @@ TOPDIR ?= $(CURDIR)
 # APP_SHORTNAME sets the short name of the application
 # APP_AUTHOR sets the author of the application
 #-------------------------------------------------------------------------------
-APP_NAME := Moonlight Ultimate | RC3.1
-APP_SHORTNAME := Moonlight RC3.1
-APP_AUTHOR	:= GaryOderNichts
+APP_NAME := WarpU | RC3.2
+APP_SHORTNAME := WarpU RC3.2
+APP_AUTHOR	:= onesparecycle and contributors
 
 include $(DEVKITPRO)/wut/share/wut_rules
 
@@ -26,7 +26,7 @@ include $(DEVKITPRO)/wut/share/wut_rules
 # DATA is a list of directories containing data files
 # INCLUDES is a list of directories containing header files
 #-------------------------------------------------------------------------------
-TARGET		:=	moonlight
+TARGET		:=	warpu
 BUILD		:=	build
 SOURCES		:=	third_party/steamlink src \
 				src/wiiu \
@@ -156,8 +156,8 @@ all: $(BUILD)
 
 dist: all
 	cp moonlight.conf dist/wiiu/apps/moonlight/moonlight-ng.conf.example
-	cp moonlight.wuhb dist/wiiu/apps/moonlight/moonlight-ultimate-rc3.1.wuhb
-#	cd dist; zip -FSr moonlight-wiiu.zip wiiu
+	cp $(TARGET).wuhb dist/wiiu/apps/moonlight/warpu-rc3.2.wuhb
+#	cd dist; zip -FSr WarpU.zip wiiu
 
 $(BUILD):
 	@[ -d $@ ] || mkdir -p $@
