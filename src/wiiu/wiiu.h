@@ -28,26 +28,40 @@ extern _Atomic int state;
 extern int is_error;
 extern char message_buffer[1024];
 
-#define FRAME_BUFFER 12
+// Only change these while disconnected. Worker threads read a session snapshot.
+typedef struct {
+  unsigned input_poll_ms;
+  unsigned audio_samples;
+  unsigned audio_queue_ms;
+  bool gamepad_only;
+  bool latest_frame;
+  bool viewonly;
+  bool rumble;
+} wiiu_media_config_t;
+
+extern wiiu_media_config_t media_config;
+void wiiu_media_options(unsigned input_poll_ms, unsigned audio_samples,
+                        unsigned audio_queue_ms, bool gamepad_only, bool latest_frame,
+                        bool viewonly, bool rumble);
 
 void wiiu_stream_init(uint32_t width, uint32_t height);
 void wiiu_stream_draw(void);
 void wiiu_stream_fini(void);
 void wiiu_setup_renderstate(void);
 
-#define NUM_BUFFERS 2
-#define MAX_QUEUEMESSAGES 16
+#define NUM_BUFFERS 3
 
 typedef struct {
   GX2Texture yTex;
   GX2Texture uvTex;
   uint32_t frame_number;
+  bool in_use;  // Protected by the frame queue mutex.
 } yuv_texture_t;
 
-void* get_frame(void);
-void add_frame(yuv_texture_t* msg);
-
-extern uint32_t nextFrame;
+void wiiu_reset_frames(void);
+yuv_texture_t* wiiu_acquire_texture(yuv_texture_t* pool);
+void wiiu_release_texture(yuv_texture_t* tex);
+void wiiu_queue_frame(yuv_texture_t* tex);
 
 extern AUDIO_RENDERER_CALLBACKS audio_callbacks_wiiu;
 extern DECODER_RENDERER_CALLBACKS decoder_callbacks_wiiu;

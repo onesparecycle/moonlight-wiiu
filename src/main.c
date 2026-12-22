@@ -355,6 +355,8 @@ int main(int argc, char* argv[]) {
           // Wii U only supports H264
           config.stream.supportedVideoFormats = VIDEO_FORMAT_H264;
 
+          wiiu_media_options(config.input_poll_ms, config.audio_samples, config.audio_queue_ms,
+                             config.gamepad_only, config.latest_frame, config.viewonly, config.rumble);
           metrics_start(config.overlay, config.logs, config.stream.width, config.stream.height,
                         config.stream.fps, config.stream.bitrate, config.stream.packetSize);
           wiiu_video_buffer_kib = config.video_buffer_kib;

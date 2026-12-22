@@ -1,5 +1,7 @@
 #include "wiiu.h"
 #include "metrics.h"
+#include <coreinit/event.h>
+#include <coreinit/time.h>
 
 #include <stdlib.h>
 #include <stdio.h>
@@ -27,20 +29,43 @@ static float* drcAttribs;
 static float tvScreenSize[2];
 static float drcScreenSize[2];
 
-uint32_t currentFrame;
-uint32_t nextFrame;
+wiiu_media_config_t media_config = {8, 1024, 60, false, false, false, false};
 
+void wiiu_media_options(unsigned input_poll_ms, unsigned audio_samples,
+                        unsigned audio_queue_ms, bool gamepad_only, bool latest_frame,
+                        bool viewonly, bool rumble)
+{
+  media_config.input_poll_ms = input_poll_ms >= 2 && input_poll_ms <= 16 ? input_poll_ms : 8;
+  media_config.audio_samples = audio_samples >= 256 && audio_samples <= 4096 &&
+                                !(audio_samples & (audio_samples - 1)) ? audio_samples : 1024;
+  media_config.audio_queue_ms = audio_queue_ms <= 500 ? audio_queue_ms : 60;
+  media_config.gamepad_only = gamepad_only;
+  media_config.latest_frame = latest_frame;
+  media_config.viewonly = viewonly;
+  media_config.rumble = rumble;
+}
+
+// One decoder, one renderer. A texture is in use from acquisition through
+// WHBGfxFinishRender (including GX2DrawDone). Only queued frames may be evicted.
 static OSFastMutex queueMutex;
-static yuv_texture_t* queueMessages[MAX_QUEUEMESSAGES];
-static uint32_t queueWriteIndex;
-static uint32_t queueReadIndex;
+static OSEvent frameReady;
+static yuv_texture_t* queued[NUM_BUFFERS];
+static unsigned readyCount;
+static unsigned nextTexture;
+static unsigned tvClears;
+
+void wiiu_reset_frames(void)
+{
+  // Called before the first decode of each session, when there are no users.
+  readyCount = nextTexture = 0;
+  tvClears = media_config.gamepad_only ? 3 : 0;
+  OSResetEvent(&frameReady);
+}
 
 void wiiu_stream_init(uint32_t width, uint32_t height)
 {
-  currentFrame = nextFrame = 0;
-
   OSFastMutex_Init(&queueMutex, "");
-  queueReadIndex = queueWriteIndex = 0;
+  OSInitEvent(&frameReady, FALSE, OS_EVENT_MODE_AUTO);
 
   if (!WHBGfxLoadGFDShaderGroup(&shaderGroup, 0, display_gsh)) {
     printf("Cannot load shader\n");
@@ -96,103 +121,122 @@ void wiiu_stream_init(uint32_t width, uint32_t height)
   GX2Invalidate(GX2_INVALIDATE_MODE_CPU_ATTRIBUTE_BUFFER, drcAttribs, ATTRIB_SIZE);
 }
 
-void wiiu_stream_draw(void)
+// Caller holds queueMutex.
+static yuv_texture_t* take_oldest(void)
 {
-  yuv_texture_t* tex = get_frame();
-  if (tex) {
-    if (++currentFrame <= nextFrame - NUM_BUFFERS) {
-      metrics_drop(1);
-    }
-    else {
-      uint64_t begin = metrics_us();
-      WHBGfxBeginRender();
-      uint64_t ready = metrics_us();
+  yuv_texture_t* tex = queued[0];
+  for (unsigned i = 1; i < readyCount; ++i)
+    queued[i - 1] = queued[i];
+  --readyCount;
+  return tex;
+}
 
-      // TV
-      WHBGfxBeginRenderTV();
-      WHBGfxClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-
-      GX2SetPixelTexture(&tex->yTex, 0);
-      GX2SetPixelTexture(&tex->uvTex, 1);
-      GX2SetPixelSampler(&screenSamp, 0);
-      GX2SetPixelSampler(&screenSamp, 1);
-
-      GX2SetFetchShader(&shaderGroup.fetchShader);
-      GX2SetVertexShader(shaderGroup.vertexShader);
-      GX2SetPixelShader(shaderGroup.pixelShader);
-
-      GX2SetVertexUniformReg(0, 2, tvScreenSize);
-      GX2SetAttribBuffer(0, ATTRIB_SIZE, ATTRIB_STRIDE, tvAttribs);
-      GX2DrawEx(GX2_PRIMITIVE_MODE_QUADS, 4, 0, 1);
-
-      metrics_draw(false);
-      WHBGfxFinishRenderTV();
-
-      // DRC
-      WHBGfxBeginRenderDRC();
-      WHBGfxClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-
-      GX2SetPixelTexture(&tex->yTex, 0);
-      GX2SetPixelTexture(&tex->uvTex, 1);
-      GX2SetPixelSampler(&screenSamp, 0);
-      GX2SetPixelSampler(&screenSamp, 1);
-
-      GX2SetFetchShader(&shaderGroup.fetchShader);
-      GX2SetVertexShader(shaderGroup.vertexShader);
-      GX2SetPixelShader(shaderGroup.pixelShader);
-
-      GX2SetVertexUniformReg(0, 2, drcScreenSize);
-      GX2SetAttribBuffer(0, ATTRIB_SIZE, ATTRIB_STRIDE, drcAttribs);
-      GX2DrawEx(GX2_PRIMITIVE_MODE_QUADS, 4, 0, 1);
-      
-      metrics_draw(true);
-      WHBGfxFinishRenderDRC();
-
-      WHBGfxFinishRender();
-      metrics_present(tex->frame_number, begin, ready);
+yuv_texture_t* wiiu_acquire_texture(yuv_texture_t* pool)
+{
+  OSFastMutex_Lock(&queueMutex);
+  for (unsigned offset = 0; offset < NUM_BUFFERS; ++offset) {
+    unsigned i = (nextTexture + offset) % NUM_BUFFERS;
+    if (!pool[i].in_use) {
+      nextTexture = (i + 1) % NUM_BUFFERS;
+      pool[i].in_use = true;
+      OSFastMutex_Unlock(&queueMutex);
+      return &pool[i];
     }
   }
+
+  // Never wait on the renderer or overwrite its current texture. A completed
+  // frame may be skipped here without breaking H.264 reference decoding.
+  yuv_texture_t* tex = readyCount ? take_oldest() : NULL;
+  OSFastMutex_Unlock(&queueMutex);
+  if (tex)
+    metrics_drop(1);
+  return tex;
+}
+
+void wiiu_release_texture(yuv_texture_t* tex)
+{
+  OSFastMutex_Lock(&queueMutex);
+  tex->in_use = false;
+  OSFastMutex_Unlock(&queueMutex);
+}
+
+void wiiu_queue_frame(yuv_texture_t* tex)
+{
+  unsigned dropped = 0;
+  OSFastMutex_Lock(&queueMutex);
+  // Keep the FIFO bounded even when the renderer is completely stalled.
+  unsigned maxReady = media_config.latest_frame ? 1 : NUM_BUFFERS - 1;
+  while (readyCount >= maxReady) {
+    take_oldest()->in_use = false;
+    ++dropped;
+  }
+  queued[readyCount++] = tex;
+  OSFastMutex_Unlock(&queueMutex);
+  OSSignalEvent(&frameReady);
+  if (dropped)
+    metrics_drop(dropped);
+}
+
+static void draw_video(yuv_texture_t* tex, bool drc)
+{
+  GX2SetPixelTexture(&tex->yTex, 0);
+  GX2SetPixelTexture(&tex->uvTex, 1);
+  GX2SetPixelSampler(&screenSamp, 0);
+  GX2SetPixelSampler(&screenSamp, 1);
+  GX2SetFetchShader(&shaderGroup.fetchShader);
+  GX2SetVertexShader(shaderGroup.vertexShader);
+  GX2SetPixelShader(shaderGroup.pixelShader);
+  GX2SetVertexUniformReg(0, 2, drc ? drcScreenSize : tvScreenSize);
+  GX2SetAttribBuffer(0, ATTRIB_SIZE, ATTRIB_STRIDE, drc ? drcAttribs : tvAttribs);
+  GX2DrawEx(GX2_PRIMITIVE_MODE_QUADS, 4, 0, 1);
+  metrics_draw(drc);
+}
+
+void wiiu_stream_draw(void)
+{
+  OSFastMutex_Lock(&queueMutex);
+  bool haveFrame = readyCount != 0;
+  OSFastMutex_Unlock(&queueMutex);
+  if (!haveFrame) {
+    // Don't spin an entire CPU core while the network is idle. Bound the wait
+    // so ProcUI, disconnects and the HOME shortcut remain responsive.
+    OSWaitEventWithTimeout(&frameReady, OSMillisecondsToTicks(4));
+    return;
+  }
+
+  uint64_t begin = metrics_us();
+  WHBGfxBeginRender();
+  uint64_t ready = metrics_us();
+  // Choose the texture *after* waiting for the preceding display flip.
+  OSFastMutex_Lock(&queueMutex);
+  yuv_texture_t* tex = take_oldest();
+  OSFastMutex_Unlock(&queueMutex);
+
+  if (!media_config.gamepad_only || tvClears) {
+    WHBGfxBeginRenderTV();
+    WHBGfxClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    if (!media_config.gamepad_only)
+      draw_video(tex, false);
+    else
+      --tvClears; // Blank stale menu contents on all scan buffers once.
+    WHBGfxFinishRenderTV();
+  }
+
+  WHBGfxBeginRenderDRC();
+  WHBGfxClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+  draw_video(tex, true);
+  WHBGfxFinishRenderDRC();
+  WHBGfxFinishRender();
+  uint32_t number = tex->frame_number;
+  wiiu_release_texture(tex);
+  metrics_present(number, begin, ready);
 }
 
 void wiiu_stream_fini(void)
 {
   free(tvAttribs);
   free(drcAttribs);
-
   WHBGfxFreeShaderGroup(&shaderGroup);
-}
-
-void* get_frame(void)
-{
-  OSFastMutex_Lock(&queueMutex);
-
-  uint32_t elements_in = queueWriteIndex - queueReadIndex;
-  if(elements_in == 0) {
-    OSFastMutex_Unlock(&queueMutex);
-    return NULL; // framequeue is empty
-  }
-
-  uint32_t i = (queueReadIndex)++ & (MAX_QUEUEMESSAGES - 1);
-  yuv_texture_t* message = queueMessages[i];
-
-  OSFastMutex_Unlock(&queueMutex);
-  return message;
-}
-
-void add_frame(yuv_texture_t* msg)
-{
-  OSFastMutex_Lock(&queueMutex);
-
-  uint32_t elements_in = queueWriteIndex - queueReadIndex;
-  if (elements_in == MAX_QUEUEMESSAGES) {
-    OSFastMutex_Unlock(&queueMutex);
-    return; // framequeue is full
-  }
-
-  uint32_t i = (queueWriteIndex)++ & (MAX_QUEUEMESSAGES - 1);
-  queueMessages[i] = msg;
-
-  OSFastMutex_Unlock(&queueMutex);
 }
 
 void wiiu_setup_renderstate(void)

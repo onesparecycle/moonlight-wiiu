@@ -23,7 +23,6 @@
 #define DECODER_BUFFER_SIZE (512 * 1024)
 
 static yuv_texture_t textures[NUM_BUFFERS];
-static unsigned currentTexture;
 
 static void* decoder;
 static uint8_t* decodebuffer;
@@ -108,7 +107,7 @@ static int wiiu_decoder_setup(int videoFormat, int width, int height, int redraw
     return -1;
   }
 
-  currentTexture = 0;
+  wiiu_reset_frames();
   int res = -1;
   decoder = memalign(H264_MEM_ALIGNMENT, H264_MEM_REQUIREMENT);
   decodebuffer = memalign(H264_MEM_ALIGNMENT, DECODER_BUFFER_SIZE + 64);
@@ -148,6 +147,8 @@ static int wiiu_decoder_setup(int videoFormat, int width, int height, int redraw
   }
 
   metrics_event("decode_capacity_bytes", DECODER_BUFFER_SIZE);
+  metrics_event("gamepad_only", media_config.gamepad_only);
+  metrics_event("latest_frame", media_config.latest_frame);
   return 0;
 
 failed:
@@ -182,21 +183,24 @@ static int wiiu_decoder_submit_decode_unit(PDECODE_UNIT du) {
     goto failed;
   }
 
-  yuv_texture_t* tex = &textures[currentTexture];
+  yuv_texture_t* tex = wiiu_acquire_texture(textures);
+  if (!tex) {
+    metrics_event("no_free_texture", 1);
+    goto failed;
+  }
   res = H264DECExecute(decoder, tex->yTex.surface.image);
   // Some successful executions return a low-byte status. Treat known
   // malformed parameter sets and slice headers as recoverable decoder errors.
   if ((res & ~0xff) != 0 || res == H264_ERROR_INVALID_PPS ||
       res == H264_ERROR_INVALID_SPS || res == H264_ERROR_INVALID_SLICEHEADER) {
+    wiiu_release_texture(tex);
     metrics_event("h264_execute", res);
     goto failed;
   }
 
   tex->frame_number = du->frameNumber;
   metrics_decode(du, start_ms, start_us, 0);
-  ++nextFrame;
-  add_frame(tex);
-  currentTexture = (currentTexture + 1) % NUM_BUFFERS;
+  wiiu_queue_frame(tex);
   return DR_OK;
 
 bad_length:
