@@ -177,7 +177,7 @@ void menu_status(const char *title, const char *detail, bool error)
     label(96, 188, 26, 650, error ? WARNING : TAG, "%s", error ? "Needs attention" : "In progress");
     paragraph(94, 265, 46, 695, INK, title);
     paragraph(66, 461, 32, 1146, error ? WARNING : MUTED, detail ? detail : "");
-    caption(error ? "Resolve the issue above, then restart Moonlight." :
+    caption(error ? "Press HOME to exit. Restart after correcting the problem." :
                     "During play, hold HOME for 3 seconds to stop streaming.");
     Font_Draw_TVDRC();
     dirty = true;
@@ -195,7 +195,7 @@ void menu_pair(const char *pin, const char *host)
         centered(x, 417, 116, 156, INK, digit);
     }
     centered(62, 546, 28, 1156, MUTED, "On your host, open Sunshine and select PIN.");
-    caption("Waiting for approval for up to 60 seconds.");
+    caption("Approve on the host or wait up to 60 seconds to return.");
     Font_Draw_TVDRC();
     dirty = true;
 }
@@ -229,7 +229,7 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
                          !paired ? "Pair host" : running ? "Resume" : "Play";
     const char *route = c->viewonly ? "View only" : !c->dsu ? "Moonlight" :
                         c->dsu_motion ? "DSU + motion" : "DSU";
-    const char *status = !host ? "No host" : !online ? "Offline" :
+    const char *status = !host ? "No host" : !online ? "Disconnected" :
                          !paired ? "Pair required" : running ? "In session" : "Ready";
     unsigned tint = paired ? TAG : !online ? MUTED : WARNING;
     char title[80];
@@ -519,7 +519,7 @@ static void open_apps(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
 static void draw_apps(PCONFIGURATION c)
 {
     char title[80];
-    snprintf(title, sizeof(title), "Apps    /    %d of %d", app_index+1, app_count);
+    snprintf(title, sizeof(title), "App %d of %d", app_index+1, app_count);
     header(title);
     int i = 0;
     for (PAPP_LIST p = apps; p; p = p->next, i++) {
