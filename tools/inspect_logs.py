@@ -6,7 +6,6 @@ import html
 import math
 from collections import Counter
 from pathlib import Path
-import statistics
 
 
 def rows(path):
@@ -40,7 +39,7 @@ def analyze(summary, seconds=None):
         end = max((int(r["elapsed_us"]) for r in summary_rows), default=0)
         start = max(0, end - seconds * 1_000_000)
         trace_start, trace_end = start, end
-        summary_rows = [r for r in summary_rows if int(r["elapsed_us"]) >= start]
+        summary_rows = [r for r in summary_rows if int(r["elapsed_us"]) > start]
     counts = Counter()
     duration = active_duration = presented = 0
     peak = audio = pending = 0
@@ -64,14 +63,21 @@ def analyze(summary, seconds=None):
         for key in ("submitted", "decoded", "presented", "dropped", "oversized", "decoder_errors", "audio_trims", "telemetry_lost"):
             counts[key] += int(row[key])
 
-    events = {}
+    events, incidents = {}, Counter()
+    flush_ms = []
     if events_path.exists():
         for row in rows(events_path):
-            events[row["event"]] = int(row["value"])
+            name, value = row["event"], int(row["value"])
+            events[name] = value
+            if int(row["elapsed_us"]) >= trace_start:
+                if name in ("audio_queue_empty", "pad_release_ms", "pad_gap_ms",
+                            "unconfirmed_output", "backlog_resync_frame"):
+                    incidents[name] += 1
+                if name == "sd_flush_us":
+                    flush_ms.append(value / 1000)
     intervals = []
     stage_samples = {k: [] for k in ("Host processing", "Assembly", "Decoder queue", "Decode", "Decoded to present", "GX2 wait", "Draw")}
-    recoveries = []
-    waiting_times = []
+    stage_samples["SD flush"] = flush_ms
     if frames_path.exists():
         decoded = {}
         prev = None
@@ -98,7 +104,7 @@ def analyze(summary, seconds=None):
     nominal_ms = 1000 / nominal_fps if nominal_fps > 0 else 16.667
     # Low FPS is the inverse of the high-tail frame-time percentile, not a count of the slowest frames.
     p99_ms, p999_ms = percentile(intervals, .99), percentile(intervals, .999)
-    result = {"name": base, "duration": duration / 1e6, "presented": presented, "windows": windows,
+    result = {"incidents": incidents, "name": base, "duration": duration / 1e6, "presented": presented, "windows": windows,
               "effective_fps": presented / ((last_present_end - first_present) / 1e6) if first_present is not None and last_present_end > first_present else None,
               "active_fps": presented * 1e6 / active_duration if active_duration else None,
               "p1_low": 1000 / p99_ms if p99_ms else None, "p01_low": 1000 / p999_ms if p999_ms else None,
@@ -112,8 +118,8 @@ def analyze(summary, seconds=None):
     if wait_event and frames_path.exists():
         # Cumulative event values do not contain timestamps in the map above; inspect ordered events.
         ev = list(rows(events_path))
-        wait_stamp = next((int(e["elapsed_us"]) for e in ev if e["event"] == "waiting_idr" and int(e["value"]) > 0), None)
-        idr_stamp = next((int(r["elapsed_us"]) for r in rows(frames_path) if r["kind"] == "decode" and r["idr"] == "1" and wait_stamp is not None and int(r["elapsed_us"]) >= wait_stamp), None)
+        wait_stamp = next((int(e["elapsed_us"]) for e in ev if e["event"] == "waiting_idr" and int(e["value"]) > 0 and int(e["elapsed_us"]) >= trace_start), None)
+        idr_stamp = next((int(r["elapsed_us"]) for r in rows(frames_path) if r["kind"] == "decode" and r["idr"] == "1" and r["status"] == "0" and wait_stamp is not None and int(r["elapsed_us"]) >= wait_stamp), None)
         if wait_stamp is not None and idr_stamp is not None: result["recovery_ms"] = (idr_stamp - wait_stamp) / 1000
     return result
 
@@ -134,7 +140,9 @@ def report(r):
     if r["effective_fps"] is not None:
         print(f"  Effective FPS {r['effective_fps']:.2f} (presentations / first-to-last presentation span; startup excluded)")
         print(f"  Active-window FPS {r['active_fps']:.2f} (diagnostic only; excludes inactive windows)")
-    if r["intervals"]:
+    if r["incidents"]:
+        print("  Observations  " + "  ".join(f"{k}={v}" for k, v in sorted(r["incidents"].items())))
+    if r["intervals"] and r["p1_low"] and r["p01_low"]:
         print(f"  1% low {r['p1_low']:.2f} FPS; 0.1% low {r['p01_low']:.2f} FPS (inverse nearest-rank p99/p99.9 present interval)")
         print(f"  Present intervals: {len(r['intervals'])}; >1.5x nominal frame time {r['gaps']}; >500 ms freezes {r['freezes']}")
         hist = Counter("<=1.5x" if x <= r["nominal_ms"] * 1.5 else "1.5x–100ms" if x <= 100 else "100–500ms" if x <= 500 else ">500ms" for x in r["intervals"])
@@ -143,6 +151,7 @@ def report(r):
     if r["frames_missing"]: print("  No matching frames CSV; frame intervals and stage timings unavailable.")
     print(f"  Display drops {c['dropped']}   oversize {c['oversized']}   decoder errors {c['decoder_errors']}   peak audio {r['audio']} ms   audio trims {c['audio_trims']}")
     if c["telemetry_lost"]: print(f"  {c['telemetry_lost']} telemetry samples lost; counts and timings are partial.")
+    print("  Stage (ms)               N       p50       p95       p99       max")
     for name, vals in r["stage_samples"].items():
         if vals:
             print(f"  {name:<20}{len(vals):6d}" + "".join(f"{v:10.2f}" for v in (percentile(vals, .5), percentile(vals, .95), percentile(vals, .99), max(vals))))

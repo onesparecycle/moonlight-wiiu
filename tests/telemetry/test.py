@@ -64,4 +64,10 @@ with tempfile.TemporaryDirectory() as folder:
     assert "Effective FPS 40.00" in synthetic_output
     assert "Active-window FPS 60.00" in synthetic_output
     assert (tmp / "report.html").read_text().count("<svg") == 1
+    (tmp / "synthetic-events.csv").write_text(
+        "elapsed_us,event,value\n500000,pad_release_ms,101\n"
+        "2000000,sd_flush_us,4100\n2100000,audio_queue_empty,1\n2200000,audio_queue_empty,1\n")
+    tail = subprocess.check_output([sys.executable, root / "tools/inspect_logs.py", synthetic, "--seconds", "2"], text=True)
+    assert "Session 2.00 s" in tail and "audio_queue_empty=2" in tail and "pad_release_ms=" not in tail
+    assert "SD flush" in tail and "4.10" in tail
     print("Telemetry smoke test passed")
