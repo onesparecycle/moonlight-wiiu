@@ -36,13 +36,20 @@ enum scenario {
   GRAPHICS_FAIL, CLIENT_FAIL, BUSY, PAIR_FAIL, PAIR_OK, STATUS_FAIL, MISSING,
   LAUNCH_FAIL, START_FAIL, INPUT_FAIL, EARLY_STOP, REMOTE_STOP, RELAY_FAIL,
   RELAY_BLOCKED, RELAY, VIEW, EXIT_ACTIVE, RECONNECT, STEAM_FAIL, STEAM_OK, STEAM_EXIT, HOST_AUDIO, BAD_PAIRING, QUICK_LEAVE, QUICK_END,
+  SHELF_RETURN, SHELF_BACK, SHELF_RESUME, SHELF_BUSY, SHELF_RENAMED, SHELF_NEW_ID, SHELF_DUPLICATE,
+  SHELF_LIST_FAIL, SHELF_STATUS_FAIL, SHELF_UNPAIRED, SHELF_DSU_FAIL, SHELF_LAUNCH_FAIL, SHELF_BLOCKED,
   LOCAL_RELAY, LOCAL_RENEW, LOCAL_CANCEL, LOCAL_PREEMPT, LOCAL_TIMEOUT, LOCAL_ERROR, LOCAL_EXIT,
+  LOCAL_SHELF,
   BROWSE_SELECT, BROWSE_RENEW, BROWSE_EXIT, BROWSE_BACK, BROWSE_CUSTOM,
   BROWSE_REFRESH, BROWSE_OFF, PLAIN_DNS
 };
 static enum scenario test;
 static const char *steps;
 static int statuses, starts, draws, stops, opens, closes, paired, quits;
+static int lists, launches, sessions;
+static bool shelf_test(void) {
+  return (test >= SHELF_RETURN && test <= SHELF_BLOCKED) || test == LOCAL_SHELF;
+}
 static bool home, metrics, streaming, worker, relay, shutdown_done;
 static pthread_t owner;
 static PCONNECTION_LISTENER_CALLBACKS listener;
@@ -182,6 +189,8 @@ uint32_t wiiu_input_buttons_triggered(void) {
     case 'U': return VPAD_BUTTON_UP;
     case 'X': return VPAD_BUTTON_X;
     case 'R': return VPAD_BUTTON_R;
+    case '>': return VPAD_BUTTON_RIGHT;
+    case '+': return VPAD_BUTTON_PLUS;
     case '!': case '.': return 0;
     default: assert(0);
   }
@@ -224,22 +233,47 @@ int gs_get_status(GS_CLIENT h, PSERVER_DATA s, const char *address, bool unsuppo
   s->modes = calloc(1, sizeof(*s->modes));
   s->paired = test != BUSY && test != PAIR_OK && test != PAIR_FAIL;
   if (test == BUSY || (test == RECONNECT && statuses == 2)) s->currentGame = 42;
+  if (test == SHELF_RESUME) s->currentGame = 87;
+  // The host can change after the shelf has opened, before we press Play.
+  if (statuses == 2) {
+    if (test == SHELF_BUSY) s->currentGame = 17;
+    if (test == SHELF_UNPAIRED) s->paired = false;
+    if (test == SHELF_STATUS_FAIL) return GS_IO_ERROR;
+  }
   return test == STATUS_FAIL && statuses == 1 ? GS_IO_ERROR : GS_OK;
 }
 int gs_applist(GS_CLIENT h, const SERVER_DATA *s, PAPP_LIST *list) {
-  assert(!s->currentGame && s->paired);
+  assert((!s->currentGame || shelf_test()) && s->paired);
+  ++lists;
+  if (test == SHELF_LIST_FAIL && lists == 2) return GS_IO_ERROR;
   *list = calloc(1, sizeof(**list));
   (*list)->name = strdup(test == MISSING ? "Different" : "Desktop");
   (*list)->id = 17;
+  if (shelf_test()) {
+    // Desktop comes first. The shelf must use the prefixed app's actual id.
+    PAPP_LIST game = (*list)->next = calloc(1, sizeof(*game));
+    game->name = strdup(test == SHELF_RENAMED && lists == 2 ? "Switch - River" : "Switch - Lake");
+    game->id = test == SHELF_NEW_ID && lists == 2 ? 89 : 87;
+    if (test == SHELF_DUPLICATE && lists == 2) (*list)->id = game->id;
+  }
   return GS_OK;
 }
 int gs_start_app(GS_CLIENT h, PSERVER_DATA s, PSTREAM_CONFIGURATION c, int id,
                  bool gfe, bool sops, bool audio, int mask) {
   assert(metrics && !worker && c->supportedVideoFormats == VIDEO_FORMAT_H264);
   assert(audio == (test == HOST_AUDIO));
-  assert(id == (s->currentGame ? 42 : 17));
+  ++launches;
+  if (shelf_test()) {
+    if (test == SHELF_BACK || (test == SHELF_RETURN && launches == 2)) {
+      assert(id == 17 && !relay && mask == 7 && media_config.rumble);
+    } else {
+      assert(statuses == 2 && lists == 2 && id == 87);
+      assert(s->currentGame == (test == SHELF_RESUME ? id : 0));
+      assert(relay && !mask && !media_config.rumble);
+    }
+  } else assert(id == (s->currentGame ? 42 : 17));
   assert(mask == (media_config.viewonly ? 0 : 7));
-  if (test == LAUNCH_FAIL) return GS_FAILED;
+  if (test == LAUNCH_FAIL || test == SHELF_LAUNCH_FAIL) return GS_FAILED;
   s->currentGame = id;
   s->serverInfo.rtspSessionUrl = strdup("mock");
   return GS_OK;
@@ -287,10 +321,12 @@ void wiiu_media_options(unsigned poll, unsigned samples, unsigned queue, bool pa
 }
 uint32_t wiiu_input_num_controllers(void) { assert(!media_config.viewonly); return 3; }
 bool wiiu_start_dsu(const char *host, bool motion) {
-  assert(metrics && !relay && !worker && media_config.viewonly && motion);
+  assert(metrics && !relay && !worker && media_config.viewonly);
+  if (shelf_test()) assert(statuses == 2 && lists == 2 && motion == (test == LOCAL_SHELF));
+  else assert(motion);
   assert(!active_search && endpoint && !strcmp(host,endpoint));
   opens++;
-  relay = test != RELAY_FAIL;
+  relay = test != RELAY_FAIL && test != SHELF_DSU_FAIL;
   return relay;
 }
 void wiiu_stop_dsu(void) {
@@ -354,6 +390,7 @@ static void run(enum scenario which, const char *script, const char *options, in
   is_error = message_buffer[0] = 0;
   remembered = 0;
   statuses = starts = draws = stops = opens = closes = paired = quits = 0;
+  lists = launches = 0;
   shutdown_done = false;
   test = which;
   steps = script;
@@ -362,7 +399,52 @@ static void run(enum scenario which, const char *script, const char *options, in
   assert(!active_search && search_closes==searches+resolutions-(test==LOCAL_ERROR));
   if (which<LOCAL_RELAY || which==PLAIN_DNS) assert(!searches && !resolutions);
   assert(stops == starts - (test == START_FAIL));
-  assert(closes == opens - (test == RELAY_FAIL));
+  assert(closes == opens - (test == RELAY_FAIL || test == SHELF_DSU_FAIL));
+  ++sessions;
+}
+
+static void switch_sessions(void) {
+  // Never save one-off shelf overrides into the active Desktop profile.
+  const char baseline[] = "[general]\ndefault_host=desk\nautostream=false\nrumble=true\n"
+                          "[host.desk]\naddress=" NUMERIC "\napp=Desktop\ndsu=false\n";
+  run(SHELF_RETURN, "c>AsdtAcAsdt", baseline, STATE_DISCONNECTED);
+  assert(statuses == 3 && starts == 2 && opens == 1 && closes == 1 && !quits);
+  FILE *fp = fopen("warpu.conf", "rb");
+  char data[sizeof baseline];
+  assert(fp && fread(data,1,sizeof data,fp) == sizeof baseline - 1);
+  assert(!memcmp(data,baseline,sizeof baseline - 1) && !fclose(fp));
+  run(SHELF_BACK, "c>BAsdt", baseline, STATE_DISCONNECTED);
+  assert(statuses == 1 && starts == 1 && !opens && !quits);
+  // The host's usual auto-quit preference must not end the resumed game.
+  run(SHELF_RESUME, "c>Asdt", "autostream=false\nquitappafter=true\n", STATE_DISCONNECTED);
+  assert(opens == 1 && closes == 1 && starts == 1 && !quits);
+  // The explicit motion toggle survives launch revalidation and the resolved
+  // IPv4 endpoint remains valid without a second mDNS query.
+  run(LOCAL_SHELF, "cr>+Asdt", "address=" LOGICAL "\nautostream=false\nrumble=true\n", STATE_DISCONNECTED);
+  assert(resolutions == 1 && statuses == 2 && opens == 1 && starts == 1);
+
+  // Fail closed on loss of pairing, competing sessions or a stale app list.
+  const enum scenario changed[] = {
+    SHELF_BUSY, SHELF_RENAMED, SHELF_NEW_ID, SHELF_DUPLICATE, SHELF_LIST_FAIL, SHELF_UNPAIRED, SHELF_STATUS_FAIL
+  };
+  for (size_t i = 0; i < sizeof changed / sizeof *changed; i++) {
+    run(changed[i], "c>As", baseline, changed[i] == SHELF_STATUS_FAIL ? STATE_DISCONNECTED : STATE_CONNECTED);
+    assert(is_error && statuses == 2 && !opens && !launches && !starts && !quits);
+  }
+  run(SHELF_DSU_FAIL, "c>As", baseline, STATE_CONNECTED);
+  assert(is_error && opens == 1 && !launches && !starts && !quits);
+  run(SHELF_LAUNCH_FAIL, "c>As", baseline, STATE_CONNECTED);
+  assert(is_error && opens == 1 && closes == 1 && launches == 1 && !starts && !quits);
+
+  const char *blocked[] = {
+    "autostream=false\nviewonly=true\n",
+    "autostream=false\nremote=yes\n",
+    "autostream=false\ndisable_gamepad=true\n"
+  };
+  for (size_t i = 0; i < sizeof blocked / sizeof *blocked; i++) {
+    run(SHELF_BLOCKED, "c>A", blocked[i], STATE_CONNECTED);
+    assert(statuses == 1 && lists == 1 && !opens && !launches && !starts);
+  }
 }
 
 int main(void) {
@@ -470,7 +552,8 @@ int main(void) {
   assert(searches==2 && !resolutions && statuses==1 && remembered==1);
   run(BROWSE_OFF, "..", "auto_discover=false\n", STATE_DISCONNECTED);
   assert(!searches && !resolutions && !statuses);
-  puts("Session lifecycle, local lookup, DHCP changes, discovery handoff and cleanup passed");
+  switch_sessions();
+  printf("%d sessions passed including Switch shelf, local lookup, DHCP changes, discovery handoff and cleanup\n", sessions);
 }
 
 bool menu_touch_take(int *x, int *y) { (void)x; (void)y; return false; }

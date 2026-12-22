@@ -17,6 +17,7 @@
 #include "ip_platform.h"
 #include "bonjour.h"
 #include "pc_view.h"
+#include "switch_view.h"
 #include "host_key.h"
 #include "pair_history.h"
 #define TAG UI_ACCENT
@@ -25,7 +26,7 @@
 #define WARNING UI_WARNING
 #define EDGE UI_EDGE
 
-static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, COMPUTERS, ABOUT, CREDITS } page;
+static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, SWITCH_GAMES, SWITCH_SETUP, COMPUTERS, ABOUT, CREDITS } page;
 static Bonjour browser;
 static PcList computers;
 static bool refresh, searched, adding_host;
@@ -41,7 +42,7 @@ static int footer_count;
 static PAPP_LIST apps;
 static int artwork_page = -1;
 static CONFIGURATION draft;
-extern int autostream, swap_buttons;
+extern int autostream, swap_buttons, disable_gamepad;
 extern mouse_modes mouse_mode;
 static int draft_touch, draft_swap, draft_auto, draft_audio, draft_route;
 
@@ -294,7 +295,10 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
     pc_text(101,245,size,745,INK,app);
     ui_action(ui_rect(96,279,276,65),UI_SELECTED,29,"A",action);
     if (host) {
-        ui_action(ui_rect(402,279,400,65),UI_NORMAL,25,"ZR",steam ? "Sunshine" : "Steam (experimental)");
+        if (paired) {
+            ui_action(ui_rect(397,279,210,65),UI_NORMAL,25,"ZR","Steam");
+            ui_action(switch_home_button(),UI_NORMAL,25,"Right","Switch");
+        } else ui_action(ui_rect(402,279,400,65),UI_NORMAL,25,"ZR",steam ? "Sunshine" : "Steam (experimental)");
         ui_action(ui_rect(926,295,208,55),UI_NORMAL,25,"ZL","Wake");
     }
     const int edges[] = {62,412,677,965,1218};
@@ -313,6 +317,7 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
                        steam ? "Experimental. Pair on your computer first. Use ZR to try Sunshine on this host." :
                        !online ? "Start Sunshine and connect both devices to the same network." :
                        !paired ? "Press A to get a PIN, then enter it in Sunshine on your host." :
+                       running ? "For a Switch game, press Right and resume it there to keep DSU controls." :
                        "During play, press L + R + Plus for controls. Hold L + R + Minus to disconnect.";
     bool feedback = message_buffer[0] != 0;
     unsigned color = feedback ? (is_error ? WARNING : TAG) : MUTED;
@@ -759,10 +764,125 @@ static void draw_apps(PCONFIGURATION c)
     footer(keys, COUNT(keys));
 }
 
-static void apps_input(PCONFIGURATION c, uint32_t buttons)
+#define SWITCH_PREFIX "Switch - "
+static SwitchLaunch pending_switch;
+static bool switch_motion;
+static char switch_endpoint[40];
+
+bool menu_take_switch(SwitchLaunch *out)
 {
-    if (buttons & VPAD_BUTTON_B) menu_close();
-    else if (buttons & VPAD_BUTTON_RIGHT) app_index = (app_index+1)%app_count;
+    if (!pending_switch.id) return false;
+    *out=pending_switch;
+    pending_switch=(SwitchLaunch){0};
+    return true;
+}
+
+static PAPP_LIST selected_app(void)
+{
+    PAPP_LIST p=apps;
+    for (int i=0; p && i<app_index; ++i) p=p->next;
+    return p;
+}
+
+static bool switch_entry(PAPP_LIST p)
+{
+    if (p->id<=0 || !p->name || strncmp(p->name,SWITCH_PREFIX,sizeof SWITCH_PREFIX-1) ||
+        strlen(p->name)>=sizeof pending_switch.name) return false;
+    const char *name=p->name+sizeof SWITCH_PREFIX-1;
+    if (!*name || *name==' ') return false;
+    for (const unsigned char *s=(const unsigned char *)name; *s; ++s)
+        if (*s<32 || *s==127) return false;
+    return true;
+}
+
+static void open_switch(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
+{
+    bool reload=page==SWITCH_GAMES || page==SWITCH_SETUP;
+    int previous=reload && selected_app() ? selected_app()->id : 0;
+    if (!reload) switch_motion=c->dsu && c->dsu_motion;
+    menu_close();
+    menu_status("Loading Switch games",c->address,false);
+    if (gs_applist(client,server,&apps)!=GS_OK) {
+        menu_close();
+        notice("Cannot load Switch games. Check Sunshine and reconnect.",true);
+        return;
+    }
+    IpNetwork net={0};
+    if (ip_platform_local(&net) && ip_classify(NULL,net.local)==IP_PRIVATE) {
+        char ip[16];
+        ip_format(net.local,ip);
+        snprintf(switch_endpoint,sizeof switch_endpoint,"%s:26760",ip);
+    } else strcpy(switch_endpoint,"Wii U IPv4 on port 26760");
+    app_count=app_index=0;
+    // Keep ownership and the original Sunshine artwork IDs. The generic
+    // app picker always fetches a new, unfiltered list on its next visit.
+    for (PAPP_LIST *link=&apps; *link;) {
+        PAPP_LIST p=*link;
+        if (!switch_entry(p)) {
+            *link=p->next;
+            p->next=NULL;
+            menu_free_apps(p);
+            continue;
+        }
+        if (p->id==(server->currentGame ? server->currentGame : previous) ||
+            (!server->currentGame && !previous && !strcmp(p->name,c->app))) app_index=app_count;
+        ++app_count;
+        link=&p->next;
+    }
+    page=SWITCH_GAMES;
+    notice("",false);
+}
+
+static const char *switch_blocked(PCONFIGURATION c, PSERVER_DATA server, PAPP_LIST p)
+{
+    uint8_t ip[4];
+    if (c->viewonly) return "View only is on. Choose Direct in Settings before using Switch.";
+    if (disable_gamepad) return "Enable the GamePad in warpu.conf before using Switch.";
+    if (c->stream.streamingRemotely==STREAM_CFG_REMOTE || !server->serverInfo.address ||
+        !ip_parse(server->serverInfo.address,ip) || ip_classify(NULL,ip)!=IP_PRIVATE)
+        return "Switch needs a private LAN address. Check the host IP and remote setting.";
+    if (server->currentGame && p && p->id!=server->currentGame)
+        return "Another app is active. End it on the computer, then reconnect.";
+    return NULL;
+}
+
+static void draw_switch(PCONFIGURATION c, PSERVER_DATA server)
+{
+    bool setup=page==SWITCH_SETUP || !apps;
+    header(page==SWITCH_SETUP ? "Switch setup" : "Switch games");
+    char status[96];
+    snprintf(status,sizeof status,"DSU   /   %s   /   %s",switch_endpoint,
+             switch_motion ? "Motion on (test)" : "Motion off");
+    pc_text(66,141,25,815,TAG,status);
+    if (setup) {
+        pc_text(884,141,25,330,MUTED,!apps ? "No games found" : "Controller setup");
+        switch_steps(switch_endpoint);
+        paragraph(66,546,25,1144,MUTED,"Use a trusted local network. The computer runs the game. Your saved Desktop settings stay unchanged.");
+        const struct key_hint keys[]={{"X","Refresh"},{"+","Motion"},{"B","Back"}};
+        footer(keys,COUNT(keys));
+        return;
+    }
+    label(953,141,25,260,MUTED,"Game %d of %d",app_index+1,app_count);
+    int i=0;
+    for (PAPP_LIST p=apps; p; p=p->next,++i) {
+        if (i/6<app_index/6) continue;
+        if (i/6>app_index/6) break;
+        switch_draw_tile(i%6,p->name+sizeof SWITCH_PREFIX-1,p->id,i==app_index,p->id==server->currentGame);
+    }
+    PAPP_LIST p=selected_app();
+    const char *blocked=switch_blocked(c,server,p);
+    pc_text(66,535,32,1140,INK,p->name+sizeof SWITCH_PREFIX-1);
+    pc_text(66,582,24,1152,blocked ? WARNING : MUTED,blocked ? blocked :
+            "Lichii on your PC   /   Buttons, sticks and touch over DSU   /   L + R + Plus for controls");
+    struct key_hint keys[6]={{"L/R","Page"},{"X","Refresh"},{"Y","Setup"},{"+","Motion"},{"B","Back"}};
+    int n=5;
+    if (!blocked) keys[n++]=(struct key_hint){"A",server->currentGame ? "Resume" : "Play"};
+    footer(keys,n);
+}
+
+static void move_app(uint32_t buttons)
+{
+    if (buttons & VPAD_BUTTON_RIGHT) app_index = (app_index+1)%app_count;
     else if (buttons & VPAD_BUTTON_LEFT) app_index = (app_index+app_count-1)%app_count;
     else if (buttons & VPAD_BUTTON_DOWN)
         app_index = app_index+3 < app_count ? app_index+3 : (app_index+1)%app_count;
@@ -770,9 +890,34 @@ static void apps_input(PCONFIGURATION c, uint32_t buttons)
         app_index = app_index>=3 ? app_index-3 : (app_index+app_count-1)%app_count;
     else if (buttons & VPAD_BUTTON_L) app_index = app_index > 6 ? app_index-6 : 0;
     else if (buttons & VPAD_BUTTON_R) app_index = app_index+6 < app_count ? app_index+6 : app_count-1;
+}
+
+static void switch_input(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server, uint32_t buttons)
+{
+    if (buttons & VPAD_BUTTON_B) {
+        if (page==SWITCH_SETUP) page=SWITCH_GAMES;
+        else menu_close();
+    } else if (buttons & VPAD_BUTTON_X) open_switch(c,client,server);
+    else if (buttons & VPAD_BUTTON_PLUS) switch_motion=!switch_motion;
+    else if (page==SWITCH_SETUP || !apps) return;
+    else if (buttons & VPAD_BUTTON_Y) page=SWITCH_SETUP;
     else if (buttons & VPAD_BUTTON_A) {
-        PAPP_LIST p = apps;
-        for (int i = 0; i < app_index; i++) p = p->next;
+        PAPP_LIST p=selected_app();
+        if (!p || switch_blocked(c,server,p)) return;
+        pending_switch.id=p->id;
+        strcpy(pending_switch.name,p->name);
+        pending_switch.motion=switch_motion;
+        menu_close();
+        state=STATE_START_STREAM;
+    } else move_app(buttons);
+}
+
+static void apps_input(PCONFIGURATION c, uint32_t buttons)
+{
+    if (buttons & VPAD_BUTTON_B) menu_close();
+    else if (!(buttons & VPAD_BUTTON_A)) move_app(buttons);
+    else {
+        PAPP_LIST p = selected_app();
         if (!p->name || !*p->name || strlen(p->name) > 255 || strpbrk(p->name, "\r\n")) {
             notice("Invalid app title. Rename the app on the host.", true);
         } else {
@@ -956,6 +1101,7 @@ static void home_input(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server, 
         state = !online && config_host_protocol(c) == HOST_STEAM ? STATE_CONNECTING : STATE_START_STEAM;
     } else if (buttons & VPAD_BUTTON_MINUS) save(c);
     else if (buttons & VPAD_BUTTON_Y) edit_address(c);
+    else if ((buttons & VPAD_BUTTON_RIGHT) && online && server->paired) open_switch(c,client,server);
     else if (buttons & VPAD_BUTTON_X && online && server->paired) {
         if (server->currentGame) notice("End the active session on the host before switching apps.", true);
         else open_apps(c, client, server);
@@ -983,7 +1129,7 @@ static bool inside(int x, int y, int left, int top, int width, int height)
     return x >= left && x < left+width && y >= top && y < top+height;
 }
 
-static uint32_t touch_input(PCONFIGURATION c, int x, int y)
+static uint32_t touch_input(PCONFIGURATION c, PSERVER_DATA server, int x, int y)
 {
     if (y >= 633 && y < 698) {
         for (int i=0; i<footer_count; ++i)
@@ -1004,7 +1150,10 @@ static uint32_t touch_input(PCONFIGURATION c, int x, int y)
         if (c->address && *c->address && inside(x,y,868,177,308,77)) return VPAD_BUTTON_UP;
         if (inside(x,y,96,279,276,65)) return VPAD_BUTTON_A;
         if (c->address && *c->address && inside(x,y,926,295,208,55)) return VPAD_BUTTON_ZL;
-        if (c->address && *c->address && inside(x,y,402,279,400,65)) return VPAD_BUTTON_ZR;
+        if (state==STATE_CONNECTED && server->paired) {
+            if (ui_hit(switch_home_button(),x,y)) return VPAD_BUTTON_RIGHT;
+            if (inside(x,y,397,279,210,65)) return VPAD_BUTTON_ZR;
+        } else if (c->address && *c->address && inside(x,y,402,279,400,65)) return VPAD_BUTTON_ZR;
     } else if (page == KEYBOARD) {
         if (inside(x,y,1050,117,168,62)) return VPAD_BUTTON_MINUS;
         if (saved_name() && inside(x,y,64,190,222,54)) return VPAD_BUTTON_PLUS;
@@ -1020,6 +1169,12 @@ static uint32_t touch_input(PCONFIGURATION c, int x, int y)
             dirty=true;
             if (x>=1100) return VPAD_BUTTON_RIGHT;
             if (x>=760 && x<815) return VPAD_BUTTON_LEFT;
+            break;
+        }
+    } else if (page == SWITCH_GAMES) {
+        for (int i=0;i<6;++i) if (ui_hit(switch_tile(i),x,y)) {
+            int next=app_index/6*6+i;
+            if (next<app_count) { app_index=next; dirty=true; }
             break;
         }
     } else if (page == APPS) {
@@ -1040,7 +1195,7 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
     if (page == ADDRESS) {
         address_input(c,buttons,tap,x,y);
     } else {
-        if (tap) buttons |= touch_input(c,x,y);
+        if (tap) buttons |= touch_input(c,server,x,y);
         if (buttons) {
             dirty = true;
             switch (page) {
@@ -1055,6 +1210,8 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
                 case COMPUTERS: computers_input(c,buttons); break;
                 case HOME: home_input(c, client, server, buttons); break;
                 case KEYBOARD: keyboard_input(c, buttons); break;
+                case SWITCH_GAMES:
+                case SWITCH_SETUP: switch_input(c,client,server,buttons); break;
                 case APPS: apps_input(c, buttons); break;
                 case OPTIONS: options_input(c, buttons); break;
                 case ADDRESS: break; // Address consumes held stick and touch samples above.
@@ -1064,7 +1221,7 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
     if (state != STATE_DISCONNECTED && state != STATE_CONNECTED) return;
     // Dispatch to the last rendered rows before accepting network updates.
     if (page == COMPUTERS) poll_computers(c);
-    if (page == APPS && artwork_page != app_index/6) {
+    if ((page == APPS || page == SWITCH_GAMES) && apps && artwork_page != app_index/6) {
         artwork_page = app_index/6;
         artwork_load_page(apps, artwork_page*6);
     }
@@ -1076,6 +1233,8 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
             case HOME: home(c, server); break;
             case ADDRESS: ip_editor_draw(&editor); break;
             case KEYBOARD: draw_keyboard(); break;
+            case SWITCH_GAMES:
+            case SWITCH_SETUP: draw_switch(c,server); break;
             case APPS: draw_apps(c); break;
             case OPTIONS: draw_options(); break;
         }

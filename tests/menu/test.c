@@ -44,8 +44,19 @@ static SERVER_DATA s;
 static bool previews;
 uint32_t wiiu_input_buttons_triggered(void) { return buttons; }
 void LiInitializeStreamConfiguration(PSTREAM_CONFIGURATION conf) { memset(conf,0,sizeof *conf); }
-static enum { NORMAL, EMPTY, OFFLINE, MANY, UNTITLED, BLANK, NEWLINE, LONG_TITLE } fixture;
+static enum { NORMAL, EMPTY, OFFLINE, MANY, UNTITLED, BLANK, NEWLINE, LONG_TITLE, GAMES } fixture;
 int gs_applist(GS_CLIENT hnd, const SERVER_DATA *server, PAPP_LIST *list) {
+    if (fixture==GAMES) {
+        const char *names[]={"Desktop","Switch - Ocean Drive","Switch - Stardust","Switch - Moss Trail",
+            "Switch - Café Racer","Switch - The Observatory","Switch - Paper Planes",
+            "Switch - Night Train","Switch - ","Switch -  ","Switch - New\nline","xSwitch - Nope","Switch - Bad ID"};
+        for (int i=COUNT(names)-1;i>=0;i--) {
+            PAPP_LIST n=calloc(1,sizeof *n);
+            n->next=*list; *list=n;
+            n->name=strdup(names[i]); n->id=i==COUNT(names)-1 ? 0 : 700+i;
+        }
+        return GS_OK;
+    }
     if (fixture==EMPTY) { *list=NULL; return GS_OK; }
     if (fixture==OFFLINE) return GS_IO_ERROR;
     if (fixture!=NORMAL) {
@@ -99,6 +110,7 @@ static void tap_footer(uint32_t button) {
 
 #include "flows.h"
 #include "computers.h"
+#include "switch.h"
 
 int main(int argc,char **argv) {
     previews=argv[1][0]!=0;
@@ -149,7 +161,7 @@ int main(int argc,char **argv) {
     }
     free(c.address); free(c.app); config_parse(0,NULL,&c);
     assert(c.dsu && c.dsu_motion && !c.viewonly);
-    settings(); applications(); hosts(); touch_flows(); artwork_flows();
+    settings(); applications(); hosts(); touch_flows(); artwork_flows(); switch_flows();
     state=STATE_CONNECTED; s.currentGame=123; KEY(X); shot("resume");
     assert(is_error && !apps && visible("Resume") && !visible("Apps"));
     KEY(A); assert(state==STATE_START_STREAM);

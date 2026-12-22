@@ -83,6 +83,38 @@ static int get_app_id(GS_CLIENT client, PSERVER_DATA server, const char *name) {
   return id;
 }
 
+// Sunshine resumes whatever is active. Re-read both the session and app
+// identity before opening the relay, even if the cached list looked idle.
+static bool confirm_switch(GS_CLIENT client, PSERVER_DATA server, const char *endpoint,
+                           bool unsupported, const SwitchLaunch *game) {
+  clear_server(server);
+  const char *error = NULL;
+  int rc = gs_get_status(client, server, endpoint, unsupported);
+  if (rc != GS_OK) error = "Cannot check the game. Reconnect to Sunshine.";
+  else if (!server->paired) error = "Pair with Sunshine again before starting a Switch game.";
+  else if (server->currentGame && server->currentGame != game->id)
+    error = "Another app is active. End it on the computer before switching.";
+  else {
+    PAPP_LIST list = NULL;
+    int matches = 0;
+    bool same = false;
+    if (gs_applist(client, server, &list) == GS_OK) {
+      for (PAPP_LIST p = list; p; p = p->next) {
+        if (p->id != game->id) continue;
+        ++matches;
+        same = p->name && !strcmp(game->name, p->name);
+      }
+    }
+    menu_free_apps(list);
+    if (!same || matches != 1) error = "Cannot verify the game. Press Right to reload the Switch library.";
+  }
+  if (!error) return true;
+  snprintf(message_buffer, sizeof message_buffer, "%s", error);
+  is_error = 1;
+  state = rc == GS_OK ? STATE_CONNECTED : STATE_DISCONNECTED;
+  return false;
+}
+
 struct startup {
   PSERVER_DATA server;
   PCONFIGURATION config;
@@ -95,14 +127,15 @@ static int connect_stream(void *data) {
                            NULL, 0, op->config->audio_device, 0);
 }
 
-static int stream(GS_CLIENT client, PSERVER_DATA server, PCONFIGURATION config) {
-  int appId = get_app_id(client, server, config->app);
+static int stream(GS_CLIENT client, PSERVER_DATA server, PCONFIGURATION config,
+                  int selected_id, bool relay) {
+  int appId = selected_id ? selected_id : get_app_id(client, server, config->app);
   if (appId < 0) {
     snprintf(message_buffer, sizeof(message_buffer), "App unavailable. Press X to choose an app.");
     return -1;
   }
 
-  int gamepads = (config->viewonly || config->dsu) ? 0 : wiiu_input_num_controllers();
+  int gamepads = (config->viewonly || relay) ? 0 : wiiu_input_num_controllers();
   int mask = (1 << gamepads) - 1;
   config->stream.supportedVideoFormats = VIDEO_FORMAT_H264;
   int ret = gs_start_app(client, server, &config->stream, appId, server->isGfe, config->sops, config->localaudio, mask);
@@ -211,7 +244,7 @@ int main(int argc, char* argv[]) {
   // gs_get_status retains this pointer. The saved name survives a DHCP change.
   char endpoint[256] = {0};
   bool active = false, using_steam = false;
-  bool local_stop_allowed = false;
+  bool local_stop_allowed = false, switch_active = false;
   bool auto_pending = autostream && config.address && !config.warnings && config_host_protocol(&config) == HOST_SUNSHINE;
   while (!job_exiting() && wiiu_proc_running()) {
     job_reset();
@@ -304,9 +337,16 @@ int main(int argc, char* argv[]) {
         if (!steam_tick()) state = STATE_STOP_STREAM;
         break;
       case STATE_START_STREAM: {
+        SwitchLaunch game = {0};
+        bool shelf = menu_take_switch(&game);
         if (!server.paired) { state = STATE_PAIRING; break; }
+        if (shelf) {
+          menu_status("Checking Switch game", config.address, false);
+          if (!confirm_switch(client, &server, endpoint, config.unsupported, &game)) break;
+        }
         menu_status(server.currentGame ? "Resuming session" : "Starting stream", config.address, false);
-        bool relay = config.dsu && !config.viewonly;
+        bool relay = shelf || (config.dsu && !config.viewonly);
+        bool motion = shelf ? game.motion : relay && config.dsu_motion;
         // Suppress every Moonlight input path in relay mode, including
         // mouse/touch and external controllers. Local exit stays available.
         wiiu_media_options(config.input_poll_ms, config.audio_samples, config.audio_queue_ms,
@@ -323,7 +363,8 @@ int main(int argc, char* argv[]) {
         metrics_event("viewonly", config.viewonly);
         metrics_event("rumble", media_config.rumble);
         metrics_event("dsu", relay);
-        metrics_event("dsu_motion", relay && config.dsu_motion);
+        metrics_event("dsu_motion", motion);
+        if (shelf) metrics_event("switch_mode", 1);
         metrics_event("streaming_remotely", config.stream.streamingRemotely);
         metrics_event("localaudio", config.localaudio);
         metrics_event("overlay", config.overlay);
@@ -332,7 +373,7 @@ int main(int argc, char* argv[]) {
         metrics_event("disable_gamepad", disable_gamepad);
         metrics_event("swap_buttons", swap_buttons);
         if (relay && (disable_gamepad || config.stream.streamingRemotely == STREAM_CFG_REMOTE ||
-                      !wiiu_start_dsu(server.serverInfo.address, config.dsu_motion))) {
+                      !wiiu_start_dsu(server.serverInfo.address, motion))) {
           metrics_event("dsu_unavailable", 1);
           metrics_stop();
           snprintf(message_buffer, sizeof(message_buffer),
@@ -342,8 +383,9 @@ int main(int argc, char* argv[]) {
           break;
         }
         quick_reset(false, config.overlay != 0);
-        int rc = stream(client, &server, &config);
+        int rc = stream(client, &server, &config, game.id, relay);
         if (!rc) {
+          switch_active = shelf;
           active = true;
           local_stop_allowed = false;
           wiiu_proc_set_home_enabled(0);
@@ -382,7 +424,7 @@ int main(int argc, char* argv[]) {
           stop_session();
           active = false;
           int request = quick_stop();
-          bool quit = request == QUICK_QUIT || (request == QUICK_CONTINUE && config.quitappafter);
+          bool quit = request == QUICK_QUIT || (request == QUICK_CONTINUE && !switch_active && config.quitappafter);
           if (local_stop_allowed && quit && !connection_poll_termination() &&
               gs_quit_app(client, &server) != GS_OK) {
             is_error = 1;

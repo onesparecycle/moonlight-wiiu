@@ -11,3 +11,11 @@ void menu_open_hosts(PCONFIGURATION config);
 bool menu_take_endpoint(const char *address, char out[16]);
 void menu_close(void);
 void menu_free_apps(PAPP_LIST apps);
+
+// A launch belongs to one menu action. It never replaces the saved desktop.
+typedef struct {
+    int id;
+    char name[256];
+    bool motion;
+} SwitchLaunch;
+bool menu_take_switch(SwitchLaunch *out);
