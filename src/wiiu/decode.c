@@ -1,6 +1,6 @@
 #include "wiiu.h"
 
-#include <sps.h>
+#include "metrics.h"
 
 #include <wut.h>
 #include <h264/decode.h>
@@ -19,19 +19,19 @@
 #define H264_FRAME_SIZE(w, h) (((w) * (h) * 3) >> 1)
 #define H264_FRAME_PITCH(w) (((w) + 0xff) & ~0xff)
 #define H264_FRAME_HEIGHT(h) (((h) + 0xf) & ~0xf)
-#define H264_MAX_FRAME_SIZE H264_FRAME_SIZE(H264_FRAME_PITCH(2800), 1408)
 
-#define DECODER_BUFFER_SIZE 92*1024
+#define DECODER_BUFFER_SIZE (512 * 1024)
 
-yuv_texture_t textures[NUM_BUFFERS];
-uint32_t currentTexture;
+static yuv_texture_t textures[NUM_BUFFERS];
+static unsigned currentTexture;
 
 static void* decoder;
-static char* decodebuffer;
+static uint8_t* decodebuffer;
+static bool opened, begun;
 
 static void frame_callback(H264DecodeOutput *output) { }
 
-static void createYUVTextures(GX2Texture* yPlane, GX2Texture* uvPlane, uint32_t width, uint32_t height)
+static bool createYUVTextures(GX2Texture* yPlane, GX2Texture* uvPlane, uint32_t width, uint32_t height)
 {
   memset(yPlane, 0, sizeof(GX2Texture));
   memset(uvPlane, 0, sizeof(GX2Texture));
@@ -69,135 +69,141 @@ static void createYUVTextures(GX2Texture* yPlane, GX2Texture* uvPlane, uint32_t 
   GX2CalcSurfaceSizeAndAlignment(&uvPlane->surface);
   GX2InitTextureRegs(uvPlane);
 
-  yPlane->surface.image = memalign(H264_MEM_ALIGNMENT, H264_FRAME_SIZE(H264_FRAME_PITCH(width), height));
-  GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, yPlane->surface.image, H264_FRAME_SIZE(H264_FRAME_PITCH(width), height));
+  uint32_t size = H264_FRAME_SIZE(H264_FRAME_PITCH(width), height);
+  if (yPlane->surface.imageSize + uvPlane->surface.imageSize > size)
+    return false;
+  yPlane->surface.image = memalign(H264_MEM_ALIGNMENT, size);
+  if (!yPlane->surface.image)
+    return false;
 
-  uvPlane->surface.image = yPlane->surface.image + yPlane->surface.imageSize;
+  GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, yPlane->surface.image, size);
+  uvPlane->surface.image = (uint8_t*)yPlane->surface.image + yPlane->surface.imageSize;
+  return true;
 }
 
-static int wiiu_decoder_setup(int videoFormat, int width, int height, int redrawRate, void* context, int drFlags) {
-  if (videoFormat != VIDEO_FORMAT_H264) {
-    printf("Invalid video format\n");
-    return -1;
+static void wiiu_decoder_cleanup(void) {
+  if (begun) {
+    H264DECFlush(decoder);
+    H264DECEnd(decoder);
+    begun = false;
   }
-
-  decoder = memalign(H264_MEM_ALIGNMENT, H264_MEM_REQUIREMENT);
-  if (decoder == NULL) {
-    fprintf(stderr, "Not enough memory\n");
-    return -1;
+  if (opened) {
+    H264DECClose(decoder);
+    opened = false;
   }
-
-  int res = H264DECCheckMemSegmentation(decoder, H264_MEM_REQUIREMENT);
-  if (res != 0) {
-    printf("h264_wiiu: Invalid memory segmentation 0x%07X\n", res);
-    return -1;
-  }
-
-  res = H264DECInitParam(H264_MEM_REQUIREMENT, decoder);
-  if (res != 0) {
-    printf("h264_wiiu: Error initializing decoder 0x%07X\n", res);
-    return -1;
-  }
-
-  res = H264DECSetParam_FPTR_OUTPUT(decoder, frame_callback);
-  if (res != 0) {
-    printf("h264_wiiu: Error setting callback 0x%07X\n", res);
-    return -1;
-  }
-
-  res = H264DECSetParam_OUTPUT_PER_FRAME(decoder, 1);
-  if (res != 0) {
-    printf("h264_wiiu: Error setting OUTPUT_PER_FRAME 0x%07X\n", res);
-    return -1;
-  }
-
-  res = H264DECOpen(decoder);
-  if (res != 0) {
-    printf("h264_wiiu: Error opening decoder 0x%07X\n", res);
-    return -1;
-  }
-
-  res = H264DECBegin(decoder);
-  if (res != 0) {
-    printf("h264_wiiu: Error preparing decoder 0x%07X\n", res);
-    return -1;
-  }
-
-  for (int i = 0; i < NUM_BUFFERS; i++) {
-    createYUVTextures(&textures[i].yTex, &textures[i].uvTex, width, height);
-
-    res = H264DECCheckMemSegmentation(textures[i].yTex.surface.image, H264_FRAME_SIZE(H264_FRAME_PITCH(width), height));
-    if (res != 0) {
-      printf("h264_wiiu: Invalid texture memory segmentation 0x%07X\n", res);
-      return -1;
-    }
-  }
-  currentTexture = 0;
-
-  decodebuffer = memalign(H264_MEM_ALIGNMENT, DECODER_BUFFER_SIZE + 64);
-  if (decodebuffer == NULL) {
-    fprintf(stderr, "Not enough memory\n");
-    return -1;
-  }
-
-  return 0;
-}
-
-static void wiiu_decoder_cleanup() {
-  H264DECFlush(decoder);
-  H264DECEnd(decoder);
-  H264DECClose(decoder);
-
   free(decoder);
   decoder = NULL;
   free(decodebuffer);
   decodebuffer = NULL;
 
-  for (int i = 0; i < NUM_BUFFERS; i++) {
+  for (int i = 0; i < NUM_BUFFERS; i++)
     free(textures[i].yTex.surface.image);
-    textures[i].yTex.surface.image = NULL;
-  }
+  memset(textures, 0, sizeof(textures));
 }
 
-static int wiiu_decoder_submit_decode_unit(PDECODE_UNIT decodeUnit) {
-  if (decodeUnit->fullLength > DECODER_BUFFER_SIZE) {
-    fprintf(stderr, "Video decode buffer too small\n");
-    return DR_OK;
+static int wiiu_decoder_setup(int videoFormat, int width, int height, int redrawRate, void* context, int drFlags) {
+  if (videoFormat != VIDEO_FORMAT_H264 || width < 2 || width > 2800 ||
+      height < 2 || height > 1408 || ((width | height) & 1)) {
+    metrics_event("invalid_video_mode", videoFormat);
+    return -1;
   }
 
-  PLENTRY entry = decodeUnit->bufferList;
-  int length = 0;
-  while (entry != NULL) {
-    memcpy(decodebuffer+length, entry->data, entry->length);
-    length += entry->length;
-    entry = entry->next;
+  currentTexture = 0;
+  int res = -1;
+  decoder = memalign(H264_MEM_ALIGNMENT, H264_MEM_REQUIREMENT);
+  decodebuffer = memalign(H264_MEM_ALIGNMENT, DECODER_BUFFER_SIZE + 64);
+  if (!decoder || !decodebuffer)
+    goto failed;
+
+  res = H264DECCheckMemSegmentation(decoder, H264_MEM_REQUIREMENT);
+  if (res != 0)
+    goto failed;
+  res = H264DECInitParam(H264_MEM_REQUIREMENT, decoder);
+  if (res != 0)
+    goto failed;
+  res = H264DECSetParam_FPTR_OUTPUT(decoder, frame_callback);
+  if (res != 0)
+    goto failed;
+  res = H264DECSetParam_OUTPUT_PER_FRAME(decoder, 1);
+  if (res != 0)
+    goto failed;
+  res = H264DECOpen(decoder);
+  if (res != 0)
+    goto failed;
+  opened = true;
+  res = H264DECBegin(decoder);
+  if (res != 0)
+    goto failed;
+  begun = true;
+
+  for (int i = 0; i < NUM_BUFFERS; i++) {
+    if (!createYUVTextures(&textures[i].yTex, &textures[i].uvTex, width, height)) {
+      res = -2;
+      goto failed;
+    }
+    res = H264DECCheckMemSegmentation(textures[i].yTex.surface.image,
+                    H264_FRAME_SIZE(H264_FRAME_PITCH(width), H264_FRAME_HEIGHT(height)));
+    if (res != 0)
+      goto failed;
   }
+
+  metrics_event("decode_capacity_bytes", DECODER_BUFFER_SIZE);
+  return 0;
+
+failed:
+  metrics_event("decoder_setup_error", res);
+  wiiu_decoder_cleanup();
+  return -1;
+}
+
+static int wiiu_decoder_submit_decode_unit(PDECODE_UNIT du) {
+  uint64_t start_ms = LiGetMillis();
+  uint64_t start_us = metrics_us();
+  if (du->fullLength > DECODER_BUFFER_SIZE) {
+    // A discarded reference frame invalidates inter-frame dependencies.
+    metrics_decode(du, start_ms, start_us, 1);
+    return DR_NEED_IDR;
+  }
+
+  int length = 0;
+  for (PLENTRY entry = du->bufferList; entry; entry = entry->next) {
+    if (entry->length <= 0 || !entry->data || entry->length > DECODER_BUFFER_SIZE - length)
+      goto bad_length;
+    memcpy(decodebuffer + length, entry->data, entry->length);
+    length += entry->length;
+  }
+  if (length == 0 || length != du->fullLength)
+    goto bad_length;
+  memset(decodebuffer + length, 0, 64);
 
   int res = H264DECSetBitstream(decoder, decodebuffer, length, 0);
   if (res != 0) {
-    printf("h264_wiiu: Error setting bitstream 0x%07X\n", res);
-    return DR_NEED_IDR;
+    metrics_event("h264_set_bitstream", res);
+    goto failed;
   }
 
   yuv_texture_t* tex = &textures[currentTexture];
-
   res = H264DECExecute(decoder, tex->yTex.surface.image);
-  if ((res & ~0xff) != 0) {
-    printf("h264_wiiu: Error decoding frame 0x%07X\n", res);
-    return DR_NEED_IDR;
+  // Some successful executions return a low-byte status. Treat known
+  // malformed parameter sets and slice headers as recoverable decoder errors.
+  if ((res & ~0xff) != 0 || res == H264_ERROR_INVALID_PPS ||
+      res == H264_ERROR_INVALID_SPS || res == H264_ERROR_INVALID_SLICEHEADER) {
+    metrics_event("h264_execute", res);
+    goto failed;
   }
 
-  nextFrame++;
-
+  tex->frame_number = du->frameNumber;
+  metrics_decode(du, start_ms, start_us, 0);
+  ++nextFrame;
   add_frame(tex);
-
-  currentTexture++;
-
-  if (currentTexture >= NUM_BUFFERS) {
-    currentTexture = 0;
-  }
-
+  currentTexture = (currentTexture + 1) % NUM_BUFFERS;
   return DR_OK;
+
+bad_length:
+  metrics_event("invalid_bitstream_length", length);
+failed:
+  metrics_decode(du, start_ms, start_us, 2);
+  return DR_NEED_IDR;
 }
 
 DECODER_RENDERER_CALLBACKS decoder_callbacks_wiiu = {

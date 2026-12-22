@@ -41,6 +41,7 @@ void wiiu_setup_renderstate(void);
 typedef struct {
   GX2Texture yTex;
   GX2Texture uvTex;
+  uint32_t frame_number;
 } yuv_texture_t;
 
 void* get_frame(void);
