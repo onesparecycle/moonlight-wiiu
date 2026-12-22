@@ -8,6 +8,9 @@
 latte-assembler
 
 # will be auto-copied from 'make dist'
+dist/wiiu/apps/warpu/warpu.conf*
+warpu.conf.bak
+warpu.conf.tmp
 dist/wiiu/apps/moonlight/moonlight.conf
 dist/wiiu/apps/moonlight/moonlight-ng.conf.example
 moonlight-ng.conf

@@ -30,6 +30,6 @@ int main(int argc, char **argv) {
         fprintf(stderr, "Pairing failed. Check Steam, internet connectivity, certificates and local time.\n");
         return 1;
     }
-    fprintf(stderr, "Paired. Keep %s private. Move it to wiiu/apps/moonlight/keys/ on your SD card.\n",path);
+    fprintf(stderr, "Paired. Keep %s private. Move it to wiiu/apps/warpu/keys/ on your SD card.\n",path);
     return 0;
 }

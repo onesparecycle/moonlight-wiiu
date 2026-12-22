@@ -155,8 +155,9 @@ endif
 all: $(BUILD)
 
 dist: all
-	cp moonlight.conf dist/wiiu/apps/moonlight/moonlight-ng.conf.example
-	cp $(TARGET).wuhb dist/wiiu/apps/moonlight/warpu-rc3.2.wuhb
+	mkdir -p dist/wiiu/apps/warpu
+	cp warpu.conf dist/wiiu/apps/warpu/warpu.conf.example
+	cp $(TARGET).wuhb dist/wiiu/apps/warpu/warpu-rc3.2.wuhb
 #	cd dist; zip -FSr WarpU.zip wiiu
 
 $(BUILD):
