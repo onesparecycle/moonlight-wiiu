@@ -6,6 +6,12 @@ This is the console relay proposed in [Lichii's Wii U plan](https://github.com/M
 
 **Status** · The client has host-side tests for packets, control mapping, input isolation and reconnects. A complete run with Windows, Lichii and a physical Wii U is still pending. The PowerShell instructions below were checked against the pinned source. They apply to the Windows module. On macOS or Linux, first test ordinary Sunshine streaming. Emulator builds and their UDP input support need separate verification there.
 
+## Quick checklist for an existing Lichii setup
+
+- **On the PC**, make sure one game starts locally in Lichii. Create an isolated Handheld profile with the first DSU server pointing to the Wii U.
+- **In Sunshine**, add one application named `Switch - Lichii` with that profile and the path to your game. Keep Desktop.
+- **On Wii U**, connect to this PC and press **Right → A**. Check **L + R + Plus** for a DSU subscription. Use **B** to close the panel and test the controls.
+
 ## Two addresses, two jobs
 
 Use a trusted private LAN. Replace both example addresses with your own. A DHCP reservation for the Wii U keeps the emulator's controller mapping stable.
@@ -99,13 +105,28 @@ Get-Item -LiteralPath $exe, $cfg, $game -ErrorAction Stop
 
 Confirm the game opens on Sunshine's captured display, then close it normally. In Sunshine use the real, expanded paths. PowerShell variables such as `$cfg` have no meaning in the Sunshine command box.
 
-## 4. Enable the relay in WarpU
+## 4. Open the Switch library
 
-Use [client/warpu-switch.conf](client/warpu-switch.conf) as a reference. Back up `sd:/wiiu/apps/warpu/warpu.conf` and keep any working Desktop profile. A distinct named profile can target the same PC and use **Switch - Lichii** as the exact Sunshine app title. Use L/R on Home to change profiles.
+**Keep the normal Desktop profile on the Wii U.** Use the [wired example](client/warpu-wired.conf) if you need one. Choose Direct and leave `viewonly`, `disable_gamepad` and `dsu` false. Set `remote = no` for this wired setup. A saved numeric address or a resolved `.local` name must lead to the streaming computer's private IPv4 address.
 
-On Home press **+**, then **R** for Tuning. Select **Input route → DSU**, press **A** to try it, or **+** to save. Keep `viewonly = false`, `disable_gamepad = false`, `remote = no` and `dsu_motion = false` for the first run. Start **Switch - Lichii**. While streaming, DSU replaces the normal Moonlight controller, mouse and touch routes. Use the PC keyboard if a Windows dialog needs attention.
+1. Save your work and end the previous Sunshine app. Reconnect in WarpU. From the paired Home screen press **Right** on the D-pad or tap **Switch**. The library lists only Sunshine applications starting with the exact prefix `Switch - `. The prefix is hidden on the tiles. The example **Switch - Lichii** appears as **Lichii**.
+2. Check the DSU destination at the top. It is the Wii U's address. Copy it to Lichii's settings if needed. If the console cannot display an address, check the wired connection or DHCP reservation. An empty library shows setup instructions. Press **X** after adding a game.
+3. Pick a tile with the D-pad or touch. **L/R** moves between pages of six. **Y** shows setup and **B** goes back. Press **A** or tap **Play** to start. WarpU checks the app ID, name, pairing and active session again. If another app is active, save and close it normally on the PC, disconnect and reconnect.
+4. The launch temporarily uses DSU. WarpU does not send duplicate Moonlight gamepad, mouse or touch events. Use the PC keyboard for Windows dialogs. With a normal Direct profile, motion starts off. **Plus** in the library toggles experimental motion for this launch. It does not change `warpu.conf`.
+5. Press and release **L + R + Plus** in the game. **Waiting for DSU** means the console has no current subscription. **DSU subscribed** means the host requested controller reports. Verify actual input in the game. The indicator can return to waiting after five seconds without renewal.
+6. Choose **Disconnect** to leave the game running. To continue, reconnect, press **Right**, choose the **Running** tile and press **A** for **Resume**. Home's ordinary Resume uses your saved input route. To change titles, save and exit the old game first. The Switch library ignores automatic quit on disconnect. The quick menu's explicit **Quit host app** still closes it after confirmation and can lose unsaved progress.
+
+### More games and covers
+
+Add one application for each game using names like `Switch - Ocean Drive`. For a larger collection, follow [Give every Switch game a tile](lichii-apps.md). The optional helper reads a local directory or a list of files and writes a new review copy of your Sunshine application list. WarpU never needs your game files.
+
+Each idle tile shows the Sunshine app ID. To add your own cover, put a square PNG up to 1024 × 1024 in `sd:/wiiu/apps/warpu/artwork/<ID>.png`, for example `701.png`. Use the number shown by your own host. IDs can change after renaming an app and can collide across computers. Press **X** to reload games and pictures. Without a PNG, WarpU shows the first letter.
+
+**Optional shortcut for one game.** The [two-profile example](client/warpu-switch.conf) still works for fixed Desktop and Switch shortcuts selected with L/R on Home. Match the exact Sunshine app name. You can skip this file entirely when using the library.
 
 ## 5. Verify the return path
+
+After a normal disconnect run the [log inspector](verification.md). The **Switch / DSU** line covers the whole event log, even with a shorter frame window. Check subscriptions, expiries, reports sent and I/O errors. A missing total can mean a truncated log or a lost record. A sent report gives no proof of receipt.
 
 | Symptom | Check |
 | --- | --- |
@@ -118,4 +139,4 @@ On Home press **+**, then **R** for Tuning. Select **Input route → DSU**, pres
 
 Test the Nintendo face buttons by position. WarpU's A/B swap belongs to Direct input. This relay has no separate Switch Capture button or DSU rumble feedback. Hold **L + R + Minus** for 750 ms to disconnect. End the host app separately if you want to switch games.
 
-Only then try **DSU + motion**. The [WarpU mapper](../src/wiiu/dsu_pad.c) assumes turns per second and multiplies by 360. The [reviewed Lichii receiver](https://github.com/zortos293/Lichii/blob/fdc7cdaf/src/input_common/drivers/udp_client.cpp#L254-L267) applies a 1/312 gyro gain and rearranges axes. Measure a physical 90-degree turn around each axis before adjusting sensitivity. See the [sensor test](../tests/dsu_pad/README.md) and [relay diagnostics](../docs/relay.md).
+Only then try motion with **Plus** in the library. The [WarpU mapper](../src/wiiu/dsu_pad.c) assumes turns per second and multiplies by 360. The [reviewed Lichii receiver](https://github.com/zortos293/Lichii/blob/fdc7cdaf/src/input_common/drivers/udp_client.cpp#L254-L267) applies a 1/312 gyro gain and rearranges axes. Measure a physical 90-degree turn around each axis before adjusting sensitivity. See the [sensor test](../tests/dsu_pad/README.md) and [relay diagnostics](../docs/relay.md).

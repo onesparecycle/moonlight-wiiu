@@ -6,7 +6,7 @@ After [one game works with Lichii](switch.md), use the offline helper to prepare
 
 1. On the Windows host, save your game, close Lichii, end the Sunshine session and stop Sunshine. Locate the active `apps.json` in the same configuration folder as `sunshine.conf`. In a standard Windows installation, check `%ProgramFiles%\Sunshine\config`.
 2. Make a separate private backup of the entire configuration folder. Keep it outside the kit and away from synced folders. Application commands and environment variables may contain private information.
-3. Open PowerShell as your normal user in the extracted server kit root or the SD package's **Desktop** folder. The folder should contain `tools\lichii_apps.py`. Use Python 3.8 or later. No extra packages are required.
+3. Open PowerShell as your normal user in the extracted server kit root or the SD package's **Desktop** folder. With the standalone guide, create a folder named `tools` in your private working directory and save [lichii_apps.py](../tools/lichii_apps.py) there. The folder should contain `tools\lichii_apps.py`. Use Python 3.8 or later. No extra packages are required.
 4. Choose trusted, local game files you have already tested in Lichii. Use a short title for each. Ensure the Windows account that runs the games can read the executable, configuration and game files.
 
 Adjust these variables. Use a private, writable folder on a local drive for the new review file. The examples below assume the current folder meets those conditions.

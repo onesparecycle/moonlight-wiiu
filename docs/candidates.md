@@ -69,3 +69,28 @@ python3 tests/server/guide.py
 ```
 
 The browser tests use offline 390 and 1280 pixel viewports, validate local links, swap the PC and Wii U addresses, reject invalid inputs and compare each of the seven downloads with its template. These checks do not run the Windows commands, start a live Sunshine or Lichii session, or measure the GamePad.
+
+## WarpU RC3.3
+
+The Linux host suite passed 61 scripted session paths. Sixteen exercise the Switch library. The fixtures cover mixed application lists, a resolved local name, optional motion, DSU setup failure, loss of pairing, a competing session, a renamed game, a changed or duplicate ID, resume, return to Direct and preservation of the saved profile. The quick panel displays the live DSU lease. The UDP loopback test exercises subscription, expiry and renewed input. The log inspector distinguishes missing subscriptions from missing report totals and keeps the full relay history when the video window is shorter.
+
+The host renderer exercised 632 frames and checked 17,357 labels per pass. The instrumented run reached 99.65% of lines in menu.c and all 36 executable lines in switch_view.h. This is coverage of the simulated menu with a substitute font. The examples below use synthetic titles and network settings.
+
+![Switch library](switch.png)
+
+![Switch setup](switch-setup.png)
+
+![Subscription in Quick controls](switch-quick.png)
+
+Run the full suite with `bash tests/rc.sh`. Seven offline tests for the Windows helper use a simulated local drive. To recreate the standalone guides use Python 3 and Pandoc. For optional browser checks install Playwright for Python with Chromium. Use CHROMIUM to select a local browser executable.
+
+```sh
+python3 tools/server_guide.py WarpU-Server-Guide-RC3.3.html
+python3 tools/server_guide.py --switch WarpU-Switch-RC3.3.html
+python3 tests/server/guide.py
+python3 tests/server/check_mac.py
+```
+
+The guide tests verify internal navigation, address substitution and all downloadable files in offline mobile and desktop layouts. The Mac check exercises emulated browser input, release and reconnect, and channel separation in rendered Web Audio samples. These tests run without a microphone or external requests.
+
+Physical Wii U tests are pending. Test one [Mac Desktop session](../server/macos.md) on M1 and M5 separately, then test [Lichii on Windows](../server/switch.md). Verify playing and releasing controls, all four touch corners, saved progress, clean disconnect, recovery after closing Lichii, a second game and return to Desktop. Record any mismatch between subscription state and actual game input. Confirm the PowerShell helper and generated app list on the Windows host. Measure latency with a camera.

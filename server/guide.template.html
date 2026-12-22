@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
-<title>WarpU · Host setup guide</title>
+<title>WarpU · {{TITLE}}</title>
 <style>
 *{box-sizing:border-box}html{scroll-padding-top:72px}
 body{margin:0;background:#f0f5f8;color:#183748;font:17px/1.58 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow-wrap:anywhere}
@@ -34,20 +34,23 @@ button{cursor:pointer;border:none;background:#006f89;color:white;font:inherit;fo
 button:disabled,.save{display:none}.js .save{display:inline-block}.js .save:disabled{opacity:.55;cursor:default}
 .bar{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:12px}.bar h3{margin:0}
 article{margin-top:42px}
+figure{margin:24px auto;text-align:center}figure img{border-radius:16px;max-width:100%;height:auto;border:1px solid #d5e0e6}
+figcaption{font-size:.875em;color:#456173}a[download]{font-weight:680}
+#library{border-top:5px solid #3cafa9}
 footer{text-align:center;font-size:.9em;color:#3d6572;margin:30px 0}#extras{background:#e0f1f3}
 @media(max-width:740px){body{font-size:16px}.wrap{padding-inline:12px}.hero{grid-template-columns:1fr;padding:22px 18px;gap:20px}.hero h1{font-size:36px}.image{max-width:470px;width:100%}section{margin:15px 0;padding:20px 16px;border-radius:16px}nav a{font-size:14px;padding:6px 9px}nav .wrap{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;text-align:center;padding:5px 12px}nav a:last-child{margin-left:0}html{scroll-padding-top:95px}h1{font-size:27px}h2{font-size:22px}table,tbody,td,tr{display:block}tr{margin-bottom:13px;border:1px solid #cfe2e7;border-radius:10px;overflow:hidden}td{border:0;border-bottom:1px solid #d4e4ea;padding:9px 12px}td:first-child{background:#e6f4f8;color:#174e68;font-weight:650}td:last-child{border:0}thead{position:absolute;width:1px;height:1px;clip-path:inset(100%);overflow:hidden}td[data-title]::before{content:attr(data-title);display:block;text-transform:uppercase;letter-spacing:.08em;font-size:11px;font-weight:bold;color:#456173}pre{padding:13px;font-size:13px}}
 @media print{body{font-size:10pt;background:white}nav,button,form,.js .save{display:none}header{background:white}section{break-before:page;border:0;padding:0;margin:8px}article,tr{break-inside:avoid}pre,code{background:#eee;color:#111}h1,h2,h3{break-after:avoid}}
 </style></head>
 <body>
 <header><div class="wrap hero"><div>
-<div class="brand"><img src="{{ICON}}" alt="">WarpU <span>RC3.2.1 / HOST GUIDE</span></div>
-<h1>Get a game onto<br>your GamePad.</h1>
-<p>Set up Sunshine, pair your Wii U and test a wired 480p60 stream. Add a dedicated Lichii profile when the desktop works.</p>
-</div><img class="image" src="{{SCREEN}}" alt="WarpU computer picker with example hosts"></div></header>
+<div class="brand"><img src="{{ICON}}" alt="">WarpU <span>RC3.3 / {{BADGE}}</span></div>
+<h1>{{HEADLINE}}</h1>
+<p>{{LEAD}}</p>
+</div><img class="image" src="{{SCREEN}}" alt="{{ALT}}"></div></header>
 <nav aria-label="Guide"><div class="wrap">{{NAV}}<a href="#profiles">Get configs</a></div></nav>
 <main class="wrap">
 {{CHAPTERS}}
-<section id="profiles"><span class="num">06</span><h1>Prepare the profiles</h1>
+<section id="profiles"><span class="num">{{NUMBER}}</span><h1>Prepare the profiles</h1>
 <p>Use the actual wired addresses below. Only the computer address goes into the Wii U file. The console address goes into the DSU setting on the PC. Changing the addresses also updates the Switch instructions, including the PowerShell and INI examples.</p>
 <noscript>These are static examples. Replace both addresses manually. Open in a browser with JavaScript to customize and save them.</noscript>
 <form id="builder" autocomplete="off" hidden>
@@ -56,12 +59,12 @@ footer{text-align:center;font-size:.9em;color:#3d6572;margin:30px 0}#extras{back
 <output id="result" aria-live="polite"></output>
 </form>
 <p>This page works offline. It sends nothing and keeps your entries in this tab only. Saved files contain the addresses you choose. Windows paths in the Lichii JSON are examples. Replace them before use.</p>
-<p>Read the <a href="#start">file placement table</a> before applying any changes. Preserve existing settings, applications and keys. Save only one encoder fragment and one client example.</p>
+<p>Read the <a href="#{{FIRST}}">setup instructions</a> before applying any changes. Preserve existing settings, applications and keys. Save only one encoder fragment and one client example.</p>
 {{FILES}}
 </section>
 <section id="extras"><h1>Technical reference</h1><p><a href="#discovery">Computer picker</a> · <a href="#wake">Wake</a> · <a href="#telemetry">Logs</a> · <a href="#sensors">Sensor tests</a> · <a href="#mapping">DSU code</a></p></section>
 {{EXTRA}}
-<footer>WarpU · RC3.2.1 &nbsp; / &nbsp; Host guide · Hardware testing pending</footer>
+<footer>WarpU · RC3.3 &nbsp; / &nbsp; Host guide · Hardware testing pending</footer>
 </main>
 <script>
 'use strict';

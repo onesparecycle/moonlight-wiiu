@@ -8,13 +8,13 @@ WarpU streams games and applications from a PC or Mac to a Wii U running Aroma. 
 
 Our mission is **best-in-class streaming for the best console**. Yes, we mean the Wii U. The first test is simple to describe and hard to pass. Pick a computer without typing its address, play at a steady 854 × 480 at 60 FPS, then put the GamePad down and come back to the same game.
 
-**RC3.2.1 is a hardware test build.** The host tests pass. Sustained frame pacing and button-to-screen latency still need measurements on a real Wii U.
+**RC3.3 is a hardware test build.** The host tests pass. Sustained frame pacing and button-to-screen latency still need measurements on a real Wii U.
 
-[Install the WUHB](releases/WarpU-RC3.2.1/warpu-rc3.2.1.wuhb) · [Upgrade safely](docs/migration.md) · [Settings](warpu.conf) · [Set up Sunshine](server/README.md) · [Switch via Lichii](server/switch.md) · [Credits and licenses](CREDITS.md)
+[Install the WUHB](releases/WarpU-RC3.3/warpu-rc3.3.wuhb) · [Upgrade safely](docs/migration.md) · [Settings](warpu.conf) · [Set up Sunshine](server/README.md) · [Switch via Lichii](server/switch.md) · [Credits and licenses](CREDITS.md)
 
 ![Choose a Sunshine computer in WarpU](docs/computers.png)
 
-The SD package and server kit include **WarpU-Server-Guide-RC3.2.1.html**. Open it in your browser and choose **Get configs** to fill in the two LAN addresses locally. You can also [build and test the guide](docs/candidates.md#warpu-rc321).
+The SD package and server kit include **WarpU-Server-Guide-RC3.3.html**. Open it in your browser and choose **Get configs** to fill in the two LAN addresses locally. You can also [build and test the guide](docs/candidates.md#warpu-rc33).
 
 ## From a cold start to a game
 
@@ -23,15 +23,23 @@ The SD package and server kit include **WarpU-Server-Guide-RC3.2.1.html**. Open 
 3. When prompted, press **A** to pair and enter the PIN in Sunshine. **X** on Home lists applications. Pick one and press **−** on Home to save the profile to `warpu.conf`. Press **A** to play or resume.
 4. During play, press **L + R + Plus**, then release. The quick panel can hide the overlay, adjust local volume or disconnect while leaving the game running. Hold **L + R + Minus** for 750 ms for the disconnect shortcut. Exit normally before removing the SD card.
 
+## Mac with a virtual controller and system audio
+
+On M1 or M5 with macOS 15 or later, use the [matched Sunshine and Virtual HID Broker builds](server/macos.md). Both are pre-releases. The broker requires a license. Use **Direct** in WarpU, enable the Xbox Series profile and leave Sunshine's Audio Sink blank for the Mac stereo mix. Try the [local controller and stereo check](server/check-mac.html) on the Mac during a Desktop session.
+
 ## Playing Switch games through Lichii
 
-The Switch relay lives in WarpU. A Windows PC runs Lichii and Sunshine. The Wii U displays the stream and sends the GamePad buttons, sticks, touch and optional motion back to Lichii over DSU. You can keep a normal desktop profile and a Switch profile on the same PC. Switch them with L/R on Home. [Set up the relay](server/switch.md) · [Two-profile example](server/client/warpu-switch.conf)
+**Connect to a paired Windows PC, then press Right on Home.** Each Sunshine app named `Switch - <title>` gets a tile. Pick a game and press **A**. Lichii runs the game on the PC, Sunshine carries picture and sound, and WarpU sends buttons, sticks, touch and optional motion directly to Lichii over DSU. Your Desktop profile stays intact. A physical Nintendo Switch is not involved.
+
+![Switch library with sample titles on the host renderer](docs/switch.png)
+
+**Y** shows the DSU setup. **L + R + Plus** checks the subscription during play. To resume, reconnect and choose the running tile in Switch. [Set up one game](server/switch.md) · [Add a collection](server/lichii-apps.md) · [Troubleshoot controls](docs/relay.md)
 
 ## What we changed
 
 | On the couch | Under the hood |
 | --- | --- |
-| Select a computer by name | RC3.2 browses Sunshine for 2.5 seconds using Bonjour. The client can resolve a saved `.local` name again after a DHCP change. No discovery task runs during a game. [Details and limits](docs/computers.md) |
+| Select a computer by name | WarpU browses Sunshine for 2.5 seconds using Bonjour. The client can resolve a saved `.local` name again after a DHCP change. No discovery task runs during a game. [Details and limits](docs/computers.md) |
 | Enter an address without fighting a keyboard | Tilt the left stick to spin an octet. Hold ZL or ZR to accelerate. Tap a suggestion, drag a wheel, or open the keypad with Plus. On the host keyboard, R adds `.local`. [Reusable controls](docs/ip-editor.md) |
 | Keep up to eight computers | Save an app, preset and protocol per host. Use L/R on Home to switch. ZL sends a [wake packet](docs/wake.md) when a host has supplied a usable MAC. [Profiles](docs/profiles.md) |
 | Know what went wrong when a game stutters | The overlay and SD logs separate network loss, frame recovery, decoding, presentation and audio. The code also handles missing decoder callbacks, late disconnects and canceled startup. [Test plan](docs/hardware.md) |
