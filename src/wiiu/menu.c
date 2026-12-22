@@ -296,12 +296,33 @@ static void apply_host(PCONFIGURATION c, const char *address)
         notice("Enter a valid host name or IPv4 address.", true);
         return;
     }
-    char *new_host = strdup(address);
-    if (!new_host) { notice("Out of memory.", true); page = HOME; return; }
-    if (!c->host_count) { c->host_count = 1; c->host_index = 0; }
-    snprintf(c->hosts[c->host_index], sizeof(c->hosts[0]), "%s", address);
-    free(c->address);
-    c->address = new_host;
+    // A suggested host may have its own protocol and credentials. Switching
+    // must not replace the address in the old slot. Prefer the active slot
+    // if two profiles intentionally share an address.
+    int match=-1;
+    for (int i=0; i<c->host_count; ++i) {
+        if (strcasecmp(address,c->hosts[i])) continue;
+        if (match<0 || i==c->host_index) match=i;
+    }
+    int target=match>=0 ? match : c->host_index;
+    if (c->profiles.sectioned && c->host_count && c->profiles.hosts[target].protocol==HOST_STEAM) {
+        uint8_t ip[4];
+        if (!ip_parse(address,ip) || ip_classify(&editor.net,ip)!=IP_PRIVATE) {
+            notice("Steam profiles need a private IPv4 address. The host was left unchanged.",true);
+            page=HOME;
+            return;
+        }
+    }
+    if (match>=0) {
+        if (!config_select_host(c,match)) { notice("Cannot select this host.",true); page=HOME; return; }
+    } else {
+        char *new_host = strdup(address);
+        if (!new_host) { notice("Out of memory.", true); page = HOME; return; }
+        if (!c->host_count) { c->host_count = 1; c->host_index = 0; }
+        snprintf(c->hosts[c->host_index], sizeof(c->hosts[0]), "%s", address);
+        free(c->address);
+        c->address = new_host;
+    }
     page = HOME;
     unsaved = true;
     notice("", false);

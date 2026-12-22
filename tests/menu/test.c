@@ -159,6 +159,7 @@ int main(int argc,char **argv) {
     shot("steam-profile");
     KEY(A); assert(state==STATE_START_STEAM);
     state=STATE_DISCONNECTED; KEY(ZR); assert(state==STATE_CONNECTING);
+    saved_profile_flow();
     quick_reset(false,true);
     uint32_t chord=VPAD_BUTTON_L|VPAD_BUTTON_R|VPAD_BUTTON_PLUS;
     assert(quick_input(chord,chord) && quick_input(0,0));

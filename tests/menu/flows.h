@@ -327,3 +327,46 @@ static void address_flows(void) {
     c=original; mock_net=(IpNetwork){0};
     dirty=true; press(0);
 }
+
+static void saved_profile_flow(void)
+{
+    // A LAN hint can point at a different protocol. It must select the
+    // configured profile and preserve all stored addresses, even after save.
+    menu_close();
+    state=STATE_DISCONNECTED;
+    c.host_count=3;
+    c.host_index=0;
+    c.profiles.sectioned=true;
+    free(c.address);
+    c.address=strdup("192.168.10.31");
+    strcpy(c.hosts[0],c.address);
+    strcpy(c.hosts[1],"192.168.10.40");
+    strcpy(c.hosts[2],"pc.home.arpa");
+    const char *ids[]={"work","play","lab"};
+    for (int i=0;i<3;i++) strcpy(c.profiles.hosts[i].id,ids[i]);
+    c.profiles.hosts[0].protocol=HOST_SUNSHINE;
+    c.profiles.hosts[1].protocol=HOST_STEAM;
+    c.profiles.hosts[2].protocol=HOST_SUNSHINE;
+    strcpy(c.profiles.hosts[2].app,"Lab desktop");
+    mock_net=(IpNetwork){{192,168,10,100},{255,255,255,0}};
+    KEY(Y); assert(editor.hints[0].source==IP_SAVED);
+    KEY(Y); assert(editor.wheel.octet[3]==40);
+    fail_alloc=true; KEY(A); fail_alloc=false;
+    assert(is_error && !c.host_index && !strcmp(c.address,"192.168.10.31"));
+    KEY(Y); KEY(Y); KEY(A);
+    assert(c.host_index==1 && state==STATE_START_STEAM);
+    assert(!strcmp(c.hosts[0],"192.168.10.31"));
+    state=STATE_DISCONNECTED; KEY(Y); KEY(X);
+    strcpy(host_text,"wrong.test"); KEY(A);
+    assert(page==HOME && is_error && !strcmp(c.address,"192.168.10.40"));
+    assert(state==STATE_DISCONNECTED && c.host_index==1);
+    KEY(Y); KEY(X); KEY(MINUS); KEY(PLUS);
+    assert(!strcmp(host_text,"pc.home.arpa"));
+    KEY(A); assert(c.host_index==2 && state==STATE_CONNECTING);
+    assert(!strcmp(c.app,"Lab desktop"));
+    assert(!strcmp(c.hosts[1],"192.168.10.40"));
+    state=STATE_DISCONNECTED; KEY(MINUS); assert(!is_error);
+    free(c.address); free(c.app); config_parse(0,NULL,&c);
+    assert(c.host_index==2 && !strcmp(c.hosts[0],"192.168.10.31"));
+    assert(!strcmp(c.hosts[1],"192.168.10.40") && !strcmp(c.hosts[2],"pc.home.arpa"));
+}
