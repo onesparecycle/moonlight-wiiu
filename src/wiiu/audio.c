@@ -28,6 +28,7 @@
 
 static OpusMSDecoder* decoder;
 static short* pcmBuffer;
+static bool primed;
 static int samplesPerFrame;
 static SDL_AudioDeviceID dev;
 static int channelCount;
@@ -66,6 +67,7 @@ static int sdl_renderer_init(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURA
     return -1;
   }
 
+  primed = false;
   bytesPerSecond = have.freq * have.channels * sizeof(short);
   queueLimit = (uint64_t)bytesPerSecond * media_config.audio_queue_ms / 1000;
   // A tiny cap combined with a large SDL period would cause constant starvation.
@@ -102,14 +104,17 @@ static void sdl_renderer_decode_and_play_sample(char* data, int length) {
   if (decodeLen > 0) {
     uint32_t bytes = decodeLen * channelCount * sizeof(short);
     uint32_t queued = SDL_GetQueuedAudioSize(dev);
+    if (primed && !queued) metrics_event("audio_queue_empty", 1);
     // Always decode Opus to keep predictor state. Drop only the surplus PCM
     // packet rather than emptying the device queue and causing an underrun.
     bool trimmed = queueLimit && queued + bytes > queueLimit;
     if (!trimmed) {
       if (SDL_QueueAudio(dev, pcmBuffer, bytes) != 0)
         metrics_event("sdl_queue_error", 1);
-      else
+      else {
+        primed = true;
         queued += bytes;
+      }
     }
     metrics_audio((uint64_t)queued * 1000 / bytesPerSecond, trimmed);
   } else {

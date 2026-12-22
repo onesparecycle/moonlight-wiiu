@@ -22,7 +22,7 @@ REGIONS = [
     ("wiiu.c", "wiiu_media_config_t media_config", "void wiiu_stream_init"),
     ("wiiu.c", "static yuv_texture_t* take_oldest", "static void draw_video"),
     ("wiiu.c", "void wiiu_stream_draw(void)", "void wiiu_stream_fini"),
-    ("decode.c", "#define DECODER_BUFFER_SIZE", "static void frame_callback"),
+    ("decode.c", "#define DECODER_BUFFER_SIZE", "static bool createYUVTextures"),
     ("decode.c", "static int wiiu_decoder_submit_decode_unit", "DECODER_RENDERER_CALLBACKS decoder_callbacks_wiiu"),
     ("input.c", "static atomic_uint rumbleCommand", "static short probe_slots"),
     ("audio.c", "static short* pcmBuffer", "static void sdl_renderer_cleanup(void);"),

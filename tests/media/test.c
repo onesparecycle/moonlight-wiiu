@@ -12,7 +12,7 @@
 
 // The test runner includes the actual production functions at client.inc.
 // Mocked API calls make the order of decoder, renderer and input steps explicit.
-typedef struct { struct { void *image; } surface; } GX2Texture;
+typedef struct { struct { void *image; unsigned width, height, pitch; } surface; } GX2Texture;
 typedef int OSFastMutex;
 typedef int OSEvent;
 typedef int SDL_AudioDeviceID;
@@ -54,7 +54,24 @@ uint64_t LiGetMillis(void) { return now; }
 static void metrics_decode(PDECODE_UNIT du, uint64_t m, uint64_t u, int s) { status = s; }
 static void metrics_present(uint32_t frame, uint64_t start, uint64_t ready) { lastFrame = frame; }
 static void metrics_audio(uint32_t ms, bool trimmed) { audioMs = ms; audioTrims += trimmed; }
-static int H264DECExecute(void *d, void *b) { return decoderRc; }
+typedef struct { int status, width, height, nextLine; void *framebuffer; } H264DecodeResult;
+typedef struct { int frameCount; H264DecodeResult **decodeResults; } H264DecodeOutput;
+static void frame_callback(H264DecodeOutput*);
+static int outputMode, pending;
+int LiGetPendingVideoFrames(void) { return pending; }
+static int H264DECExecute(void *d, void *b) {
+  H264DecodeResult r = {100, 864, 480, 1024, b}, *results[] = {&r};
+  H264DecodeOutput out = {1,results};
+  if (outputMode == 1) return 0;
+  if (outputMode == 2) out.frameCount = 0;
+  if (outputMode == 3) r.framebuffer = d;
+  if (outputMode == 4) r.width = 1920;
+  if (outputMode == 5) r.nextLine = 512;
+  if (outputMode == 6) out.decodeResults = NULL;
+  if (outputMode == 7) frame_callback(&out);
+  frame_callback(&out);
+  return decoderRc;
+}
 static int H264DECSetBitstream(void *d, uint8_t *b, int len, int z) { return 0; }
 int LiSendMultiControllerEvent(short c, short m, int flags, unsigned char l, unsigned char r,
                                short x, short y, short u, short v)
@@ -120,6 +137,12 @@ static void test_input(void)
   now += 50;
   send_pad(0, 0, 0, 0, 0, 0, 0, 0);
   assert(sent == 3);
+  assert(!pad_timed_out(true, 1000));
+  assert(!pad_timed_out(false, 1099));
+  assert(pad_timed_out(false, 1100));
+  assert(!pad_timed_out(false, 1120));
+  assert(!pad_timed_out(true, 1200));
+  assert(pad_timed_out(false, 1301));
   assert(!request_exit(4, true, false));
   now += 2999;
   assert(!request_exit(4, true, false));
@@ -176,6 +199,12 @@ static void test_presentation(void)
 
 static void test_decode(void)
 {
+  for (int i = 0; i < NUM_BUFFERS; ++i) {
+    textures[i].yTex.surface.image = textures + i;
+    textures[i].yTex.surface.width = 854;
+    textures[i].yTex.surface.height = 480;
+    textures[i].yTex.surface.pitch = 1024;
+  }
   decodebuffer = malloc(DECODER_BUFFER_SIZE + 64);
   LENTRY entry = {.length = DECODER_BUFFER_SIZE, .data = calloc(1, DECODER_BUFFER_SIZE)};
   DECODE_UNIT du = {.fullLength = DECODER_BUFFER_SIZE + 1, .bufferList = &entry};
@@ -191,6 +220,26 @@ static void test_decode(void)
   assert(wiiu_decoder_submit_decode_unit(&du) == DR_NEED_IDR && status == 2);
   assert(!readyCount);
   decoderRc = 0;
+  for (outputMode = 1; outputMode <= 7; ++outputMode) {
+    assert(wiiu_decoder_submit_decode_unit(&du) == DR_NEED_IDR && status == 2);
+    assert(!readyCount);
+    for (unsigned i = 0; i < NUM_BUFFERS; i++) assert(!textures[i].in_use);
+  }
+  outputMode = 0;
+  pending = 3;
+  wiiu_backlog_ms = 50;
+  now = 4000;
+  du.enqueueTimeMs = now - 60;
+  for (int i = 0; i < 10; ++i) {
+    if (i == 2) {
+      assert(wiiu_decoder_submit_decode_unit(&du) == DR_NEED_IDR && status == 3);
+    } else {
+      du.frameType = i == 3 ? FRAME_TYPE_IDR : FRAME_TYPE_PFRAME;
+      assert(wiiu_decoder_submit_decode_unit(&du) == DR_OK);
+      wiiu_release_texture(take_oldest());
+    }
+  }
+  wiiu_backlog_ms = 0;
   for (int latest = 0; latest <= 1; latest++) {
     wiiu_reset_frames();
     media_config.latest_frame = latest;

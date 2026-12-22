@@ -89,6 +89,25 @@ static exit_timers_t exitTimers[5];
 static int kpadSlot[4];
 static short activeMask;
 static uint64_t nextProbe;
+int wiiu_adaptive_poll;
+static uint64_t fresh_at, fast_until;
+static bool pad_live;
+
+static bool pad_timed_out(bool fresh, uint64_t now)
+{
+  if (fresh) {
+    if (pad_live && now - fresh_at > 25)
+      metrics_event("pad_gap_ms", (int)(now - fresh_at));
+    fresh_at = now;
+    pad_live = true;
+  } else if (pad_live && now - fresh_at >= 100) {
+    pad_live = false;
+    exitTimers[0] = (exit_timers_t){0};
+    metrics_event("pad_release_ms", (int)(now - fresh_at));
+    return true;
+  }
+  return false;
+}
 
 static bool request_exit(unsigned channel, bool home, bool chord)
 {
@@ -260,6 +279,18 @@ void wiiu_input_update(void) {
   VPADReadError err;
   bool fresh = VPADRead(VPAD_CHAN_0, &vpad, 1, &err) > 0 && err == VPAD_READ_SUCCESS;
   metrics_input(fresh);
+  if (pad_timed_out(fresh, millis()) && !steam_owner && !relay &&
+      !disable_gamepad && !media_config.viewonly) {
+    send_pad(0, 0, 0, 0, 0, 0, 0, 0);
+    if (mouse_mode != MOUSE_MODE_RELATIVE)
+      wiiu_direct_touch(mouse_mode, pointer_slop, false, false, 0, 0);
+    lastTouched = 0;
+    touchDownMillis = 0;
+  }
+  if (fresh && wiiu_adaptive_poll && (vpad.hold || vpad.tpNormal.touched ||
+      vpad.leftStick.x != 0 || vpad.leftStick.y != 0 ||
+      vpad.rightStick.x != 0 || vpad.rightStick.y != 0))
+    fast_until = millis() + 500;
   if (fresh) {
     const uint32_t combo = VPAD_BUTTON_L | VPAD_BUTTON_R | VPAD_BUTTON_MINUS;
     if (request_exit(0, vpad.hold & VPAD_BUTTON_HOME, (vpad.hold & combo) == combo))
@@ -490,10 +521,12 @@ static int input_thread_proc(int argc, const char **argv)
 {
   // Keep reads, touch processing, network and metrics calls on our worker,
   // outside alarm callbacks. Skip missed deadlines rather than burst polling.
-  OSTime period = OSMillisecondsToTicks(media_config.input_poll_ms);
+  const int base_ms = media_config.input_poll_ms;
   OSTime deadline = OSGetSystemTime();
   while (thread_running) {
     wiiu_input_update();
+    bool fast = wiiu_adaptive_poll && base_ms > 4 && millis() < fast_until;
+    OSTime period = OSMillisecondsToTicks(fast ? 4 : base_ms);
     deadline += period;
     OSTime now = OSGetSystemTime();
     if (deadline <= now)
@@ -508,6 +541,8 @@ void start_input_thread(void)
   memset(snapshots, 0, sizeof(snapshots));
   memset(exitTimers, 0, sizeof(exitTimers));
   nextProbe = activeMask = 0;
+  fast_until = 0;
+  pad_live = false;
   lastTouched = 0;
   wiiu_direct_touch_reset();
   touchDownMillis = 0;

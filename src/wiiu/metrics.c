@@ -272,6 +272,8 @@ static void consume(Logs *log, Window *w, const Sample *s)
       } else if (s->status == 1) {
         w->oversized++;
         event(log, s->us, "oversize_bytes", s->bytes);
+      } else if (s->status == 3) {
+        event(log, s->us, "backlog_resync_frame", s->frame);
       } else {
         w->errors++;
         event(log, s->us, "decoder_error_frame", s->frame);
@@ -321,9 +323,12 @@ static void summarize(Logs *log, Window *w, uint64_t now, uint64_t span, bool do
       w->audio_peak, w->trims, polls, fresh, lost);
   }
   if (done) event(log, now, "stop", 0);
+  uint64_t before_flush = metrics_us();
   flush_log(log, &log->summary, done);
   flush_log(log, &log->events, done);
   flush_log(log, &log->frames, done);
+  if (!done && log->events)
+    event(log, now, "sd_flush_us", (int)(metrics_us() - before_flush));
   if (done || !session.overlay || !span) return;
 
   unsigned fps = ((uint64_t)w->render.n * 1000000 + span / 2) / span;

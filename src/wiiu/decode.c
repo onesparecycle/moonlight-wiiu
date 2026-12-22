@@ -28,7 +28,65 @@ static void* decoder;
 static uint8_t* decodebuffer;
 static bool opened, begun;
 
-static void frame_callback(H264DecodeOutput *output) { }
+int wiiu_backlog_ms;
+static unsigned late_streak;
+static uint64_t cooldown_until;
+static bool logged_layout;
+static struct {
+  int calls, width, height, pitch, status;
+  void *image;
+} picture;
+
+// OUTPUT_PER_FRAME is required below. The SDK owns result pointers and may
+// recycle them immediately on return, so copy only the fields we consume.
+static void frame_callback(H264DecodeOutput *output)
+{
+  ++picture.calls;
+  if (!output || output->frameCount != 1 || !output->decodeResults ||
+      !output->decodeResults[0]) return;
+  const H264DecodeResult *result = output->decodeResults[0];
+  picture.image = result->framebuffer;
+  picture.width = result->width;
+  picture.height = result->height;
+  picture.pitch = result->nextLine;
+  picture.status = result->status;
+}
+
+static bool confirmed_picture(const GX2Texture *y)
+{
+  if (picture.calls != 1 || !picture.image || picture.image != y->surface.image)
+    return false;
+  if (!logged_layout) {
+    metrics_event("output_width", picture.width);
+    metrics_event("output_height", picture.height);
+    metrics_event("output_stride", picture.pitch);
+    metrics_event("output_status", picture.status);
+    metrics_event("gx2_pitch", y->surface.pitch);
+    logged_layout = true;
+  }
+  // Accept both visible and macroblock-rounded sizes. Some decoders
+  // leave nextLine unset. Do not treat status as a boolean error code.
+  return picture.width >= (int)y->surface.width &&
+         picture.width <= (int)((y->surface.width + 15u) & ~15u) &&
+         picture.height > (int)y->surface.height - 16 &&
+         picture.height <= (int)y->surface.height &&
+         (!picture.pitch || picture.pitch == (int)y->surface.pitch);
+}
+
+static bool should_resync(PDECODE_UNIT du, uint64_t now)
+{
+  if (!wiiu_backlog_ms || du->frameType != FRAME_TYPE_PFRAME ||
+      now < cooldown_until || !du->enqueueTimeMs || now < du->enqueueTimeMs ||
+      now - du->enqueueTimeMs < (unsigned)wiiu_backlog_ms ||
+      LiGetPendingVideoFrames() < 2) {
+    late_streak = 0;
+    return false;
+  }
+  if (++late_streak < 3) return false;
+  late_streak = 0;
+  cooldown_until = now + 1000;
+  return true;
+}
 
 static bool createYUVTextures(GX2Texture* yPlane, GX2Texture* uvPlane, uint32_t width, uint32_t height)
 {
@@ -108,6 +166,8 @@ static int wiiu_decoder_setup(int videoFormat, int width, int height, int redraw
   }
 
   wiiu_reset_frames();
+  cooldown_until = late_streak = 0;
+  logged_layout = false;
   int res = -1;
   decoder = memalign(H264_MEM_ALIGNMENT, H264_MEM_REQUIREMENT);
   decodebuffer = memalign(H264_MEM_ALIGNMENT, DECODER_BUFFER_SIZE + 64);
@@ -166,6 +226,11 @@ static int wiiu_decoder_submit_decode_unit(PDECODE_UNIT du) {
     return DR_NEED_IDR;
   }
 
+  if (should_resync(du, start_ms)) {
+    // Let common-c flush its queue and recover references at the next IDR.
+    metrics_decode(du, start_ms, start_us, 3);
+    return DR_NEED_IDR;
+  }
   int length = 0;
   for (PLENTRY entry = du->bufferList; entry; entry = entry->next) {
     if (entry->length <= 0 || !entry->data || entry->length > DECODER_BUFFER_SIZE - length)
@@ -188,6 +253,7 @@ static int wiiu_decoder_submit_decode_unit(PDECODE_UNIT du) {
     metrics_event("no_free_texture", 1);
     goto failed;
   }
+  memset(&picture, 0, sizeof picture);
   res = H264DECExecute(decoder, tex->yTex.surface.image);
   // Some successful executions return a low-byte status. Treat known
   // malformed parameter sets and slice headers as recoverable decoder errors.
@@ -198,6 +264,11 @@ static int wiiu_decoder_submit_decode_unit(PDECODE_UNIT du) {
     goto failed;
   }
 
+  if (!confirmed_picture(&tex->yTex)) {
+    wiiu_release_texture(tex);
+    metrics_event("unconfirmed_output", picture.calls);
+    goto failed;
+  }
   tex->frame_number = du->frameNumber;
   metrics_decode(du, start_ms, start_us, 0);
   wiiu_queue_frame(tex);
