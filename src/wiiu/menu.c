@@ -9,14 +9,15 @@
 #include <vpad/input.h>
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
-#define TAG 0x7CE6D1
-#define BASE 0x0B101B
-#define CARD 0x172339
-#define INK 0xF3F7FF
-#define MUTED 0xADBDD5
-#define WARNING 0xFFB495
-#define HILITE 0x233D50
-#define EDGE 0x2F425D
+#define TAG     0x7AF2DC
+#define BASE    0x0B101B
+#define CARD    0x17253E
+#define INK     0xF5F8FF
+#define MUTED   0xB6C7E4
+#define WARNING 0xFFC29A
+#define HILITE  0x223F57
+#define EDGE    0x304462
+#define LILAC   0xC4BDFF
 
 static enum { HOME, OPTIONS, ADDRESS, APPS } page;
 static int row, octet[4], cursor, app_count, app_index;
@@ -41,50 +42,160 @@ static void label(int x, int y, int size, int width, unsigned color,
     Font_Label(x, y, size, width, color, text);
 }
 
+static void centered(int x, int y, int size, int width, unsigned color, const char *text)
+{
+    int spare = width - Font_TextWidth(size, text);
+    Font_Label(x + (spare > 0 ? spare / 2 : 0), y, size, width, color, text);
+}
+
+// Keep the actionable part of a diagnostic visible on the GamePad. The
+// connection callbacks sometimes use a newline between problem and remedy.
+static void paragraph(int x, int y, int size, int width, unsigned color, const char *text)
+{
+    char line[sizeof(message_buffer)];
+    snprintf(line, sizeof(line), "%s", text);
+    for (char *p = line; *p; ++p)
+        if (*p == '\n' || *p == '\r') *p = ' ';
+    size_t fit = Font_Fit(size, width, line);
+    if (!fit || !line[fit]) {
+        Font_Label(x, y, size, width, color, line);
+        return;
+    }
+    size_t split = fit;
+    while (split && line[split] != ' ') --split;
+    if (!split) split = fit;
+    char saved = line[split];
+    line[split] = 0;
+    Font_Label(x, y, size, width, color, line);
+    line[split] = saved;
+    while (line[split] == ' ') ++split;
+    Font_Label(x, y + size + 8, size, width, color, line + split);
+}
+
+static void star(int x, int y, int r)
+{
+    Font_Box(x-r, y-1, r*2, 3, 1, TAG);
+    Font_Box(x-1, y-r, 3, r*2, 1, TAG);
+    Font_Box(x-3, y-3, 7, 7, 3, TAG);
+}
+
 static void header(const char *section)
 {
     Font_BeginCanvas();
     Font_Box(0, 0, 1280, 720, 0, BASE);
-    // Crescent and two stars. Keep all content inside the TV safe area.
-    Font_Box(61, 43, 46, 46, 23, TAG);
-    Font_Box(76, 35, 40, 40, 20, BASE);
-    Font_Box(99, 46, 9, 9, 4, TAG);
-    Font_Box(114, 62, 5, 5, 2, TAG);
-    label(137, 79, 37, 300, INK, "Moonlight");
-    label(441, 77, 26, 510, MUTED, "%s", section);
-    label(1017, 77, 24, 200, MUTED, "Wii U   %s", VERSION_STRING);
-    Font_Box(62, 110, 1156, 2, 0, EDGE);
+    Font_Box(62, 42, 48, 48, 24, TAG);
+    Font_Box(77, 34, 41, 41, 20, BASE);
+    star(105, 53, 8);
+    label(132, 79, 37, 220, INK, "Moonlight");
+    Font_Box(350, 47, 134, 38, 10, CARD);
+    centered(350, 74, 23, 134, TAG, "ULTIMATE");
+    Font_Box(516, 48, 2, 36, 0, EDGE);
+    label(550, 77, 30, 476, MUTED, "%s", section);
+    label(1034, 76, 25, 184, MUTED, "Wii U   %s", VERSION_STRING);
 }
 
-static void footer(const char *hint)
+struct key_hint { const char *key, *action; };
+
+static void footer(const struct key_hint *hints, int count)
 {
-    Font_Box(62, 615, 1156, 2, 0, EDGE);
-    label(64, 668, 27, 1154, INK, "%s", hint);
+    Font_Box(62, 614, 1156, 2, 0, EDGE);
+    int size = 27, total, key_width[count], text_width[count];
+    do {
+        total = 0;
+        for (int i = 0; i < count; ++i) {
+            key_width[i] = Font_TextWidth(size, hints[i].key) + 22;
+            if (key_width[i] < 44) key_width[i] = 44;
+            text_width[i] = Font_TextWidth(size, hints[i].action);
+            total += key_width[i] + 11 + text_width[i];
+        }
+        if (total + (count-1)*18 <= 1156 || size <= 22) break;
+        --size;
+    } while (true);
+    int gap = count > 1 ? (1156-total)/(count-1) : 0;
+    if (gap > 55) gap = 55;
+    int x = 62;
+    for (int i = 0; i < count; ++i) {
+        bool primary = !strcmp(hints[i].key, "A");
+        Font_Box(x, 636, key_width[i], 44, key_width[i] == 44 ? 22 : 11, primary ? TAG : EDGE);
+        centered(x, 658+size/3, size, key_width[i], primary ? BASE : INK, hints[i].key);
+        x += key_width[i] + 11;
+        Font_Label(x, 658+size/3, size, text_width[i], INK, hints[i].action);
+        x += text_width[i] + gap;
+    }
     Font_EndCanvas();
+}
+
+static void caption(const char *hint)
+{
+    Font_Box(62, 614, 1156, 2, 0, EDGE);
+    label(64, 667, 27, 1154, MUTED, "%s", hint);
+    Font_EndCanvas();
+}
+
+// A layered moonrise drawn once per dirty menu, using the existing CPU canvas.
+static void landscape(void)
+{
+    Font_Box(62, 120, 1156, 250, 24, CARD);
+    for (int i = 0; i < 560; ++i) {
+        unsigned sky = ((23 + 43*i/560) << 16) | ((37 + 42*i/560) << 8) | (62 + 92*i/560);
+        Font_Box(634+i, 120, 1, 250, 0, sky);
+    }
+    Font_Box(1170, 120, 48, 250, 24, 0x424F9A);
+    Font_Box(935, 131, 203, 203, 101, 0x495FA6);
+    Font_Box(955, 151, 163, 163, 81, 0x627BCD);
+    Font_Box(974, 170, 125, 125, 62, 0xDAE9FF);
+    star(839, 190, 9);
+    star(1150, 161, 6);
+    star(914, 236, 5);
+    for (int i = 1; i < 21; ++i) {
+        int x = 798 + i*47%386;
+        if (x < 934 || x > 1138)
+            Font_Box(x, 143+i*31%100, 4, 4, 2, LILAC);
+    }
+    // Three ridgelines, sampled at 32-pixel intervals.
+    static const int ridge[][15] = {
+        {370,339,325,298,267,284,275,302,280,256,269,239,214,238,257},
+        {370,360,331,323,298,276,258,283,303,310,291,276,282,260,231},
+        {370,370,362,352,336,312,318,330,319,296,278,281,307,312,298}
+    };
+    static const unsigned shades[] = {0x5367AB, 0x304777, 0x1B2C4E};
+    for (int i = 0; i < 448; ++i) {
+        int bottom = i < 424 ? 370 : 346;
+        for (int j = 0; j < COUNT(ridge); ++j) {
+            const int *edge = &ridge[j][i/32];
+            int top = edge[0] + (edge[1]-edge[0])*(i%32)/32;
+            Font_Box(770+i, top, 1, bottom-top, 0, shades[j]);
+        }
+    }
+    Font_Box(1170, 322, 48, 48, 24, shades[2]);
 }
 
 void menu_status(const char *title, const char *detail, bool error)
 {
     header("Session");
-    label(65, 295, 57, 1152, error ? WARNING : TAG, "%s", title);
-    label(65, 371, 34, 1152, INK, "%s", detail ? detail : "");
-    footer(error ? "Check your SD card and restart Moonlight." :
-                   "Hold HOME for 3 seconds during play to stop streaming.");
+    landscape();
+    label(96, 188, 26, 650, error ? WARNING : TAG, "%s", error ? "Needs attention" : "In progress");
+    paragraph(94, 265, 46, 695, INK, title);
+    paragraph(66, 461, 32, 1146, error ? WARNING : MUTED, detail ? detail : "");
+    caption(error ? "Resolve the issue above, then restart Moonlight." :
+                    "During play, hold HOME for 3 seconds to stop streaming.");
     Font_Draw_TVDRC();
     dirty = true;
 }
 
 void menu_pair(const char *pin, const char *host)
 {
-    header("Pair a host");
-    label(64, 192, 34, 1152, INK, "Enter this PIN on %s", host);
+    header("Pair host");
+    centered(62, 194, 40, 1156, INK, "Enter this PIN in Sunshine");
+    centered(62, 243, 29, 1156, TAG, host ? host : "");
     for (int i = 0; i < 4; i++) {
-        int x = 302 + 174*i;
-        Font_Box(x, 245, 152, 187, 20, CARD);
-        label(x+39, 384, 120, 110, TAG, "%c", pin[i]);
+        int x = 301 + 174*i;
+        Font_Box(x, 286, 156, 179, 20, CARD);
+        char digit[2] = {pin[i], 0};
+        centered(x, 417, 116, 156, INK, digit);
     }
-    label(64, 531, 30, 1152, MUTED, "Open Sunshine on the host and select PIN.");
-    footer("Waiting for approval for up to 60 seconds.");
+    centered(62, 546, 28, 1156, MUTED, "On your host, open Sunshine and select PIN.");
+    caption("Waiting for approval for up to 60 seconds.");
     Font_Draw_TVDRC();
     dirty = true;
 }
@@ -113,45 +224,70 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
     bool online = state == STATE_CONNECTED;
     bool paired = online && server->paired;
     bool running = paired && server->currentGame;
-    const char *action = !c->address ? "Set address" : !online ? "Connect" :
+    bool host = c->address && *c->address;
+    const char *action = !host ? "Set address" : !online ? "Connect" :
                          !paired ? "Pair host" : running ? "Resume" : "Play";
     const char *route = c->viewonly ? "View only" : !c->dsu ? "Moonlight" :
                         c->dsu_motion ? "DSU + motion" : "DSU";
-    char title[64];
-    snprintf(title, sizeof(title), "Session   /   %s%s", route, unsaved ? "   *" : "");
+    const char *status = !host ? "No host" : !online ? "Offline" :
+                         !paired ? "Pair required" : running ? "In session" : "Ready";
+    unsigned tint = paired ? TAG : !online ? MUTED : WARNING;
+    char title[80];
+    if (c->host_count > 1)
+        snprintf(title, sizeof(title), "Host %d of %d%s", c->host_index+1, c->host_count,
+                 unsaved ? "    /    Unsaved" : "");
+    else snprintf(title, sizeof(title), "Home%s", unsaved ? "    /    Unsaved" : "");
     header(title);
-    Font_Box(62, 142, 1156, 194, 22, CARD);
-    Font_Box(94, 176, 14, 14, 7, paired ? TAG : WARNING);
-    label(126, 192, 26, 748, paired ? TAG : WARNING, "%s    /    %s",
-          !online ? "Offline" : !paired ? "Pairing required" : "Ready",
-          c->address ? c->address : "No host");
-    label(92, 281, 58, 739, INK, "%s", running ? "Active session" : c->app);
-    Font_Box(843, 193, 340, 92, 46, TAG);
-    label(875, 252, 34, 297, BASE, "A    %s", action);
-
-    label(63, 401, 25, 352, MUTED, "Video");
-    label(63, 458, 35, 394, INK, "%d x %d   %d fps",
-          c->stream.width, c->stream.height, c->stream.fps);
-    label(482, 401, 25, 320, MUTED, "H.264 bitrate");
-    label(482, 458, 35, 330, INK, "%d kbps", c->stream.bitrate);
-    label(854, 401, 25, 330, MUTED, "SD logging");
-    label(854, 458, 35, 350, INK, "%s", c->logs == 2 ? "Per frame" :
-          c->logs == 1 ? "Summary" : "Off");
-
-    if (message_buffer[0]) {
-        label(65, 537, 28, 1150, is_error ? WARNING : TAG, "%s", message_buffer);
-    } else {
-        label(65, 537, 28, 1150, MUTED, "%s", paired ?
-              "Hold HOME for 3 seconds during play to stop streaming." :
-              "Start Sunshine on the host and connect both devices to the same network.");
+    landscape();
+    Font_Box(98, 158, 16, 16, 8, tint);
+    label(129, 175, 27, 644, tint, "%s    /    %s", status, host ? c->address : "Set up Sunshine");
+    const char *app = running ? "Active session" : !host ? "Add your host" : c->app;
+    int size = Font_TextWidth(54, app) > 678 ? 40 : 54;
+    label(94, 247, size, 678, INK, "%s", app);
+    Font_Box(96, 279, 276, 65, 32, TAG);
+    Font_Box(109, 290, 43, 43, 21, BASE);
+    centered(109, 321, 27, 43, TAG, "A");
+    centered(156, 322, 30, 197, BASE, action);
+    if (host) {
+        Font_Box(402, 290, 64, 43, 11, EDGE);
+        centered(402, 320, 25, 64, INK, "ZR");
+        label(479, 320, 25, 296, MUTED, "Steam (experimental)");
     }
-    if (c->warnings > 0)
-        label(65, 587, 24, 1150, WARNING, "Config warnings   %d     Check moonlight-ng.conf", c->warnings);
-    else if (c->host_count > 1)
-        label(65, 587, 24, 1150, TAG, "L / R    Switch host     %d of %d", c->host_index+1, c->host_count);
-    footer(paired ? "X   Apps      Y   Address      +   Settings      -   Save      B   Disconnect" :
-           online ? "Y   Address      +   Settings      -   Save      B   Disconnect" :
-                    "Y   Address      +   Settings      -   Save");
+    label(64, 422, 24, 344, MUTED, "Video");
+    label(64, 468, 30, 344, INK, "%d x %d   %d fps",
+          c->stream.width, c->stream.height, c->stream.fps);
+    label(438, 422, 24, 215, MUTED, "H.264 bitrate");
+    label(438, 468, 30, 215, INK, "%d kbps", c->stream.bitrate);
+    label(690, 422, 24, 252, MUTED, "Input route");
+    label(690, 468, 30, 252, INK, "%s", route);
+    label(993, 422, 24, 220, MUTED, "SD logging");
+    label(993, 468, 30, 220, INK, "%s", c->logs == 2 ? "Per frame" :
+          c->logs == 1 ? "Summary" : "Off");
+    Font_Box(412, 405, 2, 65, 0, EDGE);
+    Font_Box(664, 405, 2, 65, 0, EDGE);
+    Font_Box(967, 405, 2, 65, 0, EDGE);
+
+    const char *hint = !host ? "Start Sunshine on your PC, then press A to enter its local IPv4 address." :
+                       !online ? "Start Sunshine and connect both devices to the same network." :
+                       !paired ? "Press A to get a PIN, then enter it in Sunshine on your host." :
+                       "During play, hold HOME for 3 seconds to stop streaming.";
+    bool feedback = message_buffer[0] != 0;
+    unsigned color = feedback ? (is_error ? WARNING : TAG) : MUTED;
+    // Keep warnings independent of the host switch hint and session errors.
+    if (c->warnings > 0) {
+        label(65, 512, 24, 1150, WARNING, "Check moonlight-ng.conf   /   %d config warning%s",
+              c->warnings, c->warnings == 1 ? "" : "s");
+    }
+    paragraph(65, c->warnings > 0 ? 551 : 544, 26, 1150, color, feedback ? message_buffer : hint);
+    struct key_hint keys[6];
+    int n = 0;
+    if (paired && !running) keys[n++] = (struct key_hint){"X", "Apps"};
+    keys[n++] = (struct key_hint){"Y", "Address"};
+    if (c->host_count > 1) keys[n++] = (struct key_hint){"L/R", "Host"};
+    keys[n++] = (struct key_hint){"+", "Settings"};
+    keys[n++] = (struct key_hint){"-", "Save"};
+    if (online) keys[n++] = (struct key_hint){"B", "Disconnect"};
+    footer(keys, n);
 }
 
 static void edit_address(PCONFIGURATION c)
@@ -167,16 +303,21 @@ static void edit_address(PCONFIGURATION c)
 static void draw_address(void)
 {
     header("Host address");
-    label(65, 208, 38, 1152, INK, "Enter the host's local IPv4 address");
+    centered(62, 187, 39, 1156, INK, "Enter your host’s local IPv4 address");
+    centered(62, 235, 27, 1156, MUTED, "Choose a number with left / right. Change it with up / down.");
     for (int i = 0; i < 4; i++) {
         int x = 64 + 296*i;
-        Font_Box(x, 269, 260, 151, 19, cursor == i ? TAG : CARD);
-        label(x + (octet[i] > 99 ? 61 : octet[i] > 9 ? 85 : 107), 373,
-              76, 195, cursor == i ? BASE : INK, "%d", octet[i]);
+        Font_Box(x, 280, 260, 145, 19, cursor == i ? TAG : CARD);
+        char value[12];
+        snprintf(value, sizeof(value), "%d", octet[i]);
+        centered(x, 380, 76, 260, cursor == i ? BASE : INK, value);
+        if (i < 3) Font_Box(x+272, 368, 12, 12, 6, MUTED);
+        if (cursor == i) Font_Box(x+95, 440, 70, 5, 2, TAG);
     }
-    label(65, 510, 29, 1146, MUTED, "Left / right selects a number. Up / down changes it by one.");
-    label(65, 558, 27, 1146, MUTED, "Use L / R for steps of ten. Press - on the main screen to save.");
-    footer("A   Apply and connect       B   Cancel");
+    centered(62, 519, 28, 1156, INK, "L subtracts 10. R adds 10.");
+    centered(62, 565, 26, 1156, MUTED, "After connecting, press - on the home screen to save this address.");
+    const struct key_hint keys[] = {{"A", "Apply and connect"}, {"B", "Cancel"}};
+    footer(keys, COUNT(keys));
 }
 
 static void address_input(PCONFIGURATION c, uint32_t buttons)
@@ -239,51 +380,73 @@ static struct option options[] = {
     OPT("Frame rate", "Use 60 for motion or try 30 to reduce decoder load.", stream.fps, rates, "fps", NULL),
     OPT("Video bitrate", "Start near 3500 kbps at 480p60. Raise one step at a time.", stream.bitrate, bitrate, "kbps", NULL),
     OPT("Packet size", "1392 suits wired LAN. Try 1024 on a low MTU link.", stream.packetSize, packets, "bytes", NULL),
-    OPT("Performance overlay", "Shows timing statistics during play.", overlay, tri, "", overlay),
+    OPT("Performance overlay", "Compact shows live stats. Detailed adds timing information.", overlay, tri, "", overlay),
     OPT("SD logging", "Per-frame logs use more SD space and may affect timing.", logs, tri, "", logs),
     OPT("Controller polling", "Shorter intervals can improve response and use more CPU.", input_poll_ms, polls, "ms", NULL),
     OPT("Audio buffer", "Use a larger buffer if you hear crackles or gaps.", audio_samples, samples, "samples", NULL),
     OPT("Audio queue limit", "Zero disables the cap. The device may require a higher limit.", audio_queue_ms, queues, "ms", NULL),
     OPT("GamePad only", "Experimental. Skip TV rendering while streaming.", gamepad_only, binary, "", onoff),
     OPT("Latest frame", "Experimental. Present the newest decoded frame first.", latest_frame, binary, "", onoff),
-    {"Input route", "DSU shares one pad on a trusted LAN. Motion is experimental.", &draft_route, routes, 4, "", inputs},
+    {"Input route", NULL, &draft_route, routes, 4, "", inputs},
     OPT("GamePad rumble", "Experimental. Requires vibration support on the host.", rumble, binary, "", onoff),
-    {"Swap A/B and X/Y", "Use Xbox button positions in games. Menus are unchanged.", &draft_swap, binary, 2, "", onoff},
-    {"Touch input", "Touchpad is relative. Pointer follows the stylus directly.", &draft_touch, tri, 3, "", touch},
-    OPT("Video range", "Request the encoded color range from the host.", stream.colorRange, binary, "", ranges),
+    {"Swap A/B and X/Y", "Swap button positions during play. Menu controls stay the same.", &draft_swap, binary, 2, "", onoff},
+    {"Touch input", "Touchpad moves the cursor. Pointer clicks under the stylus. Touchscreen sends touch events.", &draft_touch, tri, 3, "", touch},
+    OPT("Video range", "Ask the host for full or limited video levels. Check blacks and highlights after changing.", stream.colorRange, binary, "", ranges),
     {"Play audio on host", "Ask the host to keep playing audio while streaming.", &draft_audio, binary, 2, "", onoff},
     {"Auto-start", "Start streaming on launch if the selected host is paired.", &draft_auto, binary, 2, "", onoff}
 };
 
+static void focus_row(int y, bool active)
+{
+    if (active) {
+        Font_Box(62, y, 1156, 62, 13, HILITE);
+        Font_Box(62, y+10, 7, 42, 3, TAG);
+    } else Font_Box(62, y, 1156, 62, 13, CARD);
+}
+
 static void draw_options(void)
 {
     static const char *pages[] = {
-        "Settings   /   Stream     1 of 3",
-        "Settings   /   Tuning     2 of 3",
-        "Settings   /   Controls     3 of 3"
+        "Stream    /    1 of 3", "Tuning    /    2 of 3", "Controls    /    3 of 3"
+    };
+    static const char *routing[] = {
+        "Moonlight sends controllers and touch input directly to your host.",
+        "Watch without sending any input. Hold HOME to end the stream.",
+        "Share one GamePad by DSU on a trusted LAN. Moonlight input is off.",
+        "Experimental motion over DSU. Use only on a trusted LAN. Moonlight input is off."
     };
     header(pages[row / 6]);
     for (int i = 0; i < 6; i++) {
         int n = (row / 6) * 6 + i;
         struct option *o = &options[n];
         int value = *o->value;
-        int y = 131 + i*65;
+        int y = 116 + i*68;
+        focus_row(y, row == n);
         if (row == n) {
-            Font_Box(62, y, 1156, 61, 13, HILITE);
-            Font_Box(62, y+10, 6, 41, 3, TAG);
             label(770, y+42, 33, 54, TAG, "<");
-            label(1160, y+42, 33, 54, TAG, ">");
+            label(1156, y+42, 33, 54, TAG, ">");
         }
-        label(95, y+41, 31, 660, row == n ? TAG : INK, "%s", o->name);
+        label(95, y+42, 31, 660, row == n ? TAG : INK, "%s", o->name);
+        char setting[64];
         if (!n)
-            label(845, y+41, 31, 308, INK, "%d x %d", value, draft.stream.height);
+            snprintf(setting, sizeof(setting), "%d x %d", value, draft.stream.height);
         else if (o->labels && value >= 0 && value < o->count)
-            label(845, y+41, 31, 308, INK, "%s", o->labels[value]);
+            snprintf(setting, sizeof(setting), "%s", o->labels[value]);
         else
-            label(845, y+41, 31, 308, INK, "%d %s", value, o->unit);
+            snprintf(setting, sizeof(setting), "%d %s", value, o->unit);
+        centered(815, y+42, 31, 328, row == n ? TAG : INK, setting);
     }
-    label(65, 575, 27, 1150, MUTED, "%s", options[row].help);
-    footer("D-pad   Edit      L / R   Page      A   Apply      +   Save      B   Cancel");
+    const char *help = options[row].help;
+    if (options[row].value == &draft_route) help = routing[draft_route];
+    else if (draft_route && (options[row].value == &draft_touch ||
+                             options[row].value == &draft_swap ||
+                             options[row].value == &draft.rumble))
+        help = "This setting only takes effect when Input route is Moonlight.";
+    paragraph(65, 558, 26, 1150, MUTED, help);
+    const struct key_hint keys[] = {
+        {"D-pad", "Edit"}, {"L/R", "Page"}, {"A", "Apply"}, {"+", "Save"}, {"B", "Cancel"}
+    };
+    footer(keys, COUNT(keys));
 }
 
 static void options_input(PCONFIGURATION c, uint32_t buttons)
@@ -353,18 +516,33 @@ static void open_apps(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
     page = APPS;
 }
 
-static void draw_apps(void)
+static void draw_apps(PCONFIGURATION c)
 {
-    header("Applications");
+    char title[80];
+    snprintf(title, sizeof(title), "Apps    /    %d of %d", app_index+1, app_count);
+    header(title);
     int i = 0;
     for (PAPP_LIST p = apps; p; p = p->next, i++) {
-        if (i/6 != app_index/6) continue;
-        int y = 133 + i%6*65;
-        if (i == app_index) Font_Box(62, y, 1156, 61, 13, HILITE);
-        label(95, y+41, 31, 1085, i == app_index ? TAG : INK, "%s", p->name ? p->name : "(untitled)");
+        if (i/6 < app_index/6) continue;
+        if (i/6 > app_index/6) break;
+        int y = 116 + i%6*68;
+        bool current = p->name && !strcmp(p->name, c->app);
+        bool active = i == app_index;
+        focus_row(y, active);
+        const char *name = p->name && *p->name ? p->name : "(untitled)";
+        label(95, y+42, 31, current ? 900 : 1085, active ? TAG : INK, "%s", name);
+        if (current) label(1044, y+40, 25, 158, LILAC, "Selected");
+        if (active) {
+            const char *help = current ? "Already selected. Return home and press A to start streaming." :
+                                         "Select an app, then press A on the home screen to stream it.";
+            if (Font_TextWidth(31, name) > (current ? 900 : 1085)) help = name;
+            paragraph(65, 558, 26, 1150, MUTED, help);
+        }
     }
-    label(65, 575, 27, 1150, MUTED, "App %d of %d", app_index+1, app_count);
-    footer("Up / down   Browse      L / R   Page      A   Select      B   Back");
+    const struct key_hint keys[] = {
+        {"D-pad", "Browse"}, {"L/R", "Page"}, {"A", "Select"}, {"B", "Back"}
+    };
+    footer(keys, COUNT(keys));
 }
 
 static void apps_input(PCONFIGURATION c, uint32_t buttons)
@@ -404,6 +582,9 @@ static void home_input(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server, 
         draft_auto = autostream;
         row = 0;
         page = OPTIONS;
+    } else if ((buttons & VPAD_BUTTON_ZR) && c->address && *c->address) {
+        notice("", false);
+        state = STATE_START_STEAM;
     } else if (buttons & VPAD_BUTTON_MINUS) save(c);
     else if (buttons & VPAD_BUTTON_Y) edit_address(c);
     else if (buttons & VPAD_BUTTON_X && online && server->paired) {
@@ -422,7 +603,7 @@ static void home_input(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server, 
         } else notice("Cannot select this host.", true);
     } else if (buttons & VPAD_BUTTON_A) {
         notice("", false);
-        if (!c->address) edit_address(c);
+        if (!c->address || !*c->address) edit_address(c);
         else if (!online) state = STATE_CONNECTING;
         else state = server->paired ? STATE_START_STREAM : STATE_PAIRING;
     }
@@ -445,7 +626,7 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
         switch (page) {
             case HOME: home(c, server); break;
             case ADDRESS: draw_address(); break;
-            case APPS: draw_apps(); break;
+            case APPS: draw_apps(c); break;
             case OPTIONS: draw_options(); break;
         }
         dirty = false;

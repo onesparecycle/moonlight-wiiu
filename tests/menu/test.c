@@ -1,0 +1,133 @@
+// Compile both production translation units intact for white-box assertions.
+#define _GNU_SOURCE
+#include "host.h"
+#include "font.c"
+#include "layout.h"
+#define Font_BeginCanvas start_frame
+#define Font_Label check_label
+#define Font_EndCanvas finish_frame
+#include "menu.h"
+static bool fail_alloc;
+static bool select_host(PCONFIGURATION conf, int index) {
+    return !fail_alloc && config_select_host(conf,index);
+}
+#define config_select_host select_host
+static char *duplicate(const char *text) { return fail_alloc ? NULL : strdup(text); }
+#define strdup duplicate
+#include "menu.c"
+#undef strdup
+#undef config_select_host
+#undef Font_BeginCanvas
+#undef Font_Label
+#undef Font_EndCanvas
+
+_Atomic int state;
+int is_error, autostream, swap_buttons, disable_gamepad;
+mouse_modes mouse_mode;
+char message_buffer[1024];
+static uint32_t buttons;
+static CONFIGURATION c;
+static SERVER_DATA s;
+static bool previews;
+uint32_t wiiu_input_buttons_triggered(void) { return buttons; }
+void LiInitializeStreamConfiguration(PSTREAM_CONFIGURATION conf) { memset(conf,0,sizeof *conf); }
+static enum { NORMAL, EMPTY, OFFLINE, MANY, UNTITLED, BLANK, NEWLINE, LONG_TITLE } fixture;
+int gs_applist(GS_CLIENT hnd, const SERVER_DATA *server, PAPP_LIST *list) {
+    if (fixture==EMPTY) { *list=NULL; return GS_OK; }
+    if (fixture==OFFLINE) return GS_IO_ERROR;
+    if (fixture!=NORMAL) {
+        const char *names[]={"Desktop","Café Racer","Skyline","Arcade","The Observatory","Nova","Orbit","Sunset"};
+        for (int i=fixture==MANY ? 7 : 0;i>=0;i--) {
+            PAPP_LIST node=calloc(1,sizeof *node);
+            node->next=*list;
+            *list=node;
+            if (fixture==MANY) node->name=strdup(names[i]);
+            if (fixture==BLANK) node->name=strdup("");
+            if (fixture==NEWLINE) node->name=strdup("game\naddress = x");
+            if (fixture==LONG_TITLE) node->name=memset(calloc(257,1),'w',256);
+        }
+        return GS_OK;
+    }
+    char xml[]="<root><App><AppTitle>Desktop</AppTitle><ID>123</ID></App>"
+               "<App><ID>456</ID><AppTitle>Test &amp; Games</AppTitle></App></root>";
+    return xml_applist(xml, strlen(xml), list);
+}
+
+static void shot(const char *name) {
+    if (!previews) return;
+    char path[80];
+    snprintf(path,sizeof path,"%s.ppm",name);
+    FILE *f = fopen(path,"wb");
+    assert(f);
+    fprintf(f,"P6\n%d %d\n255\n",FONT_BUFFER_WIDTH,FONT_BUFFER_HEIGHT);
+    for (int y=0;y<FONT_BUFFER_HEIGHT;y++) {
+        unsigned char rgb[FONT_BUFFER_WIDTH][3];
+        for (int x=0;x<FONT_BUFFER_WIDTH;x++) memcpy(rgb[x],pixels[y][x],3);
+        assert(fwrite(rgb,1,sizeof rgb,f)==sizeof rgb);
+    }
+    assert(!fclose(f));
+}
+
+static void press(uint32_t key) {
+    buttons=key;
+    menu_update(&c,NULL,&s);
+}
+#define KEY(k) press(VPAD_BUTTON_##k)
+
+#include "flows.h"
+
+int main(int argc,char **argv) {
+    previews=argv[1][0]!=0;
+    Font_Init();
+    font_boundaries(); dense_footer();
+    config_parse(0,NULL,&c);
+    assert(!c.address);
+    state=STATE_DISCONNECTED;
+    press(0); shot("first-run"); assert(visible("Set address")); first_run();
+    KEY(A); assert(page==ADDRESS); shot("address");
+    KEY(R); KEY(UP); KEY(A);
+    assert(state==STATE_CONNECTING && !strcmp(c.address,"192.168.1.111"));
+    state=STATE_CONNECTED;
+    press(0); shot("unpaired"); KEY(X); assert(page==HOME && !apps);
+    KEY(A); assert(state==STATE_PAIRING);
+    menu_pair("0000",NULL);
+    menu_pair("0378",c.address); shot("pairing"); assert(visible("0") && visible("3") && visible("7") && visible("8"));
+    state=STATE_CONNECTED; s.paired=true;
+    press(0); shot("ready"); assert(visible("Play") && visible("Apps"));
+    KEY(X); assert(page==APPS); shot("apps");
+    KEY(DOWN); KEY(A); assert(!strcmp(c.app,"Test & Games"));
+    KEY(PLUS); shot("stream");
+    KEY(R); shot("tuning");
+    KEY(R); shot("controls");
+    for (int i=0;i<6;i++) { if (i) KEY(DOWN); KEY(RIGHT); }
+    KEY(A);
+    assert(c.rumble==1 && swap_buttons==1 && mouse_mode==1 && c.stream.colorRange==1 && c.localaudio==1 && autostream);
+    KEY(PLUS); KEY(R); KEY(RIGHT); KEY(B); assert(c.input_poll_ms==8);
+    KEY(PLUS); KEY(R); KEY(RIGHT); KEY(PLUS); assert(c.input_poll_ms==12 && !unsaved); shot("saved");
+    free(c.address); free(c.app); config_parse(0,NULL,&c);
+    assert(!strcmp(c.address,"192.168.1.111") && !strcmp(c.app,"Test & Games"));
+    assert(c.input_poll_ms==12 && c.rumble==1 && swap_buttons==1 && mouse_mode==1 && c.stream.colorRange==1 && c.localaudio==1 && autostream);
+    assert(!c.warnings && !c.dsu && !c.viewonly && !c.dsu_motion);
+    for (int i=1;i<=3;i++) {
+        KEY(PLUS); KEY(R); KEY(UP); KEY(DOWN);
+        for (int n=0;n<5;n++) KEY(DOWN);
+        assert(row==11);
+        KEY(RIGHT);
+        if (i==3) { shot("motion"); KEY(PLUS); } else KEY(A);
+        assert(c.viewonly==(i==1) && c.dsu==(i>1) && c.dsu_motion==(i==3));
+    }
+    free(c.address); free(c.app); config_parse(0,NULL,&c);
+    assert(c.dsu && c.dsu_motion && !c.viewonly);
+    settings(); applications(); hosts();
+    state=STATE_CONNECTED; s.currentGame=123; KEY(X); shot("resume");
+    assert(is_error && !apps && visible("Resume") && !visible("Apps"));
+    KEY(A); assert(state==STATE_START_STREAM);
+    menu_status("Connecting",NULL,false);
+    menu_status("Connection failed","Please check your host settings and try again.\r\nMake sure Sunshine is running and both devices share a network.",true);
+    shot("wrapped");
+    menu_status("Connecting",c.address,false); shot("connecting");
+    menu_status("Unable to start","Cannot create keys on the SD card.",true); shot("error");
+    free(c.address); free(c.app); menu_close();
+    Font_Deinit(); free(font_data);
+    printf("Navigation OK, %d frames and %d labels checked\n",frames,checked);
+}

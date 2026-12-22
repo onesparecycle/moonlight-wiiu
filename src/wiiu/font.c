@@ -1,6 +1,7 @@
 // A simple software font renderer using freetype + gx2, to replace OSScreen
 #include "font.h"
 
+#include <stdbool.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <math.h>
@@ -125,6 +126,7 @@ void Font_Draw_TVDRC(void)
 void Font_Clear(void)
 {
     uint8_t* pixels = (uint8_t*) GX2RLockSurfaceEx(&fontTexture.surface, 0, GX2R_RESOURCE_BIND_NONE);
+    if (!pixels) return;
     memset(pixels, 0, fontTexture.surface.imageSize);
     GX2RUnlockSurfaceEx(&fontTexture.surface, 0, GX2R_RESOURCE_BIND_NONE);
 }
@@ -208,23 +210,59 @@ static uint32_t read_char(const char **cursor) {
     return c < 32 || c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff) ? '?' : c;
 }
 
-void Font_Label(int x, int y, int size, int width, uint32_t rgb, const char *text)
+// Use advances for both measurement and drawing. In particular, reserve an
+// ellipsis only when the complete string actually overflows.
+static int measure(int size, int width, const char *text, size_t *bytes)
 {
-    if (!canvas || !ft_face || !text || FT_Set_Pixel_Sizes(ft_face, 0, size)) return;
-    Font_SetColor(rgb >> 16, rgb >> 8, rgb, 255);
-    int end = x + width;
+    if (bytes) *bytes = 0;
+    if (!ft_face || !text || size <= 0 || width <= 0 ||
+        FT_Set_Pixel_Sizes(ft_face, 0, size)) return 0;
+    int used = 0;
+    const char *start = text;
     while (*text) {
         uint32_t c = read_char(&text);
+        if (!FT_Load_Char(ft_face, c, FT_LOAD_DEFAULT)) {
+            int advance = ft_face->glyph->advance.x >> 6;
+            if (advance > width - used) break;
+            used += advance;
+        }
+        if (bytes) *bytes = text - start;
+    }
+    return used;
+}
+
+int Font_TextWidth(int size, const char *text)
+{
+    return measure(size, INT32_MAX, text, NULL);
+}
+
+size_t Font_Fit(int size, int width, const char *text)
+{
+    size_t bytes;
+    measure(size, width, text, &bytes);
+    return bytes;
+}
+
+void Font_Label(int x, int y, int size, int width, uint32_t rgb, const char *text)
+{
+    if (!canvas || !ft_face || !text || size <= 0 || width <= 0) return;
+    size_t bytes = Font_Fit(size, width, text);
+    bool shortened = text[bytes] != 0;
+    if (shortened) {
+        int ellipsis = Font_TextWidth(size, "\xe2\x80\xa6");
+        if (ellipsis > width) return;
+        bytes = Font_Fit(size, width - ellipsis, text);
+    }
+    Font_SetColor(rgb >> 16, rgb >> 8, rgb, 255);
+    const char *end = text + bytes;
+    while (text < end || shortened) {
+        uint32_t c;
+        if (text < end) c = read_char(&text);
+        else { c = 0x2026; shortened = false; }
         if (FT_Load_Char(ft_face, c, FT_LOAD_RENDER)) continue;
         FT_GlyphSlot slot = ft_face->glyph;
-        int advance = slot->advance.x >> 6;
-        if (x + advance + (*text ? size : 0) > end) {
-            if (!FT_Load_Char(ft_face, 0x2026, FT_LOAD_RENDER) && x + (slot->advance.x >> 6) <= end)
-                draw_bitmap(&slot->bitmap, x + slot->bitmap_left, y - slot->bitmap_top);
-            break;
-        }
         draw_bitmap(&slot->bitmap, x + slot->bitmap_left, y - slot->bitmap_top);
-        x += advance;
+        x += slot->advance.x >> 6;
     }
 }
 

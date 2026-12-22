@@ -28,4 +28,7 @@ void Font_SetColor(uint8_t r, uint8_t g, uint8_t b, uint8_t a);
 void Font_BeginCanvas(void);
 void Font_EndCanvas(void);
 void Font_Box(int x, int y, int width, int height, int radius, uint32_t rgb);
+// Pixel advance and UTF-8 bytes that fit, measured with the same face as Font_Label.
+int Font_TextWidth(int size, const char *text);
+size_t Font_Fit(int size, int width, const char *text);
 void Font_Label(int x, int y, int size, int width, uint32_t rgb, const char *text);

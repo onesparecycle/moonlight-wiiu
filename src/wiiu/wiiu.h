@@ -4,7 +4,7 @@
 #define _GNU_SOURCE
 #endif
 
-#define VERSION_STRING "NG R1"
+#define VERSION_STRING "RC1"
 
 enum {
   STATE_INVALID,
@@ -15,6 +15,7 @@ enum {
   STATE_START_STREAM,
   STATE_STOP_STREAM,
   STATE_STREAMING,
+  STATE_START_STEAM,
 };
 
 #include <Limelight.h>
