@@ -28,6 +28,7 @@
 #include <errors.h>
 
 #include <stdio.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <stdbool.h>
 #include <string.h>
@@ -51,7 +52,7 @@ void Debug_Init();
   "\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501" \
   "\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n"
 
-int state = STATE_INVALID;
+_Atomic int state = STATE_INVALID;
 
 int is_error = 0;
 char message_buffer[1024] = "\0";
@@ -121,6 +122,11 @@ static int stream(GS_CLIENT client, PSERVER_DATA server, PCONFIGURATION config) 
   return 0;
 }
 
+static void stop_session(void) {
+  stop_input_thread();
+  LiStopConnection();
+}
+
 int main(int argc, char* argv[]) {
   wiiu_proc_init();
 
@@ -184,7 +190,8 @@ int main(int argc, char* argv[]) {
     state = STATE_INVALID;
   }
 
-  SERVER_DATA server;
+  SERVER_DATA server = {0};
+  bool active = false;
   while (wiiu_proc_running()) {
     switch (state) {
       case STATE_INVALID: {
@@ -346,9 +353,12 @@ int main(int argc, char* argv[]) {
           config.stream.supportedVideoFormats = VIDEO_FORMAT_H264;
 
           if (stream(client, &server, &config) == 0) {
+            active = true;
             wiiu_proc_set_home_enabled(0);
             start_input_thread();
-            state = STATE_STREAMING;
+            // A fast disconnect can already have requested STOP on the callback thread.
+            int expected = STATE_START_STREAM;
+            atomic_compare_exchange_strong(&state, &expected, STATE_STREAMING);
             break;
           }
         }
@@ -366,8 +376,8 @@ int main(int argc, char* argv[]) {
         break;
       }
       case STATE_STOP_STREAM: {
-        stop_input_thread();
-        LiStopConnection();
+        if (active) stop_session();
+        active = false;
 
         if (config.quitappafter) {
           if (config.debug_level > 0)
@@ -382,6 +392,7 @@ int main(int argc, char* argv[]) {
     }
   }
 
+  if (active) stop_session();
   Font_Deinit();
 
   wiiu_stream_fini();

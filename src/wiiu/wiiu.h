@@ -24,7 +24,7 @@ enum {
 
 #include <gx2/texture.h>
 
-extern int state;
+extern _Atomic int state;
 extern int is_error;
 extern char message_buffer[1024];
 
