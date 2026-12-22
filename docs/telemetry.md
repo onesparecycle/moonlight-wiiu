@@ -1,0 +1,52 @@
+# Measuring a GamePad session
+
+Set `overlay = 2` and `logs = 2` in `sd:/wiiu/apps/moonlight/moonlight.conf`. Stream a repeatable scene with continuous motion for a few minutes, then stop streaming normally before removing the card. Repeat with a single setting changed. Test logging overhead by comparing `logs = 2`, `1` and `0` with the same overlay.
+
+Copy `sd:/wiiu/apps/moonlight/logs/` to your computer. From the project root run the following command using Python 3.8 or newer. You can also pass a single session's CSV filename.
+
+```sh
+python3 tools/inspect_logs.py /path/to/logs
+```
+
+On Windows use `py -3` in place of `python3`. The tool reads local files only. It reports frame pacing, delays, queueing, errors and drops. For controller-to-screen latency, use an external high-speed camera. Client timestamps end when rendering finishes and exclude GamePad radio transmission and LCD response.
+
+## Overlay
+
+`overlay = 0` disables the HUD, `1` shows one row and `2` shows all six rows. Figures update approximately once per second. Counts apply to the most recent window. Read the capture over several windows because setup and teardown can include idle time.
+
+| Label | Meaning |
+|---|---|
+| FPS · DEC · DROP | Completed renders per second, mean successful decode submission time including staging, decoded frames skipped |
+| SD | OK for open logs, OFF for disabled, ERR on file errors, CAP after the detailed trace size limit |
+| KBPS · PEAK · IDR | Submitted video payload rate, largest compressed frame in KiB, IDR count |
+| RX · Q · DEPTH | Mean first-packet to assembly time, mean assembly to decoder submission time, peak pending compressed frames sampled after decode |
+| GX2 WAIT · DRAW | Average WHB begin wait and remaining render time through WHB finish, including the overlay |
+| AUDIO · PAD | Peak sampled SDL queue in ms, fresh GamePad reads divided by all polls |
+| LARGE · ERR · LOG LOSS | Oversized decode units, other decoder failures, telemetry records discarded because the ring was full |
+
+An amber HUD flags a decode error, oversized unit, presentation drop, logging error or sample loss. Long GX2 waits with steady presentation can simply reflect the display refresh. Rising Q and DEPTH warrant inspecting decode timing. Compare larger audio periods if trims persist. First compare frame pacing and drops on a moving scene before attributing lower FPS on an idle desktop to overload.
+
+## CSV files
+
+Each streaming attempt gets a timestamped filename prefix in console time. Numeric elapsed times use a monotonic session clock. No server address, credentials or raw controller states are included. Keep matching files together.
+
+- `logs = 0` disables SD logging.
+- `logs = 1` saves `-events.csv` for session settings, connection stages, diagnostics and termination, plus `-summary.csv` for periodic statistics. Use `window_us` to normalize counts. A partial final window is expected. P95 is the nearest rank among up to the latest 256 samples per window.
+- `logs = 2` also saves `-frames.csv` up to approximately 32 MiB per session. At the cap, summary and event logging continue. Move old files off the card periodically. The client does not delete logs.
+
+Frame rows use a shared frame number. Decode status 0 means success, 1 means oversized and 2 means another decode failure. Zero host processing time can mean the server supplied no value. The inspector omits such host samples. Complete rows report in microseconds except the explicitly marked millisecond and tenth-millisecond columns. The frame trace permits exact percentiles over the recorded samples. Decoded-to-present time can overlap GX2 wait and draw. Do not add these columns together.
+
+A background writer periodically drains a 2,048-entry ring and flushes about once a second. If it falls behind, the client counts discarded telemetry in `telemetry_lost`. These records differ from the actual presentation drops in `dropped`. An interrupted session can lose recent writes. A frozen display also freezes its overlay because the HUD is rendered with video frames.
+
+## Interpreting transport diagnostics
+
+The events file also records the packet size after Moonlight LAN/WAN selection, requested video socket capacity and the Wii U's readback of SO_RCVBUF if supported. An unsupported readback is recorded as `video_rcvbuf_query_error`. The client continues streaming. The OS can reduce a large request.
+
+- `fec_shards` counts reconstructed data shards. A recovery can still produce a complete frame.
+- `unrecoverable_frame` contains a frame number from a failed FEC block. A frame may have multiple blocks.
+- `network_dropped` counts sequence gaps reported by the depacketizer. It may overlap the unrecoverable reports, so do not sum them.
+- `decode_queue_overflow`, `request_idr` and `waiting_idr` track decoder backpressure and reference recovery. These numeric events are derived from known diagnostic messages in this pinned version of moonlight-common-c.
+- `display_drop` records eviction of a decoded texture. With latest-frame mode this can be intentional.
+- `stage_failed` and `stage_error` identify a failed start. Stage names are in third_party/moonlight-common-c/src/Connection.c. Compare `terminated`, `control_error` and `video_socket_error` against the host log. Error 5 alone does not establish a codec failure.
+
+Logging starts at a stream attempt. Host lookup and pairing happen earlier and are intentionally excluded. The code only saves specific labels and numbers. Session filenames use the console clock. If SD shows ERR, check free space, write protection and the clock. Host and console time need not agree for elapsed measurements.

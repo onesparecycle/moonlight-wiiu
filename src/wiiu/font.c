@@ -85,17 +85,22 @@ void Font_Deinit(void)
     GX2RDestroySurfaceEx(&fontTexture.surface, GX2R_RESOURCE_BIND_NONE);
 }
 
-void Font_Draw(void)
+void Font_DrawQuad(GX2Texture *texture, const float *vertices)
 {
     GX2SetFetchShader(&fontShader.fetchShader);
     GX2SetVertexShader(fontShader.vertexShader);
     GX2SetPixelShader(fontShader.pixelShader);
 
-    GX2SetPixelTexture(&fontTexture, 0);
+    GX2SetPixelTexture(texture, 0);
     GX2SetPixelSampler(&fontSampler, 0);
 
-    GX2SetAttribBuffer(0, sizeof(font_vertex_buffer), 4 * sizeof(float), font_vertex_buffer);
+    GX2SetAttribBuffer(0, sizeof(font_vertex_buffer), 4 * sizeof(float), vertices);
     GX2DrawEx(GX2_PRIMITIVE_MODE_QUADS, 4, 0, 1);
+}
+
+void Font_Draw(void)
+{
+    Font_DrawQuad(&fontTexture, font_vertex_buffer);
 }
 
 void Font_Draw_TVDRC(void)
