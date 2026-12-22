@@ -1,4 +1,5 @@
 #include "menu_touch.h"
+#include "ip_platform.h"
 #include "quick.h"
 #include "../config.h"
 #include "wiiu.h"
@@ -478,67 +479,23 @@ uint32_t wiiu_input_num_controllers(void)
 uint32_t wiiu_input_buttons_triggered(void)
 {
   uint32_t btns = 0;
-
   VPADStatus vpad;
   VPADReadError vpad_err;
   menu_touch_begin_poll();
   int count = VPADRead(VPAD_CHAN_0, &vpad, 1, &vpad_err);
-  if (count > 0 && vpad_err == VPAD_READ_SUCCESS) {
+  bool fresh = count > 0 && vpad_err == VPAD_READ_SUCCESS;
+  ip_platform_begin((uint32_t)millis(), fresh ? &vpad : NULL);
+  if (fresh) {
     menu_touch_sample(&vpad.tpNormal);
     btns |= vpad.trigger;
   }
 
-  KPADStatus kpad_data = {0};
-	KPADError kpad_err;
-	for (int i = 0; i < 4; i++) {
-		KPADReadEx((KPADChan) i, &kpad_data, 1, &kpad_err);
-		if (kpad_err == KPAD_ERROR_OK) {
-      if (kpad_data.extensionType == WPAD_EXT_PRO_CONTROLLER) {
-#define MAPBTNS(b, v) if (kpad_data.pro.trigger & b) btns |= v;
-        MAPBTNS(WPAD_PRO_BUTTON_UP,       VPAD_BUTTON_UP);
-        MAPBTNS(WPAD_PRO_BUTTON_LEFT,     VPAD_BUTTON_LEFT);
-        MAPBTNS(WPAD_PRO_TRIGGER_ZR,      VPAD_BUTTON_ZR);
-        MAPBTNS(WPAD_PRO_BUTTON_X,        VPAD_BUTTON_X);
-        MAPBTNS(WPAD_PRO_BUTTON_A,        VPAD_BUTTON_A);
-        MAPBTNS(WPAD_PRO_BUTTON_Y,        VPAD_BUTTON_Y);
-        MAPBTNS(WPAD_PRO_BUTTON_B,        VPAD_BUTTON_B);
-        MAPBTNS(WPAD_PRO_TRIGGER_ZL,      VPAD_BUTTON_ZL);
-        MAPBTNS(WPAD_PRO_TRIGGER_R,       VPAD_BUTTON_R);
-        MAPBTNS(WPAD_PRO_BUTTON_PLUS,     VPAD_BUTTON_PLUS);
-        MAPBTNS(WPAD_PRO_BUTTON_HOME,     VPAD_BUTTON_HOME);
-        MAPBTNS(WPAD_PRO_BUTTON_MINUS,    VPAD_BUTTON_MINUS);
-        MAPBTNS(WPAD_PRO_TRIGGER_L,       VPAD_BUTTON_L);
-        MAPBTNS(WPAD_PRO_BUTTON_DOWN,     VPAD_BUTTON_DOWN);
-        MAPBTNS(WPAD_PRO_BUTTON_RIGHT,    VPAD_BUTTON_RIGHT);
-        MAPBTNS(WPAD_PRO_BUTTON_STICK_R,  VPAD_BUTTON_STICK_R);
-        MAPBTNS(WPAD_PRO_BUTTON_STICK_L,  VPAD_BUTTON_STICK_L);
-#undef MAPBTNS
-      }
-      else if (kpad_data.extensionType == WPAD_EXT_CLASSIC || kpad_data.extensionType == WPAD_EXT_MPLUS_CLASSIC) {
-#define MAPBTNS(b, v) if (kpad_data.classic.trigger & b) btns |= v;
-        MAPBTNS(WPAD_CLASSIC_BUTTON_UP,     VPAD_BUTTON_UP);
-        MAPBTNS(WPAD_CLASSIC_BUTTON_LEFT,   VPAD_BUTTON_LEFT);
-        MAPBTNS(WPAD_CLASSIC_BUTTON_ZR,     VPAD_BUTTON_ZR);
-        MAPBTNS(WPAD_CLASSIC_BUTTON_X,      VPAD_BUTTON_X);
-        MAPBTNS(WPAD_CLASSIC_BUTTON_A,      VPAD_BUTTON_A);
-        MAPBTNS(WPAD_CLASSIC_BUTTON_Y,      VPAD_BUTTON_Y);
-        MAPBTNS(WPAD_CLASSIC_BUTTON_B,      VPAD_BUTTON_B);
-        MAPBTNS(WPAD_CLASSIC_BUTTON_ZL,     VPAD_BUTTON_ZL);
-        MAPBTNS(WPAD_CLASSIC_BUTTON_R,      VPAD_BUTTON_R);
-        MAPBTNS(WPAD_CLASSIC_BUTTON_PLUS,   VPAD_BUTTON_PLUS);
-        MAPBTNS(WPAD_CLASSIC_BUTTON_HOME,   VPAD_BUTTON_HOME);
-        MAPBTNS(WPAD_CLASSIC_BUTTON_MINUS,  VPAD_BUTTON_MINUS);
-        MAPBTNS(WPAD_CLASSIC_BUTTON_L,      VPAD_BUTTON_L);
-        MAPBTNS(WPAD_CLASSIC_BUTTON_DOWN,   VPAD_BUTTON_DOWN);
-        MAPBTNS(WPAD_CLASSIC_BUTTON_RIGHT,  VPAD_BUTTON_RIGHT);
-#undef MAPBTNS
-      }
-      else {
-        // meh we can't really map a wiimote to gamepad
-      }
-    }
+  for (int i = 0; i < 4; i++) {
+    KPADStatus pad;
+    KPADError err;
+    if (KPADReadEx((KPADChan)i, &pad, 1, &err) > 0 && err == KPAD_ERROR_OK)
+      btns |= ip_platform_extension(i, &pad);
   }
-
   return btns;
 }
 
