@@ -3,6 +3,7 @@
 #include "metrics.h"
 #include "dsu_pad.h"
 #include "steam_pad.h"
+#include "touch.h"
 #include "dsu_server.h"
 #include <string.h>
 #include <stdatomic.h>
@@ -22,7 +23,6 @@ int swap_buttons = 0;
 mouse_modes mouse_mode = MOUSE_MODE_RELATIVE;
 
 static char lastTouched = 0;
-static char touched = 0;
 
 static uint16_t last_x = 0;
 static uint16_t last_y = 0;
@@ -30,9 +30,6 @@ static uint16_t last_y = 0;
 #define TAP_MILLIS 100
 #define DRAG_DISTANCE 10
 static uint64_t touchDownMillis = 0;
-
-#define TOUCH_WIDTH 1280
-#define TOUCH_HEIGHT 720
 
 static _Atomic int thread_running;
 static OSThread inputThread;
@@ -161,75 +158,45 @@ static void refresh_slots(void)
       exitTimers[i + 1] = (exit_timers_t){0};
 }
 
-static void handleTouch(VPADTouchData touch) {
-  if (mouse_mode == MOUSE_MODE_ABSOLUTE) {
-    if (touch.touched) {
-      LiSendMousePositionEvent(touch.x, touch.y, TOUCH_WIDTH, TOUCH_HEIGHT);
+static void handleRelativeTouch(VPADTouchData touch) {
+  // Just pressed (run this twice to allow touch position to settle)
+  if (lastTouched < 2 && touch.touched) {
+    touchDownMillis = millis();
+    last_x = touch.x;
+    last_y = touch.y;
 
-      if (!touched) {
-        LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
-        touched = 1;
-      }
-    }
-    else if (touched) {
+    lastTouched++;
+    return; // We can't do much until we wait for a few hundred milliseconds
+            // since we don't know if it's a tap, a tap-and-hold, or a drag
+  }
+
+  // Just released
+  if (lastTouched && !touch.touched) {
+    if (millis() - touchDownMillis < TAP_MILLIS) {
+      LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
       LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
-      touched = 0;
     }
   }
-  else if (mouse_mode == MOUSE_MODE_TOUCHSCREEN) {
-    if (touch.touched) {
-      if (!touched) {
-        LiSendTouchEvent(LI_TOUCH_EVENT_DOWN, 0, (float) touch.x / TOUCH_WIDTH, (float) touch.y / TOUCH_HEIGHT, 0.0, 0.0, 0.0, 0.0);
-        touched = 1;
-      } else {
-        LiSendTouchEvent(LI_TOUCH_EVENT_MOVE, 0, (float) touch.x / TOUCH_WIDTH, (float) touch.y / TOUCH_HEIGHT, 0.0, 0.0, 0.0, 0.0);
-      }
-    }
-    else if (touched) {
-      LiSendTouchEvent(LI_TOUCH_EVENT_UP, 0, (float) touch.x / TOUCH_WIDTH, (float) touch.y / TOUCH_HEIGHT, 0.0, 0.0, 0.0, 0.0);
-      touched = 0;
-    }
-  }
-  else {
-    // Just pressed (run this twice to allow touch position to settle)
-    if (lastTouched < 2 && touch.touched) {
-      touchDownMillis = millis();
+
+  if (touch.touched) {
+    // Holding & dragging screen, not just tapping
+    if (millis() - touchDownMillis > TAP_MILLIS || touchDownMillis == 0) {
+      if (touch.x != last_x || touch.y != last_y) // Don't send extra data if we don't need to
+        LiSendMouseMoveEvent(touch.x - last_x, touch.y - last_y);
       last_x = touch.x;
       last_y = touch.y;
-
-      lastTouched++;
-      return; // We can't do much until we wait for a few hundred milliseconds
-              // since we don't know if it's a tap, a tap-and-hold, or a drag
+    } else {
+      if (touch.x - last_x < -10 || touch.x - last_x > 10) touchDownMillis=0;
+      if (touch.y - last_y < -10 || touch.y - last_y > 10) touchDownMillis=0;
+      int16_t diff_x = touch.x - last_x;
+      int16_t diff_y = touch.y - last_y;
+      if (diff_x < 0) diff_x = -diff_x;
+      if (diff_y < 0) diff_y = -diff_y;
+      if (diff_x + diff_y > DRAG_DISTANCE) touchDownMillis = 0;
     }
-
-    // Just released
-    if (lastTouched && !touch.touched) {
-      if (millis() - touchDownMillis < TAP_MILLIS) {
-        LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
-        LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
-      }
-    }
-
-    if (touch.touched) {
-      // Holding & dragging screen, not just tapping
-      if (millis() - touchDownMillis > TAP_MILLIS || touchDownMillis == 0) {
-        if (touch.x != last_x || touch.y != last_y) // Don't send extra data if we don't need to
-          LiSendMouseMoveEvent(touch.x - last_x, touch.y - last_y);
-        last_x = touch.x;
-        last_y = touch.y;
-      } else {
-        if (touch.x - last_x < -10 || touch.x - last_x > 10) touchDownMillis=0;
-        if (touch.y - last_y < -10 || touch.y - last_y > 10) touchDownMillis=0;
-        int16_t diff_x = touch.x - last_x;
-        int16_t diff_y = touch.y - last_y;
-        if (diff_x < 0) diff_x = -diff_x;
-        if (diff_y < 0) diff_y = -diff_y;
-        if (diff_x + diff_y > DRAG_DISTANCE) touchDownMillis = 0;
-      }
-    }
-
-    lastTouched = touch.touched ? lastTouched : 0; // Keep value unless released
   }
+
+  lastTouched = touch.touched ? lastTouched : 0; // Keep value unless released
 }
 
 // Only the input worker reads VPAD. Never open a DSU socket for a
@@ -349,9 +316,16 @@ void wiiu_input_update(void) {
       vpad.leftStick.x * INT16_MAX, vpad.leftStick.y * INT16_MAX,
       vpad.rightStick.x * INT16_MAX, vpad.rightStick.y * INT16_MAX);
 
-    VPADTouchData touch;
-    VPADGetTPCalibratedPoint(VPAD_CHAN_0, &touch, &vpad.tpNormal);
-    handleTouch(touch);
+    VPADTouchData touch = vpad.tpNormal;
+    if (touch.touched && touch.validity == VPAD_VALID)
+      VPADGetTPCalibratedPointEx(VPAD_CHAN_0, VPAD_TP_1280X720, &touch, &vpad.tpNormal);
+    bool contact = vpad.tpNormal.touched != 0;
+    bool valid = vpad.tpNormal.validity == VPAD_VALID && touch.validity == VPAD_VALID && touch.touched;
+    if (mouse_mode != MOUSE_MODE_RELATIVE) {
+      wiiu_direct_touch(mouse_mode, pointer_slop, contact, valid, touch.x, touch.y);
+    } else if (!contact || valid) {
+      handleRelativeTouch(touch);
+    }
   }
 
   KPADStatus kpad_data;
@@ -534,7 +508,8 @@ void start_input_thread(void)
   memset(snapshots, 0, sizeof(snapshots));
   memset(exitTimers, 0, sizeof(exitTimers));
   nextProbe = activeMask = 0;
-  lastTouched = touched = 0;
+  lastTouched = 0;
+  wiiu_direct_touch_reset();
   touchDownMillis = 0;
   const int stack_size = 512 * 1024;
   inputStack = memalign(16, stack_size);

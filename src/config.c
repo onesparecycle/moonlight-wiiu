@@ -35,6 +35,7 @@
 extern int disable_gamepad, swap_buttons, autostream;
 extern mouse_modes mouse_mode;
 bool inputAdded = false;
+int pointer_slop;
 
 static char *trim(char *s) {
   while (isspace((unsigned char)*s)) s++;
@@ -141,6 +142,12 @@ static bool apply(PCONFIGURATION c, const char *key, char *v) {
     else if (!strcasecmp(v,"relative")) mouse_mode = MOUSE_MODE_RELATIVE;
     else if (!strcasecmp(v,"touchscreen")) mouse_mode = MOUSE_MODE_TOUCHSCREEN;
     else return false;
+  } else if (IS(absolute_positioning)) {
+    if (b < 0) return false;
+    mouse_mode = b ? MOUSE_MODE_ABSOLUTE : MOUSE_MODE_RELATIVE;
+  } else if (IS(pointer_slop)) {
+    if (*end || n < 0 || n > 24) return false;
+    pointer_slop = (int)n;
   } else if (IS(surround)) {
     if (!strcmp(v,"5.1")) c->stream.audioConfiguration = AUDIO_CONFIGURATION_51_SURROUND;
     else if (!strcmp(v,"7.1")) c->stream.audioConfiguration = AUDIO_CONFIGURATION_71_SURROUND;
@@ -212,6 +219,7 @@ void config_parse(int argc, char **argv, PCONFIGURATION c) {
   c->audio_queue_ms = 60;
   disable_gamepad = swap_buttons = autostream = 0;
   mouse_mode = MOUSE_MODE_RELATIVE;
+  pointer_slop = 0;
   strcpy(c->key_dir, MOONLIGHT_WIIU_PATH "/keys");
   mkdir(MOONLIGHT_WIIU_PATH, 0755);
   if (!config_file_parse(CONF,c)) {
@@ -273,6 +281,7 @@ bool config_save_ui(PCONFIGURATION c) {
                c->stream.audioConfiguration == AUDIO_CONFIGURATION_51_SURROUND ? "5.1" : "7.1");
   STR(mouse_mode,mouse_mode == MOUSE_MODE_ABSOLUTE ? "absolute" :
                  mouse_mode == MOUSE_MODE_TOUCHSCREEN ? "touchscreen" : "relative");
+  NUM(pointer_slop,pointer_slop);
   NUM(overlay,c->overlay);
   NUM(logs,c->logs);
   NUM(input_poll_ms,c->input_poll_ms);
