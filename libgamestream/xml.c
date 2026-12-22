@@ -175,7 +175,7 @@ void start_applist_element(void *userData, const char *name, const char **atts) 
         app->next = (PAPP_LIST) search->data;
         search->data = app;
     } else if (strcmp("ID", name) == 0 || strcmp("AppTitle", name) == 0 || strcmp("IsHdrSupported", name) == 0) {
-        search->memory = malloc(1);
+        search->memory = calloc(1, 1);
         search->size = 0;
         search->start = 1;
     }
@@ -194,7 +194,9 @@ void end_applist_element(void *userData, const char *name) {
             free(search->memory);
             search->memory = NULL;
         } else if (strcmp("AppTitle", name) == 0) {
+            free(list->name);
             list->name = search->memory;
+            search->memory = NULL; // The app list now owns this title.
         } else if (strcmp("IsHdrSupported", name) == 0) {
             list->hdr = (int) strtol(search->memory, NULL, 10);
             free(search->memory);
