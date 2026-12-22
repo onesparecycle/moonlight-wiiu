@@ -63,12 +63,15 @@ def analyze(summary, seconds=None):
         for key in ("submitted", "decoded", "presented", "dropped", "oversized", "decoder_errors", "audio_trims", "telemetry_lost"):
             counts[key] += int(row[key])
 
-    events, incidents = {}, Counter()
+    events, incidents, leases = {}, Counter(), Counter()
     flush_ms = []
     if events_path.exists():
         for row in rows(events_path):
             name, value = row["event"], int(row["value"])
             events[name] = value
+            # The subscription may predate the requested trailing frame window.
+            if name in ("dsu_subscribed", "dsu_expired") and value:
+                leases[name] += 1
             if int(row["elapsed_us"]) >= trace_start:
                 if name in ("audio_queue_empty", "pad_release_ms", "pad_gap_ms",
                             "unconfirmed_output", "backlog_resync_frame"):
@@ -113,6 +116,21 @@ def analyze(summary, seconds=None):
               "gaps": sum(x > nominal_ms * 1.5 for x in intervals), "freezes": sum(x > 500 for x in intervals),
               "summary_missing_events": not events_path.exists(), "frames_missing": not frames_path.exists(),
               "telemetry_lost": counts["telemetry_lost"]}
+    if events.get("dsu") or events.get("switch_mode"):
+        route = "Switch / DSU" if events.get("switch_mode") else "DSU"
+        n, expired = leases["dsu_subscribed"], leases["dsu_expired"]
+        if events.get("dsu_unavailable"):
+            detail = "DSU unavailable. Check the wired LAN, GamePad and UDP 26760."
+        elif not n:
+            detail = "No DSU subscription recorded. Check the Wii U address and emulator input profile."
+        else:
+            reports = events.get("dsu_reports")
+            sent = "report total missing" if reports is None else f"{reports} reports sent"
+            detail = (f"{n} subscription{'s' if n!=1 else ''}, {expired} "
+                      f"{'expiry' if expired==1 else 'expiries'}, {sent}. "
+                      f"Rejected packets {events.get('dsu_rejected','unknown')}, "
+                      f"I/O errors {events.get('dsu_io_errors','unknown')}. Verify input in the game.")
+        result["relay"] = f"{route} (whole log) · {detail}"
     # If wait-for-IDR and a later IDR frame are both traced, report only a coarse interval.
     wait_event = events.get("waiting_idr", 0)
     if wait_event and frames_path.exists():
@@ -127,6 +145,8 @@ def analyze(summary, seconds=None):
 def report(r):
     print(f"\n{r['name']}")
     e, c = r["events"], r["counts"]
+    if "relay" in r:
+        print("  " + r["relay"])
     if r["summary_missing_events"]: print("  No matching events CSV; session settings and diagnostic events unavailable.")
     else:
         for k in ("stream_error", "stage_failed", "stage_error", "video_socket_error", "control_error", "terminated"):
@@ -167,7 +187,8 @@ def write_html(results, target):
             h = max(0, min(140, 140 * w["fps"] / maxfps))
             label = html.escape("{:.2f}s: {:.2f} FPS".format(w["start"] / 1e6, w["fps"]))
             bars.append(f'<rect x="{i*8}" y="{150-h:.1f}" width="6" height="{h:.1f}" fill="#3569a8"><title>{label}</title></rect>')
-        panels.append(f"<section><h2>{html.escape(r['name'])}</h2><p>Effective FPS: {r['effective_fps'] if r['effective_fps'] is not None else 'n/a'} · Presented: {r['presented']} · Gaps: {r['gaps']} · Freezes: {r['freezes']}</p><svg role='img' aria-label='Per-window FPS' viewBox='0 0 {max(1,len(bars)*8)} 160'>{''.join(bars)}<path d='M0 150H{max(1,len(bars)*8)}' stroke='#555'/></svg></section>")
+        relay = "<p>" + html.escape(r["relay"]) + "</p>" if "relay" in r else ""
+        panels.append(f"<section><h2>{html.escape(r['name'])}</h2>{relay}<p>Effective FPS: {r['effective_fps'] if r['effective_fps'] is not None else 'n/a'} · Presented: {r['presented']} · Gaps: {r['gaps']} · Freezes: {r['freezes']}</p><svg role='img' aria-label='Per-window FPS' viewBox='0 0 {max(1,len(bars)*8)} 160'>{''.join(bars)}<path d='M0 150H{max(1,len(bars)*8)}' stroke='#555'/></svg></section>")
     doc = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Telemetry report</title><style>body{font:16px system-ui;max-width:1000px;margin:2rem auto;padding:0 1rem;color:#222}svg{width:100%;height:auto;background:#f5f7fa}section{margin:2rem 0}</style><h1>Telemetry report</h1><p>Per-summary-window presentation rate. Startup before the first presentation is excluded from effective FPS; inactive time between first and last presentations is included.</p>" + "".join(panels)
     target.write_text(doc, encoding="utf-8")
 

@@ -70,4 +70,17 @@ with tempfile.TemporaryDirectory() as folder:
     tail = subprocess.check_output([sys.executable, root / "tools/inspect_logs.py", synthetic, "--seconds", "2"], text=True)
     assert "Session 2.00 s" in tail and "audio_queue_empty=2" in tail and "pad_release_ms=" not in tail
     assert "SD flush" in tail and "4.10" in tail
+    for extra, expected in [
+        ("", "No DSU subscription recorded"),
+        ("20000,dsu_unavailable,1\n", "DSU unavailable"),
+        ("10000,dsu_subscribed,1\n2000000,dsu_expired,1\n2100000,dsu_subscribed,1\n"
+         "3000000,dsu_reports,120\n3000000,dsu_io_errors,0\n",
+         "2 subscriptions, 1 expiry, 120 reports sent")
+    ]:
+        (tmp/"synthetic-events.csv").write_text(
+            "elapsed_us,event,value\n0,switch_mode,1\n1,dsu,1\n"+extra)
+        out = subprocess.check_output([sys.executable, root/"tools/inspect_logs.py", synthetic,
+                                       "--seconds","1","--html",tmp/"report.html"],text=True)
+        for text in (out,(tmp/"report.html").read_text()):
+            assert "Switch / DSU" in text and expected in text
     print("Telemetry smoke test passed")
