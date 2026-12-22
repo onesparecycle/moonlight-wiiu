@@ -208,17 +208,17 @@ static void touch_flows(void) {
     tap(100, 382); assert(editor.wheel.octet[0]==193);
     tap(364, 659); assert(page==KEYBOARD);
     shot("keyboard");
-    tap(1150, 210); /* clear */
+    tap(1150, 145); /* clear */
     strcpy(host_text, "bad..name"); tap_footer(VPAD_BUTTON_A);
     assert(page==KEYBOARD && is_error && state==STATE_DISCONNECTED);
-    tap(1150, 210);
+    tap(1150, 145);
     tap_footer(VPAD_BUTTON_A); assert(page==KEYBOARD && is_error && state==STATE_DISCONNECTED);
-    tap(1100, 575); assert(!*host_text); /* delete on empty */
-    tap(100, 300); /* q */
-    tap(100, 370); /* a */
-    tap(100, 440); /* z */
-    tap(100, 510); /* dot */
-    tap(100, 300); /* q */
+    tap(1150, 500); assert(!*host_text); /* delete on empty */
+    tap(100, 365); /* q */
+    tap(100, 435); /* a */
+    tap(100, 510); /* z */
+    tap(920, 510); /* dot */
+    tap(100, 365); /* q */
     assert(!strcmp(host_text,"qaz.q"));
     tap(100, 650); assert(state==STATE_CONNECTING && !strcmp(c.address,"qaz.q"));
     state=STATE_CONNECTED; s.paired=true; press(0);
@@ -295,7 +295,15 @@ static void address_flows(void) {
     assert(editor.wheel.octet[3]>72);
     snapshot=(IpPlatformInput){.fresh=true};
     KEY(B); assert(page==HOME && !c.address);
-    KEY(Y); KEY(X); strcpy(host_text,"10.42.7.23"); KEY(A);
+    KEY(Y); KEY(X);
+    tap(1150,361);
+    assert(!strcmp(host_text,"p") && visible("pc.home.arpa"));
+    shot("ip-lookup");
+    tap(168,215);
+    assert(!strcmp(host_text,"pc.home.arpa") && !c.address);
+    KEY(MINUS); KEY(PLUS);
+    assert(!strcmp(host_text,"pc.home.arpa") && !c.address);
+    strcpy(host_text,"10.42.7.23"); KEY(A);
     assert(page==ADDRESS && visible("Unavailable") && !c.address);
     shot("ip-self");
     KEY(X); strcpy(host_text,"8.8.8.8"); KEY(A);

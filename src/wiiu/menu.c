@@ -8,6 +8,7 @@
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <vpad/input.h>
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
@@ -284,7 +285,7 @@ static void edit_address(PCONFIGURATION c)
     for (int i=0; i<c->host_count && i<MAX_HOSTS; ++i)
         if (c->hosts[i][0]) saved_hosts[count++]=c->hosts[i];
     ip_editor_open(&editor,c->address,&net,saved_hosts,count);
-    key_row = key_col = 0;
+    key_row = 1; key_col = 0;
     snprintf(host_text,sizeof host_text,"%s",c->address ? c->address : "");
     page = ADDRESS;
 }
@@ -307,23 +308,49 @@ static void apply_host(PCONFIGURATION c, const char *address)
     state = config_host_protocol(c) == HOST_STEAM ? STATE_START_STEAM : STATE_CONNECTING;
 }
 
-static const char *keyboard_rows[] = {"qwertyuiop", "asdfghjkl", "zxcvbnm012", ".-3456789"};
+static const char *keyboard_rows[] = {"1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm._"};
+static UiRect keyboard_key(int row_index,int column)
+{
+    return ui_rect(64+column*116,257+row_index*73,107,63);
+}
+
+// Only complete a prefix from configured DNS names. Never issue partial
+// queries or claim that a name has resolved before the connection starts.
+static const char *saved_name(void)
+{
+    size_t n=strlen(host_text);
+    for (size_t i=0; i<editor.saved_count; ++i) {
+        const char *name=editor.saved[i];
+        uint8_t ip[4];
+        if (strlen(name)>n && !strncasecmp(host_text,name,n) &&
+            !ip_parse(name,ip) && config_valid_host(name)) return name;
+    }
+    return NULL;
+}
+
 static void draw_keyboard(void)
 {
-    header("Hostname keyboard");
-    label(64, 183, 28, 950, INK, "Host name or IPv4 address");
-    ui_face(ui_rect(64,196,960,48),12,UI_INSET);
+    header("Host Name");
+    ui_face(ui_rect(64,117,960,62),15,UI_INSET);
     const char *shown = host_text;
-    while (*shown && Font_TextWidth(27, shown) > 930) ++shown;
-    label(78, 230, 27, 930, INK, "%s", *shown ? shown : " ");
-    ui_button(ui_rect(1050,196,168,48),UI_NORMAL,25,"Clear");
-    for (int y=0; y<4; ++y) for (int x=0; keyboard_rows[y][x]; ++x) {
+    while (*shown && Font_TextWidth(30,shown)>916) ++shown;
+    label(84,158,30,916,*shown ? INK : MUTED,"%s",*shown ? shown : "Host name or IP address");
+    ui_button(ui_rect(1050,117,168,62),UI_NORMAL,25,"Clear");
+    const char *name=saved_name();
+    if (name) {
+        ui_action(ui_rect(64,190,222,54),UI_NORMAL,24,"+","Complete");
+        label(304,226,26,906,TAG,"%s",name);
+    } else {
+        label(68,225,25,1140,MUTED,"Name lookup starts when you connect.");
+    }
+    for (int y=0; y<COUNT(keyboard_rows); ++y) for (int x=0; keyboard_rows[y][x]; ++x) {
         char key[2] = {keyboard_rows[y][x], 0};
         bool focused = x==key_col && y==key_row;
-        ui_button(ui_rect(64+x*115,270+y*70,100,58),focused ? UI_SELECTED : UI_NORMAL,31,key);
+        ui_button(keyboard_key(y,x),focused ? UI_SELECTED : UI_NORMAL,32,key);
     }
-    ui_button(ui_rect(1100,550,118,45),UI_NORMAL,22,"Delete");
-    label(65, 584, 23, 1000, is_error ? WARNING : MUTED, "%s", is_error && *message_buffer ? message_buffer : "Tap a key or move with the D-pad and type with X.");
+    ui_button(keyboard_key(3,9),UI_NORMAL,23,"Delete");
+    label(65,584,24,1150,is_error ? WARNING : MUTED,"%s",
+          is_error && *message_buffer ? message_buffer : "Tap a key or move with the D-pad and type with X.");
     const struct key_hint keys[] = {{"A", "Apply"}, {"X", "Type"}, {"Y", "Delete"}, {"-", "Clear"}, {"B", "Back"}};
     footer(keys, COUNT(keys));
 }
@@ -345,7 +372,13 @@ static void keyboard_input(PCONFIGURATION c, uint32_t buttons)
         apply_host(c,host_text);
         return;
     }
-    if (buttons & VPAD_BUTTON_MINUS) *host_text = 0;
+    if (buttons & VPAD_BUTTON_PLUS) {
+        const char *name=saved_name();
+        if (name) snprintf(host_text,sizeof host_text,"%s",name);
+        notice("",false);
+        return;
+    }
+    if (buttons & VPAD_BUTTON_MINUS) { *host_text=0; n=0; }
     if ((buttons & VPAD_BUTTON_Y) && n) host_text[n-1] = 0;
     if (buttons & VPAD_BUTTON_UP) key_row = (key_row+3)%4;
     if (buttons & VPAD_BUTTON_DOWN) key_row = (key_row+1)%4;
@@ -388,10 +421,14 @@ static void address_input(PCONFIGURATION c, uint32_t buttons, bool tap, int x, i
     if (result != IP_IDLE) dirty=true;
     switch (result) {
         case IP_CANCEL: page=HOME; break;
-        case IP_KEYBOARD:
+        case IP_KEYBOARD: {
+            uint8_t old[4];
+            if (ip_parse(host_text,old) && (editor.edited || editor.selected>=0))
+                ip_format(editor.wheel.octet,host_text);
             page=KEYBOARD;
             notice("",false);
             break;
+        }
         case IP_CONNECT: {
             char address[16];
             ip_format(editor.wheel.octet,address);
@@ -715,10 +752,11 @@ static uint32_t touch_input(PCONFIGURATION c, int x, int y)
         if (c->address && *c->address && inside(x,y,926,295,208,55)) return VPAD_BUTTON_ZL;
         if (c->address && *c->address && inside(x,y,402,279,400,65)) return VPAD_BUTTON_ZR;
     } else if (page == KEYBOARD) {
-        if (inside(x,y,1050,196,168,48)) host_text[0]=0;
-        else if (inside(x,y,1100,550,118,45)) { size_t n=strlen(host_text); if (n) host_text[n-1]=0; }
-        else for (int r=0; r<4; ++r) for (int k=0; keyboard_rows[r][k]; ++k)
-            if (inside(x,y,64+k*115,270+r*70,100,58)) {
+        if (inside(x,y,1050,117,168,62)) return VPAD_BUTTON_MINUS;
+        if (saved_name() && inside(x,y,64,190,222,54)) return VPAD_BUTTON_PLUS;
+        if (ui_hit(keyboard_key(3,9),x,y)) return VPAD_BUTTON_Y;
+        for (int r=0; r<COUNT(keyboard_rows); ++r) for (int k=0; keyboard_rows[r][k]; ++k)
+            if (ui_hit(keyboard_key(r,k),x,y)) {
                 key_row=r; key_col=k; return VPAD_BUTTON_X;
             }
         notice("", false);
