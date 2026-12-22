@@ -29,3 +29,6 @@ steamlink*.log
 steam-*.bin
 steam-*.bin.*
 tools/steam-pair/steam-pair
+
+# Wake on LAN host records (local SD runtime data)
+**/runtime/

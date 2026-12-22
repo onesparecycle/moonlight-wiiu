@@ -21,6 +21,7 @@
 #include "wiiu/wiiu.h"
 #include "wiiu/menu.h"
 #include "wiiu/jobs.h"
+#include "wiiu/wake.h"
 #include "wiiu/steam.h"
 #include "wiiu/metrics.h"
 extern int wiiu_video_buffer_kib, wiiu_backlog_ms, wiiu_adaptive_poll;
@@ -174,7 +175,8 @@ int main(int argc, char* argv[]) {
   Font_Init();
   menu_status("Starting Moonlight", "Reading moonlight-ng.conf", false);
 
-  CONFIGURATION config = {0};
+  static CONFIGURATION config;
+  memset(&config, 0, sizeof config);
   config_parse(argc, argv, &config);
   config.unsupported = true;
   config.sops = false;
@@ -190,13 +192,17 @@ int main(int argc, char* argv[]) {
     else
       menu_status("Cannot initialize the client", "Check the SD card's free space and write protection.", true);
   } else {
-    state = config.address ? STATE_CONNECTING : STATE_DISCONNECTED;
+    state = STATE_DISCONNECTED;
+    if (config.address) {
+      if (config_host_protocol(&config) == HOST_SUNSHINE) state = STATE_CONNECTING;
+      else if (autostream && !config.warnings) state = STATE_START_STEAM;
+    }
   }
 
   SERVER_DATA server = {0};
   bool active = false, using_steam = false;
   bool local_stop_allowed = false;
-  bool auto_pending = autostream && config.address && !config.warnings;
+  bool auto_pending = autostream && config.address && !config.warnings && config_host_protocol(&config) == HOST_SUNSHINE;
   while (!job_exiting() && wiiu_proc_running()) {
     job_reset();
     if (active && connection_poll_termination()) {
@@ -220,6 +226,7 @@ int main(int argc, char* argv[]) {
           is_error = 1;
           state = STATE_DISCONNECTED;
         } else {
+          if (server.mac) wake_remember(config.address, server.mac);
           state = auto_pending && server.paired ? STATE_START_STREAM : STATE_CONNECTED;
         }
         // Never start automatically after a failed attempt or an intentional stop.

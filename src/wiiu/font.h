@@ -27,6 +27,7 @@ void Font_SetColor(uint8_t r, uint8_t g, uint8_t b, uint8_t a);
 // Batch an entire menu into one CPU surface write and one cache flush.
 void Font_BeginCanvas(void);
 void Font_EndCanvas(void);
+void Font_Image(int x, int y, int width, int height, const uint8_t *rgba);
 void Font_Box(int x, int y, int width, int height, int radius, uint32_t rgb);
 // Pixel advance and UTF-8 bytes that fit, measured with the same face as Font_Label.
 int Font_TextWidth(int size, const char *text);

@@ -44,7 +44,7 @@ static char *trim(char *s) {
   return s;
 }
 
-static bool host_ok(const char *s) {
+bool config_valid_host(const char *s) {
   if (!s || !*s || strlen(s) > 253) return false;
   bool numeric = true;
   for (const char *p = s; *p; ++p) {
@@ -426,7 +426,7 @@ static bool apply_setting(struct file_config *file, struct section section, cons
 
   struct host_profile *host = section.kind == HOST ? &file->profiles.hosts[section.index] : NULL;
   if (!strcasecmp(key, "address")) {
-    if (!host_ok(value) || (!host && file->count == MAX_HOSTS)) return false;
+    if (!config_valid_host(value) || (!host && file->count == MAX_HOSTS)) return false;
     strcpy(file->addresses[host ? section.index : file->count++], value);
   } else if (!strcasecmp(key, "app")) {
     if (strlen(value) >= sizeof file->profiles.app) return false;
@@ -660,7 +660,7 @@ static void save_profiles(FILE *out, PCONFIGURATION c) {
 bool config_save_ui(PCONFIGURATION c) {
   if (!text_ok(c->app, 256) || c->host_index < 0 || c->host_index >= MAX_HOSTS) return false;
   if (c->address && *c->address) {
-    if (!host_ok(c->address)) return false;
+    if (!config_valid_host(c->address)) return false;
     if (!c->host_count) c->host_count = 1;
     if (c->host_index >= c->host_count) return false;
     strcpy(c->hosts[c->host_index], c->address);

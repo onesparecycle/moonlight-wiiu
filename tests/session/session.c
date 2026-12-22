@@ -242,7 +242,8 @@ void Font_Label(int x, int y, int size, int width, uint32_t color, const char *t
 static void run(enum scenario which, const char *script, const char *options, int end) {
   FILE *fp = fopen("moonlight-ng.conf", "w");
   assert(fp);
-  fprintf(fp, "address=192.168.1.10\nautostream=true\nrumble=true\n%s", options);
+  if (*options == '[') fputs(options,fp);
+  else fprintf(fp, "address=192.168.1.10\nautostream=true\nrumble=true\n%s", options);
   assert(!fclose(fp));
   state = STATE_INVALID;
   is_error = message_buffer[0] = 0;
@@ -307,5 +308,23 @@ int main(void) {
   assert(!steam && !starts && !quits);
   run(STEAM_EXIT, "cZzv", "autostream=false\n", STATE_STEAM);
   assert(!steam && !starts);
+  #define PC "[general]\ndefault_host=desk\n[host.desk]\nname=Test PC\naddress=192.168.1.10\nprotocol=steam\n"
+  run(STEAM_OK, "Azvt", PC "autostream=no\n", STATE_DISCONNECTED);
+  assert(!statuses && !starts && !quits);
+  run(STEAM_OK, "zvt", PC "autostream=true\n", STATE_DISCONNECTED);
+  assert(!statuses && !starts && !quits);
+  run(STEAM_OK, ".", PC "autostream=true\nbadkey=oops\n", STATE_DISCONNECTED);
+  assert(!statuses && !starts);
   puts("Session lifecycle OK");
 }
+
+bool menu_touch_take(int *x, int *y) { (void)x; (void)y; return false; }
+
+void artwork_clear(void) {}
+void artwork_load_page(PAPP_LIST list, int first) { (void)list; (void)first; }
+const uint8_t *artwork_get(int slot) { (void)slot; return NULL; }
+void Font_Image(int x,int y,int w,int h,const uint8_t *p) { (void)x; (void)y; (void)w; (void)h; (void)p; }
+
+#include "../../src/wiiu/wake.h"
+bool wake_remember(const char *address,const char *mac) { assert(address); return true; }
+WakeResult wake_send(const char *address) { (void)address; return WAKE_UNKNOWN; }

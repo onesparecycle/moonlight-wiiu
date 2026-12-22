@@ -1,12 +1,18 @@
 // Compile both production translation units intact for white-box assertions.
 #define _GNU_SOURCE
 #include "host.h"
+#include <sys/stat.h>
 #include "font.c"
+#include "menu_touch.c"
 #include "layout.h"
 #define Font_BeginCanvas start_frame
 #define Font_Label check_label
 #define Font_EndCanvas finish_frame
 #include "menu.h"
+#include "wake.h"
+static int wake_calls;
+static WakeResult wake_fixture;
+WakeResult wake_send(const char *address) { assert(address && *address); ++wake_calls; return wake_fixture; }
 static bool fail_alloc;
 static bool select_host(PCONFIGURATION conf, int index) {
     return !fail_alloc && config_select_host(conf,index);
@@ -73,6 +79,16 @@ static void press(uint32_t key) {
     menu_update(&c,NULL,&s);
 }
 #define KEY(k) press(VPAD_BUTTON_##k)
+static void tap(int x, int y) {
+    VPADTouchData release={0}, point={.x=x,.y=y,.touched=1,.validity=VPAD_VALID};
+    menu_touch_sample(&release); menu_touch_sample(&point); press(0);
+}
+static void tap_footer(uint32_t button) {
+    for (int i=0; i<footer_count; ++i) if (footer_targets[i].button==button) {
+        tap(footer_targets[i].x+footer_targets[i].width-1,650); return;
+    }
+    assert(!"missing footer target");
+}
 
 #include "flows.h"
 
@@ -118,7 +134,7 @@ int main(int argc,char **argv) {
     }
     free(c.address); free(c.app); config_parse(0,NULL,&c);
     assert(c.dsu && c.dsu_motion && !c.viewonly);
-    settings(); applications(); hosts();
+    settings(); applications(); hosts(); touch_flows(); artwork_flows();
     state=STATE_CONNECTED; s.currentGame=123; KEY(X); shot("resume");
     assert(is_error && !apps && visible("Resume") && !visible("Apps"));
     KEY(A); assert(state==STATE_START_STREAM);
@@ -127,6 +143,15 @@ int main(int argc,char **argv) {
     shot("wrapped");
     menu_status("Connecting",c.address,false); shot("connecting");
     menu_status("Unable to start","Cannot create keys on the SD card.",true); shot("error");
+    state=STATE_DISCONNECTED; s.currentGame=0;
+    c.profiles.sectioned=true;
+    struct host_profile *profile=&c.profiles.hosts[c.host_index];
+    strcpy(profile->name,"Den PC"); profile->protocol=HOST_STEAM;
+    notice("",false); press(0);
+    assert(visible("Start Steam") && visible("Steam Remote Play"));
+    shot("steam-profile");
+    KEY(A); assert(state==STATE_START_STEAM);
+    state=STATE_DISCONNECTED; KEY(ZR); assert(state==STATE_CONNECTING);
     free(c.address); free(c.app); menu_close();
     Font_Deinit(); free(font_data);
     printf("Navigation OK, %d frames and %d labels checked\n",frames,checked);

@@ -12,11 +12,21 @@ cd "$tmp"
 # The host shim supplies the declarations used from these SDK headers.
 mkdir coreinit whb gx2 gx2r vpad
 touch coreinit/memory.h whb/gfx.h gx2/{draw,registers,utils,texture}.h gx2r/{surface,draw}.h vpad/input.h
+# The host image ships libpng's runtime without development headers.
+cat > png.h <<'END'
+#include <stdint.h>
+typedef struct { void *opaque; uint32_t version, width, height, format, flags, colormap_entries, warning_or_error; char message[64]; } png_image;
+#define PNG_IMAGE_VERSION 1
+#define PNG_FORMAT_RGBA 3
+int png_image_begin_read_from_file(png_image *, const char *);
+int png_image_finish_read(png_image *, const void *, void *, int32_t, void *);
+void png_image_free(png_image *);
+END
 sources=(-g -no-pie \
     -I. -I"$repo/src/wiiu" -I"$repo/libgamestream" -I"$repo/third_party/moonlight-common-c/src" \
     -idirafter "${FREETYPE_HEADERS:-/usr/include/freetype2}" \
-    "$repo/tests/menu/test.c" "$repo/src/config.c" "$repo/libgamestream/"{xml,set_error}.c \
-    '-DMOONLIGHT_WIIU_PATH="testconf"' -lm -l:libfreetype.so.6 -lexpat)
+    "$repo/tests/menu/test.c" "$repo/src/wiiu/artwork.c" "$repo/src/config.c" "$repo/libgamestream/"{xml,set_error}.c \
+    '-DMOONLIGHT_WIIU_PATH="testconf"' -lm -l:libfreetype.so.6 -l:libpng16.so.16 -lexpat)
 gcc -O1 -fsanitize=address,undefined -fno-sanitize-recover=all "${sources[@]}" -o sanitized
 ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=0} ./sanitized ""
 # Keep compiler-inserted sanitizer branches out of the gcov denominator.

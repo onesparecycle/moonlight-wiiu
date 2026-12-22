@@ -173,6 +173,20 @@ void Font_Box(int x, int y, int width, int height, int radius, uint32_t rgb)
     }
 }
 
+// Blend tightly packed RGBA cover pixels into the active canvas.
+void Font_Image(int x, int y, int width, int height, const uint8_t *rgba)
+{
+    if (!canvas || !rgba || width <= 0 || height <= 0) return;
+    for (int row=0; row<height; ++row) for (int col=0; col<width; ++col) {
+        if (x+col < 0 || x+col >= FONT_BUFFER_WIDTH || y+row < 0 || y+row >= FONT_BUFFER_HEIGHT) continue;
+        const uint8_t *src=rgba+4*((size_t)row*width+col);
+        uint8_t *dst=canvas+4*((y+row)*fontTexture.surface.pitch+x+col);
+        unsigned a=src[3];
+        for (int k=0; k<3; ++k) dst[k]=(src[k]*a+dst[k]*(255-a))/255;
+        dst[3] += ((255-dst[3])*a)/255;
+    }
+}
+
 static void draw_bitmap(FT_Bitmap *bitmap, int x, int y) {
     for (int row = 0; row < (int)bitmap->rows; row++) {
         if (y + row < 0 || y + row >= FONT_BUFFER_HEIGHT) continue;

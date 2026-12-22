@@ -167,3 +167,78 @@ static void dense_footer(void) {
     footer(keys,COUNT(keys));
     assert(visible("Applications") && visible("Disconnect"));
 }
+
+// Exercise coordinates against the same frames and hit targets drawn on screen.
+static void touch_flows(void) {
+    state=STATE_DISCONNECTED; menu_close(); press(0);
+    wake_fixture=WAKE_UNKNOWN; int wakes=wake_calls;
+    tap(1030,320); assert(wake_calls==wakes+1 && is_error);
+    wake_fixture=WAKE_SENT; KEY(ZL); assert(wake_calls==wakes+2 && !is_error);
+    wake_fixture=WAKE_SEND_FAILED; KEY(ZL); assert(is_error);
+
+    VPADTouchData point={.x=110,.y=300,.touched=1,.validity=VPAD_VALID};
+    menu_touch_sample(&point); menu_touch_begin_poll(); press(0);
+    assert(state==STATE_DISCONNECTED); // A tap from another polling context is discarded.
+    VPADTouchData reset={0}; menu_touch_sample(&reset);
+    point.validity=1;
+    menu_touch_sample(&point); press(0); assert(state==STATE_DISCONNECTED);
+    point.validity=VPAD_VALID; menu_touch_sample(&point); press(0);
+    assert(state==STATE_CONNECTING);
+    state=STATE_DISCONNECTED; menu_touch_sample(&point); press(0);
+    assert(state==STATE_DISCONNECTED); // A held contact never repeats.
+    VPADTouchData release={0}; menu_touch_sample(&release);
+
+    tap(110, 300); assert(state==STATE_CONNECTING);
+    state=STATE_DISCONNECTED; press(0);
+    tap(1250, 700); assert(page==HOME && state==STATE_DISCONNECTED);
+    tap(100, 650); /* first footer entry opens address on disconnected home */
+    assert(page==ADDRESS);
+    tap(100, 300); assert(cursor==0);
+    tap(100, 480); assert(octet[0]==193);
+    tap(100, 480); assert(octet[0]==194);
+    tap(100, 530); assert(octet[0]==193);
+    tap(670, 530); assert(page==KEYBOARD);
+    shot("keyboard");
+    tap(1150, 210); /* clear */
+    strcpy(host_text, "bad..name"); tap_footer(VPAD_BUTTON_A);
+    assert(page==KEYBOARD && is_error && state==STATE_DISCONNECTED);
+    tap(1150, 210);
+    tap_footer(VPAD_BUTTON_A); assert(page==KEYBOARD && is_error && state==STATE_DISCONNECTED);
+    tap(1100, 575); assert(!*host_text); /* delete on empty */
+    tap(100, 300); /* q */
+    tap(100, 370); /* a */
+    tap(100, 440); /* z */
+    tap(100, 510); /* dot */
+    tap(100, 300); /* q */
+    assert(!strcmp(host_text,"qaz.q"));
+    tap(100, 650); assert(state==STATE_CONNECTING && !strcmp(c.address,"qaz.q"));
+    state=STATE_CONNECTED; s.paired=true; press(0);
+    tap(290,650); /* Address footer */
+    assert(page==ADDRESS); KEY(B);
+    KEY(PLUS); tap(100, 200); assert(row==1);
+    int old=draft.stream.fps; tap(1170, 200); assert(draft.stream.fps!=old);
+    tap(10,10); assert(page==OPTIONS); KEY(B);
+    fixture=MANY; KEY(X); tap(500,200); assert(app_index==1); tap_footer(VPAD_BUTTON_A);
+    assert(page==HOME && !strcmp(c.app,"Café Racer")); fixture=NORMAL;
+}
+
+static void artwork_flows(void) {
+    static const unsigned char red_png[] = {137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,6,0,0,0,31,21,196,137,0,0,0,13,73,68,65,84,120,156,99,248,207,192,240,31,0,5,0,1,255,137,153,61,29,0,0,0,0,73,69,78,68,174,66,96,130};
+    static const unsigned char oversized_png[] = {137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,4,1,0,0,0,1,8,6,0,0,0,175,204,183,11,0,0,0,29,73,68,65,84,120,156,237,195,1,9,0,0,12,4,161,235,95,250,215,99,40,216,106,170,170,170,234,255,7,175,137,250,104,84,142,131,170,0,0,0,0,73,69,78,68,174,66,96,130};
+    assert(!mkdir("testconf/artwork", 0700));
+    FILE *big=fopen("testconf/artwork/789.png", "wb"); assert(big);
+    assert(fwrite(oversized_png,1,sizeof oversized_png,big)==sizeof oversized_png); fclose(big);
+    APP_LIST too_large={.id=789}; artwork_load_page(&too_large,0);
+    assert(!artwork_get(0)); assert(!remove("testconf/artwork/789.png"));
+    FILE *f=fopen("testconf/artwork/456.png", "wb"); assert(f);
+    assert(fwrite(red_png,1,sizeof red_png,f)==sizeof red_png); fclose(f);
+    f=fopen("testconf/artwork/123.png", "wb"); assert(f); fputs("bad png",f); fclose(f);
+    state=STATE_CONNECTED; s.paired=true; s.currentGame=0; fixture=NORMAL;
+    KEY(X); assert(page==APPS);
+    assert(pixels[150][100][0]==255 && pixels[150][100][1]==0 && pixels[150][100][2]==0);
+    assert(!remove("testconf/artwork/456.png"));
+    KEY(DOWN); assert(pixels[150][100][0]==255); // Cache is not reloaded by redraw.
+    assert(pixels[150][490][0]!=255); // Invalid image falls back.
+    KEY(B); KEY(X); assert(pixels[150][100][0]!=255); // Reopen reloads.
+    KEY(B); assert(!remove("testconf/artwork/123.png"));
+}

@@ -106,6 +106,7 @@ extern int pointer_slop;
 bool config_file_parse(char* filename, PCONFIGURATION config);
 void config_parse(int argc, char* argv[], PCONFIGURATION config);
 
+bool config_valid_host(const char *address);
 bool config_select_host(PCONFIGURATION config, int index);
 enum host_protocol config_host_protocol(const CONFIGURATION *config);
 const char *config_host_name(const CONFIGURATION *config);

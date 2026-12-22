@@ -29,3 +29,15 @@ Input, host replies, system font delivery and GX2 calls are simulated.
 The images show the 1280 × 720 CPU texture with DejaVu Sans. Verify system font
 metrics, TV overscan, GamePad scaling and legibility, physical controls, actual
 host sessions and device storage separately on Wii U.
+
+
+The app grid optionally loads PNG artwork from
+`/vol/external01/wiiu/apps/moonlight/artwork/<app-id>.png`, where `<app-id>`
+is the positive numeric ID supplied by the host. IDs are not namespaced by
+host, so hosts with the same ID share the same image. Images are limited to
+1024 pixels per dimension; malformed, missing, or oversized images use the
+placeholder. Up to six 84×84 RGBA tiles are kept in memory, and each page is
+read only when opened or changed. Reopen the app list after replacing artwork.
+The host tests require the libpng 16 runtime and cover valid and invalid files,
+cache reuse, and reload on reopening. Actual SD performance and images should
+also be verified on hardware.

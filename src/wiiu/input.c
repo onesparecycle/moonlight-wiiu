@@ -1,3 +1,4 @@
+#include "menu_touch.h"
 #include "../config.h"
 #include "wiiu.h"
 #include "metrics.h"
@@ -458,8 +459,10 @@ uint32_t wiiu_input_buttons_triggered(void)
 
   VPADStatus vpad;
   VPADReadError vpad_err;
-  VPADRead(VPAD_CHAN_0, &vpad, 1, &vpad_err);
-  if (vpad_err == VPAD_READ_SUCCESS) {
+  menu_touch_begin_poll();
+  int count = VPADRead(VPAD_CHAN_0, &vpad, 1, &vpad_err);
+  if (count > 0 && vpad_err == VPAD_READ_SUCCESS) {
+    menu_touch_sample(&vpad.tpNormal);
     btns |= vpad.trigger;
   }
 
