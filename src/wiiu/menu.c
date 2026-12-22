@@ -28,7 +28,7 @@
 static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, COMPUTERS, ABOUT, CREDITS } page;
 static Bonjour browser;
 static PcList computers;
-static bool refresh, adding_host;
+static bool refresh, searched, adding_host;
 static char picked_ip[16], picked_name[256];
 static int row, app_count, app_index;
 static IpEditor editor;
@@ -799,6 +799,10 @@ static void rebuild_computers(PCONFIGURATION c)
                           steam,!steam && pair_history_seen(c->hosts[i])};
     }
     pc_list_update(&computers,saved,c->host_count,browser.hosts,browser.count);
+    for (int i=0; i<computers.count; ++i) {
+        PcRow *p=&computers.rows[i];
+        if (p->slot<0) p->paired=pair_history_seen(p->host);
+    }
     dirty=true;
 }
 
@@ -808,6 +812,7 @@ void menu_open_hosts(PCONFIGURATION c)
     browser.count=0;
     browser.failed=false;
     refresh=c->auto_discover;
+    searched=false;
     memset(&computers,0,sizeof computers);
     rebuild_computers(c);
     if (c->host_index>=0 && c->host_index<computers.count) computers.selected=c->host_index;
@@ -822,6 +827,7 @@ static void poll_computers(PCONFIGURATION c)
         IpNetwork net={0};
         ip_platform_local(&net);
         refresh=false;
+        searched=true;
         bonjour_open(&browser,&net,NULL,now);
         rebuild_computers(c);
     } else if (bonjour_poll(&browser,now)) rebuild_computers(c);
@@ -844,7 +850,7 @@ static void draw_computers(PCONFIGURATION c,PSERVER_DATA server)
     const char *status=browser.active ? "Looking for Sunshine on this network..." :
                        browser.failed ? "Bonjour unavailable. Try X again or enter an address with Y." :
                        browser.count ? "Choose a computer, then press A to connect." :
-                       !c->auto_discover ? "Press X to look for Sunshine on this network." :
+                       !searched ? "Press X to look for Sunshine on this network." :
                        "No nearby computers found. Try X again or use Y for manual setup.";
     bool feedback=message_buffer[0]!=0;
     pc_text(68,138,25,960,(feedback ? is_error : browser.failed) ? WARNING : MUTED,
@@ -907,7 +913,8 @@ static void computers_input(PCONFIGURATION c,uint32_t buttons)
             }
             if (changed) unsaved=true;
             menu_close();
-            if (*p->ip && !p->steam) {
+            // If the chooser sat idle, ask for a fresh A record instead.
+            if (*p->ip && !p->steam && ip_platform_input().ms-browser.started_ms<10000u) {
                 strcpy(picked_ip,p->ip);
                 strcpy(picked_name,p->host);
             }
@@ -1050,7 +1057,7 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
                 case KEYBOARD: keyboard_input(c, buttons); break;
                 case APPS: apps_input(c, buttons); break;
                 case OPTIONS: options_input(c, buttons); break;
-                case ADDRESS: break;
+                case ADDRESS: break; // Address consumes held stick and touch samples above.
             }
         }
     }

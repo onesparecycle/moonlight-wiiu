@@ -61,6 +61,7 @@ static void computer_flows(void)
     KEY(X); KEY(MINUS); tap(1150,361); tap(344,505); tap_footer(VPAD_BUTTON_R);
     assert(!strcmp(host_text,"pc.local")); KEY(R); assert(!strcmp(host_text,"pc.local"));
     shot("local-name");
+    tap(27,245); assert(page==KEYBOARD && !strcmp(host_text,"pc.local"));
     KEY(A); assert(state==STATE_CONNECTING && !strcmp(c.address,"pc.local") && c.host_count==4);
     assert(!strcmp(c.hosts[2],"pc.home.arpa"));
     state=STATE_DISCONNECTED; KEY(UP); KEY(X); assert(browser.active);
@@ -77,12 +78,19 @@ static void computer_flows(void)
     adverts[4]=adverts[0]; // one saved PC, one sleeping, two new
     KEY(UP); deliver=true; press(0);
     assert(computers.count==4 && visible("Paired before") && visible("Living Room PC"));
+    snapshot.ms+=2500; press(0);
     shot("computers");
     state=STATE_CONNECTED; s.paired=true;
     KEY(DOWN); assert(visible("Paired"));
+    fail_alloc=true; KEY(A); fail_alloc=false;
+    assert(is_error && page==COMPUTERS && c.host_index==0);
     tap(202,189); KEY(A);
     assert(!browser.active && !menu_take_endpoint("other.local",ip));
     assert(!menu_take_endpoint("mini.local",ip));
+    state=STATE_DISCONNECTED;
+    KEY(UP); deliver=true; press(0);
+    snapshot.ms+=11000; KEY(A);
+    assert(state==STATE_CONNECTING && !menu_take_endpoint("mini.local",ip));
     state=STATE_DISCONNECTED;
     for (int i=2;i<MAX_HOSTS;++i) {
         char h[32]; snprintf(h,sizeof h,"pc%d.local",i);
@@ -93,5 +101,7 @@ static void computer_flows(void)
     KEY(UP); deliver=true; press(0); KEY(DOWN);
     KEY(A); assert(page==COMPUTERS && is_error && c.host_count==MAX_HOSTS);
     KEY(LEFT); KEY(LEFT); assert(visible("Page"));
-    KEY(B); assert(!browser.active);
+    KEY(Y); KEY(X); strcpy(host_text,"nine.local"); KEY(A);
+    assert(page==HOME && !browser.active && is_error && c.host_count==MAX_HOSTS);
+    KEY(R); assert(page==HOME && c.host_index==0 && visible("Computers"));
 }
