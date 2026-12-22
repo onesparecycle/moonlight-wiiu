@@ -10,7 +10,7 @@ Each number wraps between 0 and 255. Changing one number never carries into its 
 | ZR or ZL | Add or subtract one immediately, then hold to accelerate |
 | Left stick up or down | Tilt slightly for fine adjustment or fully for fast scrolling |
 | Left stick left or right | Move the selection, then hold to repeat |
-| Stylus | Touch a number and drag up to increase it or down to decrease it |
+| Stylus | Start on the center number. Drag down to increase it or up to decrease it |
 
 Return the stick to center before switching direction. The editor keeps the nearest whole number when you release. A tap on an arrow moves one step.
 

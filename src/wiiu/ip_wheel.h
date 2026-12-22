@@ -40,7 +40,8 @@ bool ip_wheel_poll(IpWheel *wheel, const IpWheelInput *input);
 bool ip_wheel_cancel(IpWheel *wheel);
 
 // For a tap, pass zero to select or a signed delta for an arrow.
-// For a drag, capture once, then skip pad polling until release. Up increases.
+// Capture once and skip pad polling until release. Pull down to bring the
+// higher value above the selection into the center of the wheel.
 bool ip_wheel_step(IpWheel *wheel, int cursor, int delta);
 bool ip_wheel_drag_begin(IpWheel *wheel, int cursor, int y);
 bool ip_wheel_drag(IpWheel *wheel, int y, int pixels_per_step);

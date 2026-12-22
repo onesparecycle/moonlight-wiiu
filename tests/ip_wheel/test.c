@@ -187,11 +187,11 @@ static void drag(void)
     assert(!ip_wheel_drag(&w, 50, 12));
     assert(!ip_wheel_drag_begin(&w, -1, 100));
     assert(!ip_wheel_drag_begin(&w, 4, 100));
-    assert(ip_wheel_drag_begin(&w, 2, 300));
-    assert(!ip_wheel_drag(&w, 300, 12));
+    assert(ip_wheel_drag_begin(&w, 2, 420));
+    assert(!ip_wheel_drag(&w, 420, 12));
     assert(!ip_wheel_drag(&w, 250, 0));
-    assert(ip_wheel_drag(&w, 296, 12) && w.octet[2] == 1);
-    assert(ip_wheel_drag(&w, 288, 12) && w.octet[2] == 2 && !w.offset);
+    assert(ip_wheel_drag(&w, 424, 12) && w.octet[2] == 1 && w.offset > 0);
+    assert(ip_wheel_drag(&w, 432, 12) && w.octet[2] == 2 && !w.offset);
     assert(ip_wheel_drag(&w, 360, 24) && w.octet[2] == 255);
     assert(ip_wheel_drag(&w, 302, 11));
     for (int y = 303; y <= 360; ++y) assert(ip_wheel_drag(&w, y, 11));
@@ -204,7 +204,7 @@ static void drag(void)
     assert(ip_wheel_drag(&w, INT_MIN, 1) && w.octet[2] == 255);
     assert(!ip_wheel_drag_begin(&w, 2, 300));
     assert(!ip_wheel_drag(&w, 44, 1));
-    assert(ip_wheel_drag(&w, 38, 12) && w.octet[2] == 0 && w.offset == -.5f);
+    assert(ip_wheel_drag(&w, 50, 12) && w.octet[2] == 0 && w.offset == -.5f);
     assert(sample(&w, 0, 0, 0, 0, 0));
     assert(!ip_wheel_drag(&w, 200, 1));
 }

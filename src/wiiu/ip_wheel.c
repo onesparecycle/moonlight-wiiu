@@ -71,7 +71,7 @@ bool ip_wheel_drag(IpWheel *w, int y, int pixels_per_step)
     int64_t from = (int64_t)w->drag_y * ROW / pixels_per_step;
     int64_t to = (int64_t)y * ROW / pixels_per_step;
     w->drag_y = y;
-    return travel(w, from - to);
+    return travel(w, to - from);
 }
 
 static bool wheel_press(IpWheel *w, unsigned button)
