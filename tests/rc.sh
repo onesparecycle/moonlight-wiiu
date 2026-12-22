@@ -18,6 +18,11 @@ sh tests/ip_wheel/run.sh
 sh tests/ip_platform/run.sh
 sh tests/ip_editor/run.sh
 sh tests/config/run.sh
+sh tests/storage/run.sh
+sh tests/mdns/run.sh
+sh tests/bonjour/run.sh
+sh tests/pc_list/run.sh
+sh tests/pair_history/run.sh
 sh tests/jobs/run.sh
 sh tests/jobs/http.sh
 sh tests/wake/run.sh

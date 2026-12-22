@@ -53,7 +53,7 @@ static void first_run(void) {
     c.address=strdup("");
     KEY(MINUS); assert(is_error);
     KEY(ZR); assert(state==STATE_DISCONNECTED);
-    KEY(A); KEY(X); assert(page==KEYBOARD);
+    KEY(Y); KEY(X); assert(page==KEYBOARD);
     KEY(RIGHT); KEY(X); assert(!strcmp(host_text,"w"));
     KEY(DOWN); KEY(LEFT); KEY(X); assert(!strcmp(host_text,"wa"));
     KEY(Y); assert(!strcmp(host_text,"w"));

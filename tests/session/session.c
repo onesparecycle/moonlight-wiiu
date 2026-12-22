@@ -4,8 +4,9 @@
 #include "connection.h"
 #include "wiiu/menu.h"
 #include "wiiu/ip_platform.h"
-IpPlatformInput ip_platform_input(void) { return (IpPlatformInput){.fresh=true}; }
-bool ip_platform_local(IpNetwork *net) { *net=(IpNetwork){0}; return false; }
+#include "wiiu/bonjour.h"
+#include "wiiu/host_key.h"
+#include "wiiu/pair_history.h"
 #include "wiiu/steam.h"
 #include "wiiu/quick.h"
 #include "wiiu/wiiu.h"
@@ -34,7 +35,10 @@ struct GS_CLIENT_T { int timeout; } client;
 enum scenario {
   GRAPHICS_FAIL, CLIENT_FAIL, BUSY, PAIR_FAIL, PAIR_OK, STATUS_FAIL, MISSING,
   LAUNCH_FAIL, START_FAIL, INPUT_FAIL, EARLY_STOP, REMOTE_STOP, RELAY_FAIL,
-  RELAY_BLOCKED, RELAY, VIEW, EXIT_ACTIVE, RECONNECT, STEAM_FAIL, STEAM_OK, STEAM_EXIT, HOST_AUDIO, BAD_PAIRING, QUICK_LEAVE, QUICK_END
+  RELAY_BLOCKED, RELAY, VIEW, EXIT_ACTIVE, RECONNECT, STEAM_FAIL, STEAM_OK, STEAM_EXIT, HOST_AUDIO, BAD_PAIRING, QUICK_LEAVE, QUICK_END,
+  LOCAL_RELAY, LOCAL_RENEW, LOCAL_CANCEL, LOCAL_PREEMPT, LOCAL_TIMEOUT, LOCAL_ERROR, LOCAL_EXIT,
+  BROWSE_SELECT, BROWSE_RENEW, BROWSE_EXIT, BROWSE_BACK, BROWSE_CUSTOM,
+  BROWSE_REFRESH, BROWSE_OFF, PLAIN_DNS
 };
 static enum scenario test;
 static const char *steps;
@@ -42,6 +46,77 @@ static int statuses, starts, draws, stops, opens, closes, paired, quits;
 static bool home, metrics, streaming, worker, relay, shutdown_done;
 static pthread_t owner;
 static PCONNECTION_LISTENER_CALLBACKS listener;
+
+// Keep the real main loop and menus. Supply simulated DNS-SD results at
+// the socket boundary and make leaks into streaming immediately visible.
+#define LOGICAL "Desk.LoCaL."
+#define DISCOVERED "studio.local"
+#define NUMERIC "192.168.1.10"
+static uint32_t clock_ms;
+static int searches, resolutions, search_closes;
+static Bonjour *active_search;
+static const char *endpoint;
+
+IpPlatformInput ip_platform_input(void) {
+  return (IpPlatformInput){.fresh=true, .ms=clock_ms};
+}
+bool ip_platform_local(IpNetwork *net) {
+  *net = (IpNetwork){{192,168,1,29},{255,255,255,0}};
+  return true;
+}
+
+void bonjour_close(Bonjour *b) {
+  if (!b || !b->active) return;
+  assert(b == active_search);
+  active_search = NULL;
+  b->active = false;
+  ++search_closes;
+}
+
+bool bonjour_open(Bonjour *b,const IpNetwork *net,const char *target,uint32_t now) {
+  assert(b && !streaming && !worker);
+  bonjour_close(b); // Reuse of the same handle implicitly closes the old search.
+  assert(!active_search);
+  assert(net && net->local[3]==29 && net->mask[2]==255);
+  memset(b,0,sizeof *b);
+  assert(mdns_start(&b->model,target,42));
+  if (target) {
+    assert(host_same(target,test==BROWSE_RENEW ? DISCOVERED : LOGICAL));
+    ++resolutions;
+  } else {
+    assert(test>=BROWSE_SELECT && test<=BROWSE_REFRESH);
+    ++searches;
+  }
+  if (test==LOCAL_ERROR) { b->failed=true; return false; }
+  active_search=b;
+  b->started_ms=now;
+  b->active=true;
+  return true;
+}
+
+bool bonjour_poll(Bonjour *b,uint32_t now) {
+  if (!b->active) return false;
+  assert(b==active_search && !streaming && !worker);
+  if (now-b->started_ms>=2500) { bonjour_close(b); return true; }
+  if (test==LOCAL_CANCEL || test==LOCAL_TIMEOUT || test==LOCAL_EXIT || b->count) return false;
+  bool lookup=b->model.target[0]!=0;
+  MdnsHost *host=&b->hosts[0];
+  strcpy(host->host,lookup && test!=BROWSE_RENEW ? "desk.local" : DISCOVERED);
+  if (!lookup) {
+    strcpy(host->name,"Studio PC");
+    host->port=test==BROWSE_CUSTOM ? 48123 : 47989;
+  }
+  endpoint=lookup ? (resolutions==1 ? "192.168.1.40" : "192.168.1.98") : "192.168.1.72";
+  assert(ip_parse(endpoint,host->ip));
+  b->count=1;
+  if (test==LOCAL_RELAY) {
+    // Two NICs announced in an arbitrary order. Selection is deterministic.
+    b->hosts[1]=*host;
+    host->ip[3]=200;
+    b->count=2;
+  }
+  return true; // Remain open like the transport until the UI closes the search.
+}
 
 static void *terminate(void *arg) {
   listener->connectionTerminated(*(int *)arg);
@@ -58,6 +133,7 @@ static void notify(int error) {
 void wiiu_proc_init(void) { home = true; }
 void wiiu_proc_shutdown(void) {
   assert(home && !metrics && !streaming && !worker && !relay);
+  assert(!active_search);
   shutdown_done = true;
 }
 void wiiu_proc_set_home_enabled(int enabled) {
@@ -69,7 +145,11 @@ void wiiu_proc_set_home_enabled(int enabled) {
 // 't' expects the main loop to consume a pending termination before drawing.
 int wiiu_proc_running(void) {
   if (!*steps) return 0;
+  clock_ms += test==LOCAL_TIMEOUT && state==STATE_RESOLVING ? 2500 : 16;
   switch (*steps) {
+    case 'r': case 'b':
+      assert(state==STATE_RESOLVING);
+      return 1; // The resolver must continue polling controls on every frame.
     case 'z': assert(state == STATE_START_STEAM); break;
     case 'v': assert(state == STATE_STEAM); break;
     case 'c': assert(state == STATE_CONNECTING); break;
@@ -85,6 +165,7 @@ int wiiu_proc_running(void) {
       break;
     default:
       assert(state == STATE_DISCONNECTED || state == STATE_CONNECTED);
+      if (test==BROWSE_BACK && !steps[1]) assert(!active_search);
       return 1;
   }
   ++steps;
@@ -92,10 +173,13 @@ int wiiu_proc_running(void) {
 }
 uint32_t wiiu_input_buttons_triggered(void) {
   switch (*steps++) {
+    case 'r': return 0;
+    case 'b': return VPAD_BUTTON_B;
     case 'Z': return VPAD_BUTTON_ZR;
     case 'A': return VPAD_BUTTON_A;
     case 'B': return VPAD_BUTTON_B;
     case 'Y': return VPAD_BUTTON_Y;
+    case 'U': return VPAD_BUTTON_UP;
     case 'X': return VPAD_BUTTON_X;
     case 'R': return VPAD_BUTTON_R;
     case '!': case '.': return 0;
@@ -132,6 +216,7 @@ int gs_pair(GS_CLIENT h, PSERVER_DATA s, const char *pin) {
 }
 int gs_get_status(GS_CLIENT h, PSERVER_DATA s, const char *address, bool unsupported) {
   assert(!s->modes && !s->hostname && !s->currentGame && !s->serverInfo.rtspSessionUrl);
+  assert(!active_search && endpoint && !strcmp(address,endpoint));
   statuses++;
   s->serverInfo.address = address;
   s->hostname = strdup("mock");
@@ -169,6 +254,7 @@ int LiStartConnection(PSERVER_INFORMATION s, PSTREAM_CONFIGURATION c,
     PCONNECTION_LISTENER_CALLBACKS cb, PDECODER_RENDERER_CALLBACKS video,
     PAUDIO_RENDERER_CALLBACKS audio, void *ctx, int flags, void *actx, int aflags) {
   assert(!streaming && metrics && home);
+  assert(!active_search && endpoint && !strcmp(s->address,endpoint));
   assert(video == &decoder_callbacks_wiiu && audio == &audio_callbacks_wiiu);
   starts++;
   listener = cb;
@@ -202,7 +288,7 @@ void wiiu_media_options(unsigned poll, unsigned samples, unsigned queue, bool pa
 uint32_t wiiu_input_num_controllers(void) { assert(!media_config.viewonly); return 3; }
 bool wiiu_start_dsu(const char *host, bool motion) {
   assert(metrics && !relay && !worker && media_config.viewonly && motion);
-  assert(!strcmp(host, "192.168.1.10"));
+  assert(!active_search && endpoint && !strcmp(host,endpoint));
   opens++;
   relay = test != RELAY_FAIL;
   return relay;
@@ -236,7 +322,7 @@ void wiiu_setup_renderstate(void) { assert(test != GRAPHICS_FAIL); }
 void wiiu_stream_init(uint32_t w, uint32_t h) {}
 void wiiu_stream_fini(void) {}
 void wiiu_net_init(void) {}
-void wiiu_net_shutdown(void) {}
+void wiiu_net_shutdown(void) { assert(!active_search); }
 void wiiu_input_init(void) {}
 void wiiu_rumble(unsigned short n, unsigned short low, unsigned short high) {}
 void Font_Init(void) {}
@@ -251,11 +337,19 @@ void Font_Label(int x, int y, int size, int width, uint32_t color, const char *t
 
 #define DSU "dsu=true\ndsu_motion=true\n"
 static void run(enum scenario which, const char *script, const char *options, int end) {
-  FILE *fp = fopen("moonlight-ng.conf", "w");
-  assert(fp);
-  if (*options == '[') fputs(options,fp);
-  else fprintf(fp, "address=192.168.1.10\nautostream=true\nrumble=true\n%s", options);
-  assert(!fclose(fp));
+  if (options) {
+    FILE *fp = fopen("warpu.conf", "w");
+    assert(fp);
+    if (*options == '[' || which>=LOCAL_RELAY) fputs(options,fp);
+    else fprintf(fp,"address=" NUMERIC "\nautostream=true\nrumble=true\n%s",options);
+    assert(!fclose(fp));
+  } else {
+    remove("warpu.conf"); // Actual first run with no pre-existing profile.
+  }
+  assert(!active_search);
+  clock_ms=0;
+  searches=resolutions=search_closes=0;
+  endpoint=which==PLAIN_DNS ? "host.example" : which>=LOCAL_RELAY ? NULL : NUMERIC;
   state = STATE_INVALID;
   is_error = message_buffer[0] = 0;
   remembered = 0;
@@ -265,6 +359,8 @@ static void run(enum scenario which, const char *script, const char *options, in
   steps = script;
   assert(moonlight_main(0, NULL) == (test == GRAPHICS_FAIL));
   assert(shutdown_done && !*steps && state == end);
+  assert(!active_search && search_closes==searches+resolutions-(test==LOCAL_ERROR));
+  if (which<LOCAL_RELAY || which==PLAIN_DNS) assert(!searches && !resolutions);
   assert(stops == starts - (test == START_FAIL));
   assert(closes == opens - (test == RELAY_FAIL));
 }
@@ -331,7 +427,50 @@ int main(void) {
   assert(!quits);
   run(QUICK_END, "csdt", "quitappafter=false\n", STATE_DISCONNECTED);
   assert(quits==1);
-  puts("Session lifecycle OK");
+  // Direct .local names use a session-owned IPv4 endpoint for status,
+  // connection and DSU. Wake retains the stable DNS spelling from the file.
+  #define LOCAL "address=" LOGICAL "\nrumble=true\n"
+  run(LOCAL_RELAY, "crsdt", LOCAL "autostream=true\n" DSU, STATE_DISCONNECTED);
+  assert(resolutions==1 && statuses==1 && remembered==1 && opens==1 && closes==1);
+  assert(pair_history_seen("desk.local"));
+  run(LOCAL_RENEW, "crBAcrAsdt", LOCAL "autostream=false\n", STATE_DISCONNECTED);
+  assert(resolutions==2 && statuses==2 && remembered==2 && starts==1);
+  assert(!strcmp(endpoint,"192.168.1.98"));
+  run(LOCAL_CANCEL, "crb.", LOCAL "autostream=true\n", STATE_DISCONNECTED);
+  assert(resolutions==1 && !statuses && !starts && !remembered);
+  run(LOCAL_PREEMPT, "cb.", LOCAL "autostream=true\n", STATE_DISCONNECTED);
+  assert(!resolutions && !statuses && !starts && !remembered && !is_error);
+  run(LOCAL_TIMEOUT, "crr.", LOCAL "autostream=true\n", STATE_DISCONNECTED);
+  assert(is_error && resolutions==1 && !statuses && !starts && !remembered);
+  run(LOCAL_ERROR, "cr.", LOCAL, STATE_DISCONNECTED);
+  assert(is_error && resolutions==1 && !statuses && !starts);
+  run(LOCAL_EXIT, "cr", LOCAL, STATE_RESOLVING);
+  assert(resolutions==1 && !statuses);
+  run(PLAIN_DNS, "c.", "address=host.example\nautostream=false\n", STATE_CONNECTED);
+  assert(statuses==1 && remembered==1);
+
+  // The first discovered target is already resolved. Confirm it once and
+  // ensure we neither issue a duplicate A query nor auto-launch a stream.
+  run(BROWSE_SELECT, "..Ac.", NULL, STATE_CONNECTED);
+  assert(searches==1 && !resolutions && statuses==1 && !starts && remembered==1);
+  assert(pair_history_seen(DISCOVERED));
+  assert(!fopen("warpu.conf","r")); // Connecting is not consent to save.
+  // The A press on the first reply's frame cannot confirm an unseen row.
+  // A second press connects. Disconnect and ensure we query the name anew.
+  run(BROWSE_RENEW, ".AAcBAcr.", NULL, STATE_CONNECTED);
+  assert(searches==1 && resolutions==1 && statuses==2 && remembered==2);
+  assert(!strcmp(endpoint,"192.168.1.40"));
+  run(BROWSE_EXIT, ".", NULL, STATE_DISCONNECTED);
+  assert(searches==1 && !resolutions && !statuses);
+  run(BROWSE_BACK, ".B.", NULL, STATE_DISCONNECTED);
+  assert(searches==1 && !resolutions && !statuses);
+  run(BROWSE_CUSTOM, "..A.", NULL, STATE_DISCONNECTED);
+  assert(is_error && searches==1 && !statuses && !resolutions);
+  run(BROWSE_REFRESH, "U.XX.Ac.", "auto_discover=false\n", STATE_CONNECTED);
+  assert(searches==2 && !resolutions && statuses==1 && remembered==1);
+  run(BROWSE_OFF, "..", "auto_discover=false\n", STATE_DISCONNECTED);
+  assert(!searches && !resolutions && !statuses);
+  puts("Session lifecycle, local lookup, DHCP changes, discovery handoff and cleanup passed");
 }
 
 bool menu_touch_take(int *x, int *y) { (void)x; (void)y; return false; }
@@ -342,5 +481,11 @@ const uint8_t *artwork_get(int slot) { (void)slot; return NULL; }
 void Font_Image(int x,int y,int w,int h,const uint8_t *p) { (void)x; (void)y; (void)w; (void)h; (void)p; }
 
 #include "../../src/wiiu/wake.h"
-bool wake_remember(const char *address,const char *mac) { assert(address && mac); remembered++; return true; }
+bool wake_remember(const char *address,const char *mac) {
+  assert(address && mac);
+  if (test==LOCAL_RELAY || test==LOCAL_RENEW) assert(!strcmp(address,LOGICAL));
+  if (test>=BROWSE_SELECT && test<=BROWSE_REFRESH) assert(host_same(address,DISCOVERED));
+  ++remembered;
+  return true;
+}
 WakeResult wake_send(const char *address) { (void)address; return WAKE_UNKNOWN; }

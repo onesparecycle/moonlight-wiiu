@@ -15,13 +15,21 @@
 #include "system_ui.h"
 #include "ip_editor.h"
 #include "ip_platform.h"
+#include "bonjour.h"
+#include "pc_view.h"
+#include "host_key.h"
+#include "pair_history.h"
 #define TAG UI_ACCENT
 #define INK UI_INK
 #define MUTED UI_MUTED
 #define WARNING UI_WARNING
 #define EDGE UI_EDGE
 
-static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS } page;
+static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, COMPUTERS } page;
+static Bonjour browser;
+static PcList computers;
+static bool refresh, adding_host;
+static char picked_ip[16], picked_name[256];
 static int row, app_count, app_index;
 static IpEditor editor;
 static const char *saved_hosts[MAX_HOSTS];
@@ -90,6 +98,8 @@ struct key_hint { const char *key, *action; };
 
 static uint32_t hint_button(const char *key)
 {
+    if (!strcmp(key, "ZL")) return VPAD_BUTTON_ZL;
+    if (!strcmp(key, "R")) return VPAD_BUTTON_R;
     if (!strcmp(key, "A")) return VPAD_BUTTON_A;
     if (!strcmp(key, "B")) return VPAD_BUTTON_B;
     if (!strcmp(key, "X")) return VPAD_BUTTON_X;
@@ -215,7 +225,7 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
     bool host = c->address && *c->address;
     bool steam = !online && host && config_host_protocol(c) == HOST_STEAM;
     const char *name = config_host_name(c);
-    const char *action = !host ? "Set address" : steam ? "Start Steam" : !online ? "Connect" :
+    const char *action = !host ? "Find PC" : steam ? "Start Steam" : !online ? "Connect" :
                          !paired ? "Pair host" : running ? "Resume" : "Play";
     const char *route = c->viewonly ? "View only" : !c->dsu ? (steam ? "Steam" : "Direct") :
                         c->dsu_motion ? "DSU + motion" : "DSU";
@@ -228,14 +238,22 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
     else if (c->host_count > 1)
         snprintf(title,sizeof title,"WarpU    %d / %d%s",c->host_index+1,c->host_count,unsaved ? "   *" : "");
     else snprintf(title,sizeof title,"WarpU%s",unsaved ? "    (Unsaved)" : "");
+    if (Font_TextWidth(41,title)>1040) {
+        size_t fit=Font_Fit(41,1040-Font_TextWidth(41,"..."),title);
+        if (fit>sizeof title-4) fit=sizeof title-4;
+        strcpy(title+fit,"...");
+    }
     header(title);
     ui_face(ui_rect(62,117,1156,257),27,UI_NORMAL);
-    monitor(1029,211,0x4C8FAB);
+    if (host) ui_action(ui_rect(868,177,308,77),UI_NORMAL,27,"Up","Computers");
+    else monitor(1029,211,0x4C8FAB);
     Font_Box(106,159,18,18,9,paired ? 0x37B18B : tint);
-    label(144,178,28,708,tint,"%s    /    %s",status,host ? c->address : "Set up Sunshine");
+    char description[320];
+    snprintf(description,sizeof description,"%s    /    %s",status,host ? c->address : "Set up Sunshine");
+    pc_text(144,178,28,708,tint,description);
     const char *app = steam ? "Steam Remote Play" : running ? "Active session" : !host ? "Add your host" : c->app;
     int size = Font_TextWidth(52,app) > 745 ? 39 : 52;
-    label(101,245,size,745,INK,"%s",app);
+    pc_text(101,245,size,745,INK,app);
     ui_action(ui_rect(96,279,276,65),UI_SELECTED,29,"A",action);
     if (host) {
         ui_action(ui_rect(402,279,400,65),UI_NORMAL,25,"ZR",steam ? "Sunshine" : "Steam (experimental)");
@@ -253,7 +271,7 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
         centered(edges[i],423,24,w,MUTED,fields[i]);
         centered(edges[i],466,29,w,TAG,values[i]);
     }
-    const char *hint = !host ? "Start Sunshine on your PC, then press A to enter its local IPv4 address." :
+    const char *hint = !host ? "Start Sunshine on your computer. Press A to find it or Y to enter its address." :
                        steam ? "Experimental. Pair on your computer first. Use ZR to try Sunshine on this host." :
                        !online ? "Start Sunshine and connect both devices to the same network." :
                        !paired ? "Press A to get a PIN, then enter it in Sunshine on your host." :
@@ -262,7 +280,7 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
     unsigned color = feedback ? (is_error ? WARNING : TAG) : MUTED;
     // Keep warnings independent of the host switch hint and session errors.
     if (c->warnings > 0) {
-        label(65, 512, 24, 1150, WARNING, "Check moonlight-ng.conf   /   %d config warning%s",
+        label(65, 512, 24, 1150, WARNING, "Check warpu.conf   /   %d config warning%s",
               c->warnings, c->warnings == 1 ? "" : "s");
     }
     paragraph(65, c->warnings > 0 ? 551 : 544, 26, 1150, color, feedback ? message_buffer : hint);
@@ -279,6 +297,8 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
 
 static void edit_address(PCONFIGURATION c)
 {
+    adding_host=false;
+    notice("",false);
     IpNetwork net = {0};
     ip_platform_local(&net);
     int count = 0;
@@ -296,12 +316,23 @@ static void apply_host(PCONFIGURATION c, const char *address)
         notice("Enter a valid host name or IPv4 address.", true);
         return;
     }
+    if (adding_host) {
+        page=HOME;
+        if (!config_add_sunshine(c,address)) {
+            notice("Could not add this host. Check the eight profile limit.",true);
+            return;
+        }
+        unsaved=true;
+        state=STATE_CONNECTING;
+        notice("Press - on Home to save this computer to the SD card.",false);
+        return;
+    }
     // A suggested host may have its own protocol and credentials. Switching
     // must not replace the address in the old slot. Prefer the active slot
     // if two profiles intentionally share an address.
     int match=-1;
     for (int i=0; i<c->host_count; ++i) {
-        if (strcasecmp(address,c->hosts[i])) continue;
+        if (!host_same(address,c->hosts[i])) continue;
         if (match<0 || i==c->host_index) match=i;
     }
     int target=match>=0 ? match : c->host_index;
@@ -360,7 +391,7 @@ static void draw_keyboard(void)
     const char *name=saved_name();
     if (name) {
         ui_action(ui_rect(64,190,222,54),UI_NORMAL,24,"+","Complete");
-        label(304,226,26,906,TAG,"%s",name);
+        pc_text(304,226,26,906,TAG,name);
     } else {
         label(68,225,25,1140,MUTED,"Name lookup starts when you connect.");
     }
@@ -372,7 +403,7 @@ static void draw_keyboard(void)
     ui_button(keyboard_key(3,9),UI_NORMAL,23,"Delete");
     label(65,584,24,1150,is_error ? WARNING : MUTED,"%s",
           is_error && *message_buffer ? message_buffer : "Tap a key or move with the D-pad and type with X.");
-    const struct key_hint keys[] = {{"A", "Apply"}, {"X", "Type"}, {"Y", "Delete"}, {"-", "Clear"}, {"B", "Back"}};
+    const struct key_hint keys[] = {{"A", "Apply"}, {"X", "Type"}, {"R", ".local"}, {"Y", "Delete"}, {"-", "Clear"}, {"B", "Back"}};
     footer(keys, COUNT(keys));
 }
 
@@ -391,6 +422,15 @@ static void keyboard_input(PCONFIGURATION c, uint32_t buttons)
             if (ip_editor_update(&editor,&(IpInput){.accept=true})!=IP_CONNECT) return;
         }
         apply_host(c,host_text);
+        return;
+    }
+    if (buttons & VPAD_BUTTON_R) {
+        if (n && !mdns_local_name(host_text)) {
+            const char *suffix=host_text[n-1]=='.' ? "local" : ".local";
+            if (n+strlen(suffix)>253) { notice("Host name is too long.",true); return; }
+            strcat(host_text,suffix);
+        }
+        notice("",false);
         return;
     }
     if (buttons & VPAD_BUTTON_PLUS) {
@@ -606,6 +646,9 @@ void menu_free_apps(PAPP_LIST list)
 
 void menu_close(void)
 {
+    bonjour_close(&browser);
+    refresh=adding_host=false;
+    *picked_ip=*picked_name=0;
     menu_free_apps(apps);
     apps = NULL;
     artwork_clear(); artwork_page = -1;
@@ -707,10 +750,148 @@ static void apps_input(PCONFIGURATION c, uint32_t buttons)
     }
 }
 
+static void rebuild_computers(PCONFIGURATION c)
+{
+    _Static_assert(MAX_HOSTS==PC_SLOTS,"Host storage and list must agree");
+    PcSaved saved[MAX_HOSTS];
+    for (int i=0; i<c->host_count; ++i) {
+        const struct host_profile *h=&c->profiles.hosts[i];
+        bool steam=c->profiles.sectioned && h->protocol==HOST_STEAM;
+        saved[i]=(PcSaved){c->hosts[i],c->profiles.sectioned ? h->name : "",
+                          steam,!steam && pair_history_seen(c->hosts[i])};
+    }
+    pc_list_update(&computers,saved,c->host_count,browser.hosts,browser.count);
+    dirty=true;
+}
+
+void menu_open_hosts(PCONFIGURATION c)
+{
+    bonjour_close(&browser);
+    browser.count=0;
+    browser.failed=false;
+    refresh=c->auto_discover;
+    memset(&computers,0,sizeof computers);
+    rebuild_computers(c);
+    if (c->host_index>=0 && c->host_index<computers.count) computers.selected=c->host_index;
+    page=COMPUTERS;
+    notice("",false);
+}
+
+static void poll_computers(PCONFIGURATION c)
+{
+    uint32_t now=ip_platform_input().ms;
+    if (refresh) {
+        IpNetwork net={0};
+        ip_platform_local(&net);
+        refresh=false;
+        bonjour_open(&browser,&net,NULL,now);
+        rebuild_computers(c);
+    } else if (bonjour_poll(&browser,now)) rebuild_computers(c);
+}
+
+// A selection consumes its advertised endpoint only once. Reconnects always
+// look up the saved name again, even if the socket closed just before the tap.
+bool menu_take_endpoint(const char *address,char out[16])
+{
+    bool valid=*picked_ip && host_same(address,picked_name);
+    if (valid) strcpy(out,picked_ip);
+    *picked_ip=*picked_name=0;
+    return valid;
+}
+
+static void draw_computers(PCONFIGURATION c,PSERVER_DATA server)
+{
+    int n=computers.count,first=computers.selected/PC_PAGE*PC_PAGE;
+    header("WarpU    Computers");
+    const char *status=browser.active ? "Looking for Sunshine on this network..." :
+                       browser.failed ? "Bonjour unavailable. Try X again or enter an address with Y." :
+                       browser.count ? "Choose a computer, then press A to connect." :
+                       !c->auto_discover ? "Press X to look for Sunshine on this network." :
+                       "No nearby computers found. Try X again or use Y for manual setup.";
+    bool feedback=message_buffer[0]!=0;
+    pc_text(68,138,25,960,(feedback ? is_error : browser.failed) ? WARNING : MUTED,
+            feedback ? message_buffer : status);
+    if (n) {
+        label(1082,138,24,130,TAG,"%d / %d",computers.selected+1,n);
+        for (int i=first; i<first+PC_PAGE && i<n; ++i) {
+            const PcRow *p=&computers.rows[i];
+            bool online=state==STATE_CONNECTED && p->slot>=0 && p->slot==c->host_index;
+            pc_draw_row(i-first,p,i==computers.selected,online,online && server->paired);
+        }
+    } else {
+        ui_face(ui_rect(62,170,1156,394),33,UI_NORMAL);
+        monitor(640,291,browser.failed ? MUTED : 0x4C8FAB);
+        centered(86,431,37,1108,INK,browser.active ? "Finding your computer" : "Add a computer");
+        centered(86,495,27,1108,MUTED,"Start Sunshine and connect your computer and Wii U to the same LAN.");
+    }
+    struct key_hint keys[6]={{"B","Back"},{"Y","Manual"},{"X","Refresh"}};
+    int k=3;
+    if (n>PC_PAGE) keys[k++]=(struct key_hint){"L/R","Page"};
+    if (n && computers.rows[computers.selected].slot>=0) keys[k++]=(struct key_hint){"ZL","Wake"};
+    if (n) keys[k++]=(struct key_hint){"A","Connect"};
+    footer(keys,k);
+}
+
+static void computers_input(PCONFIGURATION c,uint32_t buttons)
+{
+    int n=computers.count;
+    if (buttons & VPAD_BUTTON_B) {
+        menu_close();
+        notice("",false);
+    } else if (buttons & VPAD_BUTTON_Y) {
+        menu_close();
+        edit_address(c);
+        adding_host=true;
+    } else if (buttons & VPAD_BUTTON_X) {
+        refresh=true;
+        notice("",false);
+    } else if (n) {
+        PcRow *p=&computers.rows[computers.selected];
+        if (buttons & VPAD_BUTTON_ZL) {
+            if (p->slot<0) { notice("Connect first so WarpU can learn the wake address.",true); return; }
+            WakeResult result=wake_send(p->host);
+            if (result==WAKE_SENT) notice("Wake packet sent. Give the computer a moment, then press X.",false);
+            else if (result==WAKE_UNKNOWN) notice("Connect once before using Wake for this host.",true);
+            else notice("Unable to send the wake packet.",true);
+        } else if (buttons & VPAD_BUTTON_A) {
+            if (p->ip[0] && p->port!=SUNSHINE_HTTP_PORT) {
+                notice("Custom ports are unsupported. Use Sunshine's default port on the PC.",true);
+                return;
+            }
+            if (p->slot<0 && c->host_count==MAX_HOSTS) {
+                notice("All eight slots are full. Edit a host from Home with Y.",true);
+                return;
+            }
+            bool changed=p->slot<0 || p->slot!=c->host_index;
+            if (changed && !(p->slot<0 ? config_add_sunshine(c,p->host) : config_select_host(c,p->slot))) {
+                notice("Cannot select this computer. Try a manual address.",true);
+                return;
+            }
+            if (changed) unsaved=true;
+            menu_close();
+            if (*p->ip && !p->steam) {
+                strcpy(picked_ip,p->ip);
+                strcpy(picked_name,p->host);
+            }
+            notice(changed ? "Press - on Home to save this computer to the SD card." : "",false);
+            state=p->steam ? STATE_START_STEAM : STATE_CONNECTING;
+        } else {
+            int i=computers.selected;
+            if (buttons & VPAD_BUTTON_DOWN) i=(i+1)%n;
+            else if (buttons & VPAD_BUTTON_UP) i=(i+n-1)%n;
+            else if (buttons & (VPAD_BUTTON_L|VPAD_BUTTON_LEFT)) i=i>=PC_PAGE ? i-PC_PAGE : 0;
+            else if (buttons & (VPAD_BUTTON_R|VPAD_BUTTON_RIGHT)) i=i+PC_PAGE<n ? i+PC_PAGE : n-1;
+            computers.selected=i;
+            notice("",false);
+        }
+    }
+}
+
 static void home_input(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server, uint32_t buttons)
 {
     bool online = state == STATE_CONNECTED;
-    if (buttons & VPAD_BUTTON_PLUS) {
+    if (buttons & VPAD_BUTTON_UP) menu_open_hosts(c);
+    else if (buttons & VPAD_BUTTON_PLUS) {
         draft = *c;
         draft_route = c->viewonly ? 1 : !c->dsu ? 0 : c->dsu_motion ? 3 : 2;
         draft_audio = draft.localaudio;
@@ -745,7 +926,7 @@ static void home_input(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server, 
         } else notice("Cannot select this host.", true);
     } else if (buttons & VPAD_BUTTON_A) {
         notice("", false);
-        if (!c->address || !*c->address) edit_address(c);
+        if (!c->address || !*c->address) menu_open_hosts(c);
         else if (!online) state = config_host_protocol(c) == HOST_STEAM ? STATE_START_STEAM : STATE_CONNECTING;
         else state = server->paired ? STATE_START_STREAM : STATE_PAIRING;
     }
@@ -762,13 +943,18 @@ static uint32_t touch_input(PCONFIGURATION c, int x, int y)
         for (int i=0; i<footer_count; ++i)
             if (inside(x,y,footer_targets[i].x,633,footer_targets[i].width,65)) {
                 uint32_t button = footer_targets[i].button;
-                if (button == VPAD_BUTTON_R && x < footer_targets[i].x + footer_targets[i].width/2)
+                if (button == VPAD_BUTTON_R && page != KEYBOARD && x < footer_targets[i].x + footer_targets[i].width/2)
                     button = VPAD_BUTTON_L;
                 return button;
             }
         return 0;
     }
-    if (page == HOME) {
+    if (page == COMPUTERS) {
+        int first=computers.selected/PC_PAGE*PC_PAGE;
+        for (int i=0; i<PC_PAGE && first+i<computers.count; ++i)
+            if (ui_hit(pc_tile(i),x,y)) { computers.selected=first+i; notice("",false); break; }
+    } else if (page == HOME) {
+        if (c->address && *c->address && inside(x,y,868,177,308,77)) return VPAD_BUTTON_UP;
         if (inside(x,y,96,279,276,65)) return VPAD_BUTTON_A;
         if (c->address && *c->address && inside(x,y,926,295,208,55)) return VPAD_BUTTON_ZL;
         if (c->address && *c->address && inside(x,y,402,279,400,65)) return VPAD_BUTTON_ZR;
@@ -811,6 +997,7 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
         if (buttons) {
             dirty = true;
             switch (page) {
+                case COMPUTERS: computers_input(c,buttons); break;
                 case HOME: home_input(c, client, server, buttons); break;
                 case KEYBOARD: keyboard_input(c, buttons); break;
                 case APPS: apps_input(c, buttons); break;
@@ -820,12 +1007,15 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
         }
     }
     if (state != STATE_DISCONNECTED && state != STATE_CONNECTED) return;
+    // Dispatch to the last rendered rows before accepting network updates.
+    if (page == COMPUTERS) poll_computers(c);
     if (page == APPS && artwork_page != app_index/6) {
         artwork_page = app_index/6;
         artwork_load_page(apps, artwork_page*6);
     }
     if (dirty) {
         switch (page) {
+            case COMPUTERS: draw_computers(c,server); break;
             case HOME: home(c, server); break;
             case ADDRESS: ip_editor_draw(&editor); break;
             case KEYBOARD: draw_keyboard(); break;

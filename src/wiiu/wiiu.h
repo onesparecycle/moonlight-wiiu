@@ -17,6 +17,7 @@ enum {
   STATE_STREAMING,
   STATE_START_STEAM,
   STATE_STEAM,
+  STATE_RESOLVING,
 };
 
 #include <Limelight.h>

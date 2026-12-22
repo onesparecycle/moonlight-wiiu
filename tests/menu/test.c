@@ -98,6 +98,7 @@ static void tap_footer(uint32_t button) {
 }
 
 #include "flows.h"
+#include "computers.h"
 
 int main(int argc,char **argv) {
     previews=argv[1][0]!=0;
@@ -106,8 +107,8 @@ int main(int argc,char **argv) {
     config_parse(0,NULL,&c);
     assert(!c.address);
     state=STATE_DISCONNECTED;
-    press(0); shot("first-run"); assert(visible("Set address")); address_flows(); first_run();
-    KEY(A); assert(page==ADDRESS); shot("address");
+    press(0); shot("first-run"); assert(visible("Find PC")); address_flows(); first_run();
+    KEY(Y); assert(page==ADDRESS); shot("address");
     KEY(R); KEY(UP); KEY(A);
     assert(state==STATE_CONNECTING && !strcmp(c.address,"192.168.1.111"));
     state=STATE_CONNECTED;
@@ -160,6 +161,7 @@ int main(int argc,char **argv) {
     KEY(A); assert(state==STATE_START_STEAM);
     state=STATE_DISCONNECTED; KEY(ZR); assert(state==STATE_CONNECTING);
     saved_profile_flow();
+    computer_flows();
     quick_reset(false,true);
     uint32_t chord=VPAD_BUTTON_L|VPAD_BUTTON_R|VPAD_BUTTON_PLUS;
     assert(quick_input(chord,chord) && quick_input(0,0));

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Linux C11 host. Use production config, menu, main loop and listener callbacks.
-# Only SDK headers are stand-ins. No hardware, real credentials or network.
+# Controller, Bonjour and host calls are test doubles. No hardware or real network.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
@@ -27,7 +27,8 @@ flags=(-std=gnu11 -g -O1 -Wall -Wextra -Werror -Wno-unused-parameter
        -no-pie -pthread -D__WIIU__ '-DMOONLIGHT_WIIU_PATH="."'
        -I"$tmp" -Isrc -Ilibgamestream -Ithird_party/moonlight-common-c/src)
 "${CC:-cc}" "${flags[@]}" -Dmain=moonlight_main -c src/main.c -o "$tmp/main.o"
-"${CC:-cc}" "${flags[@]}" tests/session/session.c src/config.c src/wiiu/menu.c src/wiiu/ip_{editor,view,wheel,hints}.c \
+"${CC:-cc}" "${flags[@]}" tests/session/session.c src/{storage,config}.c \
+  src/wiiu/{menu,mdns,pc_list,pair_history}.c src/wiiu/ip_{editor,view,wheel,hints}.c \
   src/_connection.c "$tmp/main.o" -lm -o "$tmp/session"
 cd "$tmp"
 # Some Linux sandboxes forbid LeakSanitizer's ptrace. Enable with ASAN_OPTIONS=detect_leaks=1.

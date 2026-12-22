@@ -23,6 +23,10 @@
 #include "wiiu/jobs.h"
 #include "wiiu/quick.h"
 #include "wiiu/wake.h"
+#include "wiiu/bonjour.h"
+#include "wiiu/ip_platform.h"
+#include "wiiu/pair_history.h"
+#include <vpad/input.h>
 #include "wiiu/steam.h"
 #include "wiiu/metrics.h"
 extern int wiiu_video_buffer_kib, wiiu_backlog_ms, wiiu_adaptive_poll;
@@ -60,7 +64,7 @@ static void clear_server(PSERVER_DATA s) {
   free((void*)s->serverInfo.serverInfoAppVersion);
   free((void*)s->serverInfo.serverInfoGfeVersion);
   free((void*)s->serverInfo.rtspSessionUrl);
-  // serverInfo.address belongs to the application configuration.
+  // serverInfo.address borrows the session endpoint in main().
   memset(s, 0, sizeof(*s));
 }
 
@@ -174,7 +178,7 @@ int main(int argc, char* argv[]) {
   wiiu_net_init();
   wiiu_input_init();
   Font_Init();
-  menu_status("Starting WarpU", "Reading moonlight-ng.conf", false);
+  menu_status("Starting WarpU", "Reading warpu.conf", false);
 
   static CONFIGURATION config;
   memset(&config, 0, sizeof config);
@@ -183,12 +187,14 @@ int main(int argc, char* argv[]) {
   config.sops = false;
   wiiu_stream_init(config.stream.width, config.stream.height);
 
-  GS_CLIENT client = gs_new(config.key_dir);
-  if (!client && gs_get_error(NULL) == GS_BAD_CONF && gs_conf_init(config.key_dir) == GS_OK)
+  GS_CLIENT client = config.key_dir[0] ? gs_new(config.key_dir) : NULL;
+  if (config.key_dir[0] && !client && gs_get_error(NULL) == GS_BAD_CONF && gs_conf_init(config.key_dir) == GS_OK)
     client = gs_new(config.key_dir);
 
   if (!client || !config.app) {
-    if (!client && gs_get_error(NULL) == GS_BAD_PAIRING_FILES)
+    if (!config.key_dir[0])
+      menu_status("Migration incomplete", "Back up the SD card. Check the original pairing files and docs/migration.md.", true);
+    else if (!client && gs_get_error(NULL) == GS_BAD_PAIRING_FILES)
       menu_status("Check pairing files", "Back up keys/ and restore the matching client.pem, key.pem and uniqueid.dat.", true);
     else
       menu_status("Cannot initialize the client", "Check the SD card's free space and write protection.", true);
@@ -197,10 +203,13 @@ int main(int argc, char* argv[]) {
     if (config.address) {
       if (config_host_protocol(&config) == HOST_SUNSHINE) state = STATE_CONNECTING;
       else if (autostream && !config.warnings) state = STATE_START_STEAM;
-    }
+    } else if (config.auto_discover) menu_open_hosts(&config);
   }
 
   SERVER_DATA server = {0};
+  static Bonjour lookup;
+  // gs_get_status retains this pointer. The saved name survives a DHCP change.
+  char endpoint[256] = {0};
   bool active = false, using_steam = false;
   bool local_stop_allowed = false;
   bool auto_pending = autostream && config.address && !config.warnings && config_host_protocol(&config) == HOST_SUNSHINE;
@@ -220,15 +229,56 @@ int main(int argc, char* argv[]) {
       case STATE_CONNECTED:
         menu_update(&config, client, &server);
         break;
-      case STATE_CONNECTING: {
-        clear_server(&server);
+      case STATE_CONNECTING:
+      case STATE_RESOLVING: {
+        if (state == STATE_CONNECTING) {
+          clear_server(&server);
+          if (!menu_take_endpoint(config.address, endpoint)) {
+            if (mdns_local_name(config.address)) {
+              menu_status("Finding computer", config.address, false);
+              state = STATE_RESOLVING;
+              break;
+            }
+            snprintf(endpoint, sizeof endpoint, "%s", config.address);
+          }
+        } else {
+          // Poll the controller once for the cancel action and a fresh clock.
+          bool cancel = (wiiu_input_buttons_triggered() & VPAD_BUTTON_B) != 0;
+          uint32_t now = ip_platform_input().ms;
+          if (!cancel) {
+            if (!lookup.active) {
+              IpNetwork net = {0};
+              ip_platform_local(&net);
+              bonjour_open(&lookup, &net, config.address, now);
+            }
+            bonjour_poll(&lookup, now);
+            if (lookup.active && !lookup.count) {
+              Font_Draw_TVDRC();
+              break;
+            }
+          }
+          bonjour_close(&lookup);
+          if (cancel || !lookup.count) {
+            auto_pending = false;
+            state = STATE_DISCONNECTED;
+            is_error = !cancel;
+            snprintf(message_buffer, sizeof message_buffer, "%s", cancel ? "Lookup canceled." :
+                     "No local answer. Press Up to find computers or Y to enter the IP address.");
+            break;
+          }
+          int best = 0;
+          for (int i = 1; i < lookup.count; ++i)
+            if (memcmp(lookup.hosts[i].ip, lookup.hosts[best].ip, 4) < 0) best = i;
+          ip_format(lookup.hosts[best].ip, endpoint);
+        }
         menu_status("Connecting", config.address, false);
-        int rc = gs_get_status(client, &server, config.address, config.unsupported);
+        int rc = gs_get_status(client, &server, endpoint, config.unsupported);
         if (rc != GS_OK) {
           snprintf(message_buffer, sizeof(message_buffer), "Connection failed (%d). Check the address and Sunshine.", rc);
           is_error = 1;
           state = STATE_DISCONNECTED;
         } else {
+          pair_history_record(config.address, server.paired);
           if (server.mac) wake_remember(config.address, server.mac);
           state = auto_pending && server.paired ? STATE_START_STREAM : STATE_CONNECTED;
         }
@@ -238,6 +288,7 @@ int main(int argc, char* argv[]) {
       }
       case STATE_PAIRING:
         pair(client, &server);
+        if (!is_error && server.paired) pair_history_record(config.address, true);
         state = server.currentGame ? STATE_DISCONNECTED : STATE_CONNECTED;
         break;
       case STATE_START_STEAM:
@@ -281,7 +332,7 @@ int main(int argc, char* argv[]) {
         metrics_event("disable_gamepad", disable_gamepad);
         metrics_event("swap_buttons", swap_buttons);
         if (relay && (disable_gamepad || config.stream.streamingRemotely == STREAM_CFG_REMOTE ||
-                      !wiiu_start_dsu(config.address, config.dsu_motion))) {
+                      !wiiu_start_dsu(server.serverInfo.address, config.dsu_motion))) {
           metrics_event("dsu_unavailable", 1);
           metrics_stop();
           snprintf(message_buffer, sizeof(message_buffer),
@@ -350,6 +401,7 @@ int main(int argc, char* argv[]) {
 
   if (using_steam) steam_end();
   if (active) stop_session();
+  bonjour_close(&lookup);
   menu_close();
   clear_server(&server);
   if (client) gs_destroy(client);
