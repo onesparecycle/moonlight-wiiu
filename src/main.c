@@ -20,6 +20,7 @@
 #include "connection.h"
 #include "wiiu/wiiu.h"
 #include "wiiu/menu.h"
+#include "wiiu/jobs.h"
 #include "wiiu/steam.h"
 #include "wiiu/metrics.h"
 extern int wiiu_video_buffer_kib, wiiu_backlog_ms, wiiu_adaptive_poll;
@@ -76,6 +77,18 @@ static int get_app_id(GS_CLIENT client, PSERVER_DATA server, const char *name) {
   return id;
 }
 
+struct startup {
+  PSERVER_DATA server;
+  PCONFIGURATION config;
+};
+
+static int connect_stream(void *data) {
+  struct startup *op = data;
+  return LiStartConnection(&op->server->serverInfo, &op->config->stream, &connection_callbacks,
+                           &decoder_callbacks_wiiu, &audio_callbacks_wiiu,
+                           NULL, 0, op->config->audio_device, 0);
+}
+
 static int stream(GS_CLIENT client, PSERVER_DATA server, PCONFIGURATION config) {
   int appId = get_app_id(client, server, config->app);
   if (appId < 0) {
@@ -93,9 +106,13 @@ static int stream(GS_CLIENT client, PSERVER_DATA server, PCONFIGURATION config) 
   }
 
   connection_reset_termination();
-  ret = LiStartConnection(&server->serverInfo, &config->stream, &connection_callbacks,
-                          &decoder_callbacks_wiiu, &audio_callbacks_wiiu,
-                          NULL, 0, config->audio_device, 0);
+  struct startup op = {server, config};
+  ret = job_run(connect_stream, &op, true);
+  // A cancellation can coincide with a successful asynchronous start.
+  if (!ret && job_cancelled()) {
+    LiStopConnection();
+    ret = -1;
+  }
   if (ret != 0) {
     snprintf(message_buffer, sizeof(message_buffer), "Stream startup failed (%d). Check the Sunshine log.", ret);
   }
@@ -180,7 +197,8 @@ int main(int argc, char* argv[]) {
   bool active = false, using_steam = false;
   bool local_stop_allowed = false;
   bool auto_pending = autostream && config.address && !config.warnings;
-  while (wiiu_proc_running()) {
+  while (!job_exiting() && wiiu_proc_running()) {
+    job_reset();
     if (active && connection_poll_termination()) {
       local_stop_allowed = false;
       state = STATE_STOP_STREAM;
@@ -305,6 +323,11 @@ int main(int argc, char* argv[]) {
         }
         state = STATE_DISCONNECTED;
         break;
+    }
+    if (job_cancelled()) {
+      state = STATE_DISCONNECTED;
+      is_error = 0;
+      snprintf(message_buffer, sizeof(message_buffer), "Canceled. Press A to reconnect.");
     }
   }
 

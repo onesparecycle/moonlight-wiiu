@@ -32,6 +32,17 @@
 #define PATH_SEPARATOR '/'
 #endif
 
+#ifdef __WIIU__
+#include "jobs.h"
+static int curl_transfer(void *handle) {
+    return (int)curl_easy_perform((CURL *)handle);
+}
+
+static int check_cancel(void *data, curl_off_t dt, curl_off_t dn, curl_off_t ut, curl_off_t un) {
+    return job_cancelled() ? 1 : 0;
+}
+#endif
+
 struct HTTP_T {
     CURL *curl;
 };
@@ -95,7 +106,15 @@ int http_request(HTTP *http, char *url, HTTP_DATA *data) {
     curl_easy_setopt(curl, CURLOPT_URL, url);
 
     int ret = GS_FAILED;
+#ifdef __WIIU__
+    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, check_cancel);
+    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+    int status = job_run(curl_transfer, curl, false);
+    CURLcode res = (status < 0 || job_cancelled()) ? CURLE_ABORTED_BY_CALLBACK : (CURLcode)status;
+#else
     CURLcode res = curl_easy_perform(curl);
+#endif
 
     if (res != CURLE_OK) {
         const char *errmsg = curl_easy_strerror(res);
@@ -119,7 +138,7 @@ void http_destroy(HTTP *http) {
 
 void http_set_timeout(HTTP *http, int timeout) {
     assert(http != NULL);
-    curl_easy_setopt(http->curl, CURLOPT_TIMEOUT, timeout);
+    curl_easy_setopt(http->curl, CURLOPT_TIMEOUT, (long)timeout);
 }
 
 HTTP_DATA *http_data_alloc() {

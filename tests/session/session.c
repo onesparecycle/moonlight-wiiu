@@ -16,6 +16,10 @@
 #include <string.h>
 
 int moonlight_main(int, char **);
+void job_reset(void) {}
+bool job_exiting(void) { return false; }
+bool job_cancelled(void) { return false; }
+int job_run(int (*fn)(void*), void *data, bool interrupt_stream) { return fn(data); }
 int disable_gamepad, swap_buttons, wiiu_video_buffer_kib, wiiu_backlog_ms, wiiu_adaptive_poll;
 mouse_modes mouse_mode;
 wiiu_media_config_t media_config;

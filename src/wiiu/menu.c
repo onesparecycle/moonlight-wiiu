@@ -178,7 +178,7 @@ void menu_status(const char *title, const char *detail, bool error)
     paragraph(94, 265, 46, 695, INK, title);
     paragraph(66, 461, 32, 1146, error ? WARNING : MUTED, detail ? detail : "");
     caption(error ? "Press HOME to exit. Restart after correcting the problem." :
-                    "During play, hold HOME for 3 seconds to stop streaming.");
+                    "Press B to cancel a pending host request.");
     Font_Draw_TVDRC();
     dirty = true;
 }
@@ -195,7 +195,7 @@ void menu_pair(const char *pin, const char *host)
         centered(x, 417, 116, 156, INK, digit);
     }
     centered(62, 546, 28, 1156, MUTED, "On your host, open Sunshine and select PIN.");
-    caption("Approve on the host or wait up to 60 seconds to return.");
+    caption("Approve on the host within 60 seconds or press B to cancel.");
     Font_Draw_TVDRC();
     dirty = true;
 }
