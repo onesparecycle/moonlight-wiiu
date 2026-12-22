@@ -26,7 +26,7 @@ struct GS_CLIENT_T { int timeout; } client;
 enum scenario {
   GRAPHICS_FAIL, CLIENT_FAIL, BUSY, PAIR_FAIL, PAIR_OK, STATUS_FAIL, MISSING,
   LAUNCH_FAIL, START_FAIL, INPUT_FAIL, EARLY_STOP, REMOTE_STOP, RELAY_FAIL,
-  RELAY_BLOCKED, RELAY, VIEW, EXIT_ACTIVE, RECONNECT, STEAM_FAIL, STEAM_OK, STEAM_EXIT
+  RELAY_BLOCKED, RELAY, VIEW, EXIT_ACTIVE, RECONNECT, STEAM_FAIL, STEAM_OK, STEAM_EXIT, HOST_AUDIO, BAD_PAIRING
 };
 static enum scenario test;
 static const char *steps;
@@ -107,9 +107,9 @@ bool steam_tick(void) {
 }
 void steam_end(void) { assert(steam && !streaming); steam = false; }
 
-GS_CLIENT gs_new(const char *dir) { return test == CLIENT_FAIL ? NULL : &client; }
+GS_CLIENT gs_new(const char *dir) { return test == CLIENT_FAIL || test == BAD_PAIRING ? NULL : &client; }
 int gs_conf_init(const char *dir) { return GS_FAILED; }
-int gs_get_error(const char **msg) { return GS_FAILED; }
+int gs_get_error(const char **msg) { return test == BAD_PAIRING ? GS_BAD_PAIRING_FILES : GS_FAILED; }
 void gs_destroy(GS_CLIENT h) { assert(h == &client && !metrics && home); }
 void gs_set_timeout(GS_CLIENT h, int seconds) { h->timeout = seconds; }
 int gs_pair(GS_CLIENT h, PSERVER_DATA s, const char *pin) {
@@ -138,6 +138,7 @@ int gs_applist(GS_CLIENT h, const SERVER_DATA *s, PAPP_LIST *list) {
 int gs_start_app(GS_CLIENT h, PSERVER_DATA s, PSTREAM_CONFIGURATION c, int id,
                  bool gfe, bool sops, bool audio, int mask) {
   assert(metrics && !worker && c->supportedVideoFormats == VIDEO_FORMAT_H264);
+  assert(audio == (test == HOST_AUDIO));
   assert(id == (s->currentGame ? 42 : 17));
   assert(mask == (media_config.viewonly ? 0 : 7));
   if (test == LAUNCH_FAIL) return GS_FAILED;
@@ -255,6 +256,9 @@ int main(void) {
   owner = pthread_self();
   run(GRAPHICS_FAIL, "", "", STATE_INVALID);
   run(CLIENT_FAIL, "i", "", STATE_INVALID);
+  run(BAD_PAIRING, "i", "", STATE_INVALID);
+  run(HOST_AUDIO, "csdt", "localaudio=yes\n", STATE_DISCONNECTED);
+  assert(draws == 1);
   run(BUSY, "cAp", "", STATE_DISCONNECTED);
   assert(!paired && is_error);
   run(PAIR_FAIL, "cAp", "", STATE_CONNECTED);

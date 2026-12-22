@@ -31,6 +31,7 @@
 #define GS_ERROR -9
 #define GS_NOT_SUPPORTED_SOPS_RESOLUTION -10
 #define GS_BAD_CONF -11
+#define GS_BAD_PAIRING_FILES -12
 
 int gs_get_error(const char **message);
 const char *gs_get_error_message(void);

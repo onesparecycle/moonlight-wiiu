@@ -168,7 +168,10 @@ int main(int argc, char* argv[]) {
     client = gs_new(config.key_dir);
 
   if (!client || !config.app) {
-    menu_status("Cannot initialize the client", "Check the SD card's free space and write protection.", true);
+    if (!client && gs_get_error(NULL) == GS_BAD_PAIRING_FILES)
+      menu_status("Check pairing files", "Back up keys/ and restore the matching client.pem, key.pem and uniqueid.dat.", true);
+    else
+      menu_status("Cannot initialize the client", "Check the SD card's free space and write protection.", true);
   } else {
     state = config.address ? STATE_CONNECTING : STATE_DISCONNECTED;
   }

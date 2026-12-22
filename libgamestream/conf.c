@@ -63,9 +63,23 @@ int gs_conf_init(const char *keydir) {
     if (mkdirtree(keydir) != 0) {
 #else
     // the above will fail on the Wii U due to the /vol/external01
-    if (MKDIR(keydir) != 0) {
+    if (MKDIR(keydir) != 0 && errno != EEXIST) {
 #endif
         return gs_set_error(GS_IO_ERROR, "Failed to create config directory %s: %s", keydir, strerror(errno));
+    }
+    // A Steam-only profile may already have created keys/. Respect partial
+    // Sunshine pairings too. Never silently replace any existing identity.
+    const char *names[] = {UNIQUE_FILE_NAME, CERTIFICATE_FILE_NAME, KEY_FILE_NAME};
+    for (size_t i = 0; i < sizeof names / sizeof *names; ++i) {
+        char path[PATH_MAX];
+        int n = snprintf(path, sizeof path, "%s%c%s", keydir, PATH_SEPARATOR, names[i]);
+        if (n < 0 || (size_t)n >= sizeof path) return gs_set_error(GS_IO_ERROR, "Key path too long");
+        FILE *old = fopen(path, "rb");
+        if (old) {
+            fclose(old);
+            return gs_set_error(GS_BAD_PAIRING_FILES, "Incomplete pairing files");
+        }
+        if (errno != ENOENT) return gs_set_error(GS_IO_ERROR, "Cannot check pairing files");
     }
     int ret;
     if ((ret = init_unique_id(keydir)) != GS_OK) {
@@ -135,7 +149,7 @@ int load_cert(struct GS_CLIENT_T *hnd, const char *keydir) {
         char buf[512];
         mbedtls_strerror(ret, buf, 512);
         mbedtls_x509_crt_free(&hnd->cert);
-        return gs_set_error(GS_FAILED, "Failed to parse certificate: %s", buf);
+        return gs_set_error(GS_BAD_PAIRING_FILES, "Failed to parse certificate: %s", buf);
     }
     FILE *f = fopen(cert_path, "r");
     if (f == NULL) {
@@ -143,10 +157,20 @@ int load_cert(struct GS_CLIENT_T *hnd, const char *keydir) {
         return gs_set_error(GS_IO_ERROR, "Failed to open certFile %s for reading", cert_path);
     }
     int c;
-    int length = 0;
+    size_t length = 0;
     while ((c = fgetc(f)) != EOF) {
+        if (length + 2 >= sizeof hnd->cert_hex) {
+            fclose(f);
+            mbedtls_x509_crt_free(&hnd->cert);
+            return gs_set_error(GS_BAD_PAIRING_FILES, "Certificate too large");
+        }
         sprintf(&hnd->cert_hex[length], "%02x", c);
         length += 2;
+    }
+    if (ferror(f)) {
+        fclose(f);
+        mbedtls_x509_crt_free(&hnd->cert);
+        return gs_set_error(GS_IO_ERROR, "Cannot read certificate");
     }
     hnd->cert_hex[length] = 0;
 
@@ -158,7 +182,7 @@ int load_cert(struct GS_CLIENT_T *hnd, const char *keydir) {
         mbedtls_strerror(ret, buf, 512);
         mbedtls_x509_crt_free(&hnd->cert);
         mbedtls_pk_free(&hnd->pk);
-        return gs_set_error(GS_FAILED, "Error loading key into memory: %s", buf);
+        return gs_set_error(GS_BAD_PAIRING_FILES, "Error loading key into memory: %s", buf);
     }
 
     return GS_OK;
