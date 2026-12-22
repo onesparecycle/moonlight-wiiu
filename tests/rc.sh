@@ -19,6 +19,7 @@ sh tests/wake/run.sh
 sh tests/quick/run.sh
 python3 tests/quick/routes.py
 python3 tools/check_donors.py
+python3 tools/donor_report.py --selftest
 bash tests/session/run.sh
 sh tests/pairing/run.sh
 sh tests/touch/run.sh

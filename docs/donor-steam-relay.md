@@ -1,4 +1,6 @@
-# Upstream issue and pull request register
+# RC1 upstream issue and pull request register
+
+See the [refreshed 294-item register](donor-register.md) for the RC2 and RC3 review, including the later Lichii hardware reports. The counts below are the original RC1 snapshot.
 
 Public tracker snapshot from 22 December 2026. A PR has one entry even when GitHub returns it through both indexes. The three projects below supply the Wii U application, the relay design and the Steam transport. Library dependencies and unrelated reference apps are outside this review.
 

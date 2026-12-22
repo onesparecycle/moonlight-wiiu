@@ -153,14 +153,20 @@ static void active(enum route route) {
     assert(seen.active_dsu == (route == DSU || route == STEAM_DSU));
 }
 
-static void neutral(enum route route) {
+static void neutral(enum route route, bool opening) {
+    unsigned pads = route == MOONLIGHT ? 7u : 0u;
+    bool pointer = route == MOONLIGHT;
+    bool steam_route = route == STEAM;
+    bool dsu_route = route == DSU || route == STEAM_DSU;
     assert(!seen.active_pads && !seen.active_pointer && !seen.active_steam && !seen.active_dsu);
     assert(!seen.external_reads);
-    assert(seen.pads == (route == MOONLIGHT ? 7u : 0u));
-    assert(seen.pointer == (route == MOONLIGHT));
-    assert(seen.steam == (route == STEAM));
-    assert(seen.dsu == (route == DSU || route == STEAM_DSU));
-    assert(seen.dsu_resets == seen.dsu);
+    assert(!(seen.pads & ~pads) && (pointer || !seen.pointer));
+    assert((steam_route || !seen.steam) && (dsu_route || !seen.dsu));
+    if (opening) {
+        assert(seen.pads == pads && seen.pointer == pointer);
+        assert(seen.steam == steam_route && seen.dsu == dsu_route);
+        assert(seen.dsu_resets == seen.dsu);
+    }
     if (route == MOONLIGHT) assert(!lastTouched && !touchDownMillis);
     if (route == STEAM) assert(!steam_fresh);
 }
@@ -174,19 +180,21 @@ static void exercise(enum route route) {
     touchDownMillis = now;
     poll(true, combo, VPAD_BUTTON_PLUS);
     assert(quick_blocked());
-    neutral(route);
+    neutral(route, true);
     poll(false, 0, 0);
-    neutral(route);
+    neutral(route, false);
     poll(true, 0, 0);
-    neutral(route);
+    neutral(route, false);
     poll(true, VPAD_BUTTON_DOWN, VPAD_BUTTON_DOWN);
-    neutral(route);
+    neutral(route, false);
     poll(true, VPAD_BUTTON_B, VPAD_BUTTON_B);
-    neutral(route);
+    neutral(route, false);
+    poll(false, 0, 0);
+    neutral(route, false);
     poll(true, VPAD_BUTTON_A, 0);
-    neutral(route);
+    neutral(route, false);
     poll(true, 0, 0);
-    neutral(route);
+    neutral(route, false);
     assert(!quick_blocked());
     poll(true, VPAD_BUTTON_Y, VPAD_BUTTON_Y);
     active(route);

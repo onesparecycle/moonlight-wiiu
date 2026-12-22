@@ -35,7 +35,7 @@ def note_map():
                 continue
             disposition = cells[-1].strip()
             disposition = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", disposition)
-            disposition = re.sub(r"[`*_]", "", disposition)
+            disposition = re.sub(r"[`*]", "", disposition)
             disposition = " ".join(disposition.split())
             notes[(repo, number)] = {"file": filename, "area": area, "disposition": disposition}
     return notes
@@ -90,12 +90,18 @@ def rows_from(index_path):
         note = notes.get(key)
         if source == "supplemental":
             if code == "LW" and number in (201, 202):
-                disposition = ("Toffee fork hardware validation covers DSU battery/charge and power, headphone and volume controls. Rumble needs a Lichii sender change. Firmware behavior is specific to that fork; keep Wii U battery mapping for RC4 and independently validate before adopting Toffee values.")
+                disposition = (
+                    "Research on battery, charging, power, headset and volume in a Toffee fork. For RC4 verify VPAD values independently before mapping them into DSU."
+                    if number == 201 else
+                    "Hardware test on that fork confirmed signals and test vibration. Return rumble from games still requires a Lichii sender. Keep it disabled until both ends support it."
+                )
             else:
                 raise ValueError(f"no prior review mapping for {code} #{number}")
         elif not note:
             raise ValueError(f"index item has no previous review note: {code} #{number}")
         else:
+            if note["area"] != ("pull" if kind == "PR" else "issues"):
+                raise ValueError(f"prior review has a different item type for {code} #{number}")
             if note["file"] != source:
                 raise ValueError(f"wrong source note for {code} #{number}: {note['file']}")
             disposition = note["disposition"]
@@ -140,8 +146,8 @@ def check_ledger(rows, text):
             raise ValueError(f"ledger item not in index: {code} #{number}")
         if seen[key] != expected[key][:5]:
             raise ValueError(f"ledger metadata differs from index: {code} #{number}")
-        if not disposition.strip():
-            raise ValueError(f"missing disposition: {code} #{number}")
+        if not disposition.strip() or not disposition.endswith(expected[key][6].replace("|", "&#124;")):
+            raise ValueError(f"missing or stale disposition: {code} #{number}")
     if set(seen) != set(expected):
         missing = sorted(set(expected) - set(seen))
         raise ValueError(f"ledger is missing {len(missing)} item(s): {missing[:5]}")
