@@ -16,7 +16,7 @@
 #include <string.h>
 
 int moonlight_main(int, char **);
-int disable_gamepad, swap_buttons, wiiu_video_buffer_kib;
+int disable_gamepad, swap_buttons, wiiu_video_buffer_kib, wiiu_backlog_ms, wiiu_adaptive_poll;
 mouse_modes mouse_mode;
 wiiu_media_config_t media_config;
 AUDIO_RENDERER_CALLBACKS audio_callbacks_wiiu;
@@ -273,11 +273,15 @@ int main(void) {
   assert(is_error && !starts && closes == 1);
   run(START_FAIL, "cs!Ac.", DSU, STATE_CONNECTED);
   assert(starts == 1 && closes == 1 && statuses == 2);
-  run(INPUT_FAIL, "cst", DSU, STATE_DISCONNECTED);
+  run(HOST_AUDIO, "c.", "address=invalid...host\n", STATE_CONNECTED);
+  assert(!starts);
+  run(INPUT_FAIL, "cst", DSU "quitappafter=true\n", STATE_DISCONNECTED);
+  assert(!quits);
   assert(is_error && !draws && closes == 1);
   run(EARLY_STOP, "cst", DSU, STATE_DISCONNECTED);
   assert(is_error && strstr(message_buffer, "video") && !draws);
-  run(REMOTE_STOP, "csdt", "", STATE_DISCONNECTED);
+  run(REMOTE_STOP, "csdt", "quitappafter=true\n", STATE_DISCONNECTED);
+  assert(quits == 0);
   assert(!is_error && strstr(message_buffer, "host"));
   run(RELAY_FAIL, "cs", DSU, STATE_CONNECTED);
   assert(is_error && opens == 1 && !starts);

@@ -36,8 +36,8 @@ ConnListenerRumbleTriggers rumble_triggers_handler = NULL;
 ConnListenerSetMotionEventState set_motion_event_state_handler = NULL;
 ConnListenerSetControllerLED set_controller_led_handler = NULL;
 
-// common-c detaches its termination thread. It may still be running during
-// teardown. Never touch the menu, session state or telemetry from this callback.
+// On Wii U this runs on a common-c worker that teardown will join.
+// Only signal the owner. Never stop, render or wait from this callback.
 static atomic_bool terminated;
 static atomic_int termination_code;
 

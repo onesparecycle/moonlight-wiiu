@@ -22,7 +22,7 @@
 #include "wiiu/menu.h"
 #include "wiiu/steam.h"
 #include "wiiu/metrics.h"
-extern int wiiu_video_buffer_kib;
+extern int wiiu_video_buffer_kib, wiiu_backlog_ms, wiiu_adaptive_poll;
 #include <SDL2/SDL.h>
 #include <errors.h>
 #include <mbedtls/entropy.h>
@@ -178,9 +178,13 @@ int main(int argc, char* argv[]) {
 
   SERVER_DATA server = {0};
   bool active = false, using_steam = false;
-  bool auto_pending = autostream && config.address;
+  bool local_stop_allowed = false;
+  bool auto_pending = autostream && config.address && !config.warnings;
   while (wiiu_proc_running()) {
-    if (active && connection_poll_termination()) state = STATE_STOP_STREAM;
+    if (active && connection_poll_termination()) {
+      local_stop_allowed = false;
+      state = STATE_STOP_STREAM;
+    }
     switch (state) {
       case STATE_INVALID:
         Font_Draw_TVDRC();
@@ -209,6 +213,8 @@ int main(int argc, char* argv[]) {
         state = server.currentGame ? STATE_DISCONNECTED : STATE_CONNECTED;
         break;
       case STATE_START_STEAM:
+        wiiu_backlog_ms = 0;
+        wiiu_adaptive_poll = config.adaptive_poll;
         clear_server(&server);
         menu_status("Steam Remote Play", "Checking the pairing file. Press B to cancel connection.", false);
         using_steam = steam_begin(&config);
@@ -229,6 +235,10 @@ int main(int argc, char* argv[]) {
         metrics_start(config.overlay, config.logs, config.stream.width, config.stream.height,
                       config.stream.fps, config.stream.bitrate, config.stream.packetSize);
         wiiu_video_buffer_kib = config.video_buffer_kib;
+        wiiu_backlog_ms = config.backlog_ms;
+        wiiu_adaptive_poll = config.adaptive_poll;
+        metrics_event("backlog_ms", wiiu_backlog_ms);
+        metrics_event("adaptive_poll", wiiu_adaptive_poll);
         metrics_event("color_range", config.stream.colorRange);
         metrics_event("viewonly", config.viewonly);
         metrics_event("rumble", media_config.rumble);
@@ -254,6 +264,7 @@ int main(int argc, char* argv[]) {
         int rc = stream(client, &server, &config);
         if (!rc) {
           active = true;
+          local_stop_allowed = false;
           wiiu_proc_set_home_enabled(0);
           if (connection_poll_termination()) {
             state = STATE_STOP_STREAM;
@@ -266,6 +277,8 @@ int main(int argc, char* argv[]) {
               expected == STATE_STOP_STREAM) {
             snprintf(message_buffer, sizeof(message_buffer), "Controller input could not start.");
             is_error = 1;
+          } else {
+            local_stop_allowed = true;
           }
         } else {
           wiiu_stop_dsu();
@@ -287,7 +300,8 @@ int main(int argc, char* argv[]) {
         if (active) {
           stop_session();
           active = false;
-          if (config.quitappafter) gs_quit_app(client, &server);
+          if (local_stop_allowed && config.quitappafter && !connection_poll_termination())
+            gs_quit_app(client, &server);
         }
         state = STATE_DISCONNECTED;
         break;

@@ -167,6 +167,12 @@ static void ClInternalConnectionTerminated(int errorCode)
     terminationCallbackErrorCode = errorCode;
     alreadyTerminated = true;
 
+#ifdef __WIIU__
+    // The Wii U listener only publishes two atomics. Running it inline lets
+    // LiStopConnection join its producer before the next connection starts.
+    originalTerminationCallback(errorCode);
+    return;
+#endif
     // Invoke the termination callback on a separate thread
     err = PltCreateThread("AsyncTerm", terminationCallbackThreadFunc, NULL, &terminationCallbackThread);
     if (err != 0) {
