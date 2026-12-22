@@ -1,5 +1,8 @@
 #include "../config.h"
 #include "wiiu.h"
+#include "metrics.h"
+#include <string.h>
+#include <stdatomic.h>
 
 #include <malloc.h>
 
@@ -7,10 +10,9 @@
 #include <padscore/kpad.h>
 #include <padscore/wpad.h>
 #include <coreinit/time.h>
-#include <coreinit/alarm.h>
 #include <coreinit/thread.h>
 
-#define millis() OSTicksToMilliseconds(OSGetTime())
+#define millis() OSTicksToMilliseconds(OSGetSystemTime())
 
 int disable_gamepad = 0;
 int swap_buttons = 0;
@@ -29,14 +31,96 @@ static uint64_t touchDownMillis = 0;
 #define TOUCH_WIDTH 1280
 #define TOUCH_HEIGHT 720
 
-static int thread_running;
+static _Atomic int thread_running;
 static OSThread inputThread;
-static OSAlarm inputAlarm;
+static uint8_t* inputStack;
+typedef struct {
+  uint64_t home, chord;
+} exit_timers_t;
 
-// ~60 Hz
-#define INPUT_UPDATE_RATE OSMillisecondsToTicks(16)
+typedef struct {
+  uint64_t sent;
+  short mask;
+  int flags;
+  uint8_t lt, rt;
+  short lx, ly, rx, ry;
+} pad_snapshot_t;
 
-void handleTouch(VPADTouchData touch) {
+static pad_snapshot_t snapshots[4];
+static exit_timers_t exitTimers[5];
+static int kpadSlot[4];
+static short activeMask;
+static uint64_t nextProbe;
+
+static bool request_exit(unsigned channel, bool home, bool chord)
+{
+  uint64_t now = millis();
+  exit_timers_t* timer = &exitTimers[channel];
+  if (!home || !timer->home)
+    timer->home = home ? now : 0;
+  if (!chord || !timer->chord)
+    timer->chord = chord ? now : 0;
+  if ((home && now - timer->home >= 3000) || (chord && now - timer->chord >= 750)) {
+    state = STATE_STOP_STREAM;
+    return true;
+  }
+  return false;
+}
+
+// Preserve every sampled transition. Refresh an unchanged report every 50 ms
+// rather than filling the network queue with identical fast-poll samples.
+static void send_pad(short slot, int flags, uint8_t lt, uint8_t rt,
+                     short lx, short ly, short rx, short ry)
+{
+  if (media_config.viewonly)
+    return;
+  uint64_t now = millis();
+  pad_snapshot_t* prev = &snapshots[slot];
+  if (now - prev->sent < 50 && prev->mask == activeMask && prev->flags == flags &&
+      prev->lt == lt && prev->rt == rt && prev->lx == lx && prev->ly == ly &&
+      prev->rx == rx && prev->ry == ry)
+    return;
+  if (LiSendMultiControllerEvent(slot, activeMask, flags, lt, rt, lx, ly, rx, ry) == 0)
+    *prev = (pad_snapshot_t){now, activeMask, flags, lt, rt, lx, ly, rx, ry};
+}
+
+// Assign player numbers by attachment, not by whether this poll had a fresh
+// sample. At 4 ms intervals 'no sample' is commonplace and is not a disconnect.
+static short probe_slots(int* slots)
+{
+  int next = !disable_gamepad;
+  for (int i = 0; i < 4; ++i) {
+    WPADExtensionType type;
+    slots[i] = -1;
+    if (next < 4 && WPADProbe((WPADChan)i, &type) == 0 &&
+        (type == WPAD_EXT_PRO_CONTROLLER || type == WPAD_EXT_CLASSIC ||
+         type == WPAD_EXT_MPLUS_CLASSIC))
+      slots[i] = next++;
+  }
+  return next;
+}
+
+static void refresh_slots(void)
+{
+  uint64_t now = millis();
+  if (now < nextProbe)
+    return;
+  nextProbe = now + 250;
+  short oldMask = activeMask;
+  int count = probe_slots(kpadSlot);
+  activeMask = (1 << count) - 1;
+  if (oldMask != activeMask && !media_config.viewonly) {
+    for (short i = count; i < 4; ++i) {
+      if (oldMask & (1 << i))
+        LiSendMultiControllerEvent(i, activeMask, 0, 0, 0, 0, 0, 0, 0);
+    }
+  }
+  for (int i = 0; i < 4; ++i)
+    if (kpadSlot[i] < 0)
+      exitTimers[i + 1] = (exit_timers_t){0};
+}
+
+static void handleTouch(VPADTouchData touch) {
   if (mouse_mode == MOUSE_MODE_ABSOLUTE) {
     if (touch.touched) {
       LiSendMousePositionEvent(touch.x, touch.y, TOUCH_WIDTH, TOUCH_HEIGHT);
@@ -114,20 +198,19 @@ void wiiu_input_init(void)
 }
 
 void wiiu_input_update(void) {
-  static uint64_t home_pressed[4] = {0};
-
-  short controllerNumber = 0;
-  short gamepad_mask = 0;
-
-  for (int i = 0; i < wiiu_input_num_controllers(); i++)
-    gamepad_mask |= 1 << i;
-
+  refresh_slots();
   VPADStatus vpad;
   VPADReadError err;
-  VPADRead(VPAD_CHAN_0, &vpad, 1, &err);
-  if (err == VPAD_READ_SUCCESS && !disable_gamepad) {
+  bool fresh = VPADRead(VPAD_CHAN_0, &vpad, 1, &err) > 0 && err == VPAD_READ_SUCCESS;
+  metrics_input(fresh);
+  if (fresh) {
+    const uint32_t combo = VPAD_BUTTON_L | VPAD_BUTTON_R | VPAD_BUTTON_MINUS;
+    if (request_exit(0, vpad.hold & VPAD_BUTTON_HOME, (vpad.hold & combo) == combo))
+      return;
+  }
+  if (fresh && !disable_gamepad && !media_config.viewonly) {
     uint32_t btns = vpad.hold;
-    short buttonFlags = 0;
+    int buttonFlags = 0;
 #define CHECKBTN(v, f) if (btns & v) buttonFlags |= f;
     if (swap_buttons) {
       CHECKBTN(VPAD_BUTTON_A,       B_FLAG);
@@ -154,15 +237,7 @@ void wiiu_input_update(void) {
     CHECKBTN(VPAD_BUTTON_HOME,    SPECIAL_FLAG);
 #undef CHECKBTN
 
-    // If the button was just pressed, reset to current time
-    if (vpad.trigger & VPAD_BUTTON_HOME) home_pressed[controllerNumber] = millis();
-
-    if (btns & VPAD_BUTTON_HOME && millis() - home_pressed[controllerNumber] > 3000) {
-      state = STATE_STOP_STREAM;
-      return;
-    }
-
-    LiSendMultiControllerEvent(controllerNumber++, gamepad_mask, buttonFlags,
+    send_pad(0, buttonFlags,
       (vpad.hold & VPAD_BUTTON_ZL) ? 0xFF : 0,
       (vpad.hold & VPAD_BUTTON_ZR) ? 0xFF : 0,
       vpad.leftStick.x * INT16_MAX, vpad.leftStick.y * INT16_MAX,
@@ -173,14 +248,15 @@ void wiiu_input_update(void) {
     handleTouch(touch);
   }
 
-  KPADStatus kpad_data = {0};
-	int32_t kpad_err = -1;
-	for (int i = 0; i < 4; i++) {
-		KPADReadEx((KPADChan) i, &kpad_data, 1, &kpad_err);
-		if (kpad_err == KPAD_ERROR_OK && controllerNumber < 4) {
+  KPADStatus kpad_data;
+  for (int i = 0; i < 4; i++) {
+    KPADError kpad_err;
+    if (kpadSlot[i] < 0)
+      continue;
+    if (KPADReadEx((KPADChan)i, &kpad_data, 1, &kpad_err) && kpad_err == KPAD_ERROR_OK) {
       if (kpad_data.extensionType == WPAD_EXT_PRO_CONTROLLER) {
         uint32_t btns = kpad_data.pro.hold;
-        short buttonFlags = 0;
+        int buttonFlags = 0;
 #define CHECKBTN(v, f) if (btns & v) buttonFlags |= f;
         if (swap_buttons) {
           CHECKBTN(WPAD_PRO_BUTTON_A,       B_FLAG);
@@ -207,16 +283,10 @@ void wiiu_input_update(void) {
         CHECKBTN(WPAD_PRO_BUTTON_HOME,    SPECIAL_FLAG);
 #undef CHECKBTN
 
-        // If the button was just pressed, reset to current time
-        if (kpad_data.pro.trigger & WPAD_PRO_BUTTON_HOME)
-          home_pressed[controllerNumber] = millis();
-
-        if (btns & WPAD_PRO_BUTTON_HOME && millis() - home_pressed[controllerNumber] > 3000) {
-          state = STATE_STOP_STREAM;
+        const int combo = LB_FLAG | RB_FLAG | BACK_FLAG;
+        if (request_exit(i + 1, buttonFlags & SPECIAL_FLAG, (buttonFlags & combo) == combo))
           return;
-        }
-
-        LiSendMultiControllerEvent(controllerNumber++, gamepad_mask, buttonFlags,
+        send_pad(kpadSlot[i], buttonFlags,
           (kpad_data.pro.hold & WPAD_PRO_TRIGGER_ZL) ? 0xFF : 0,
           (kpad_data.pro.hold & WPAD_PRO_TRIGGER_ZR) ? 0xFF : 0,
           kpad_data.pro.leftStick.x * INT16_MAX, kpad_data.pro.leftStick.y * INT16_MAX,
@@ -224,7 +294,7 @@ void wiiu_input_update(void) {
       }
       else if (kpad_data.extensionType == WPAD_EXT_CLASSIC || kpad_data.extensionType == WPAD_EXT_MPLUS_CLASSIC) {
         uint32_t btns = kpad_data.classic.hold;
-        short buttonFlags = 0;
+        int buttonFlags = 0;
 #define CHECKBTN(v, f) if (btns & v) buttonFlags |= f;
         if (swap_buttons) {
           CHECKBTN(WPAD_CLASSIC_BUTTON_A,       B_FLAG);
@@ -252,16 +322,10 @@ void wiiu_input_update(void) {
         CHECKBTN(WPAD_CLASSIC_BUTTON_HOME,    SPECIAL_FLAG);
 #undef CHECKBTN
 
-        // If the button was just pressed, reset to current time
-        if (kpad_data.classic.trigger & WPAD_CLASSIC_BUTTON_HOME)
-          home_pressed[controllerNumber] = millis();
-
-        if (btns & WPAD_CLASSIC_BUTTON_HOME && millis() - home_pressed[controllerNumber] > 3000) {
-          state = STATE_STOP_STREAM;
+        const int combo = LB_FLAG | RB_FLAG | BACK_FLAG;
+        if (request_exit(i + 1, buttonFlags & SPECIAL_FLAG, (buttonFlags & combo) == combo))
           return;
-        }
-
-        LiSendMultiControllerEvent(controllerNumber++, gamepad_mask, buttonFlags,
+        send_pad(kpadSlot[i], buttonFlags,
           (kpad_data.classic.hold & WPAD_CLASSIC_BUTTON_ZL) ? 0xFF : 0x00,
           (kpad_data.classic.hold & WPAD_CLASSIC_BUTTON_ZR) ? 0xFF : 0x00,
           kpad_data.classic.leftStick.x * INT16_MAX, kpad_data.classic.leftStick.y * INT16_MAX,
@@ -273,22 +337,8 @@ void wiiu_input_update(void) {
 
 uint32_t wiiu_input_num_controllers(void)
 {
-  uint32_t numControllers = !disable_gamepad;
-
-  WPADExtensionType type;
-  for (int i = 0; i < 4; i++) {
-    if (WPADProbe((WPADChan) i, &type) == 0) {
-      if (type == WPAD_EXT_PRO_CONTROLLER || type == WPAD_EXT_CLASSIC || type == WPAD_EXT_MPLUS_CLASSIC) {
-        numControllers++;
-      }
-    }
-  }
-
-  if (numControllers > 4) {
-    numControllers = 4;
-  }
-
-  return numControllers;
+  int slots[4];
+  return probe_slots(slots);
 }
 
 uint32_t wiiu_input_buttons_triggered(void)
@@ -303,7 +353,7 @@ uint32_t wiiu_input_buttons_triggered(void)
   }
 
   KPADStatus kpad_data = {0};
-	int32_t kpad_err = -1;
+	KPADError kpad_err;
 	for (int i = 0; i < 4; i++) {
 		KPADReadEx((KPADChan) i, &kpad_data, 1, &kpad_err);
 		if (kpad_err == KPAD_ERROR_OK) {
@@ -356,54 +406,53 @@ uint32_t wiiu_input_buttons_triggered(void)
   return btns;
 }
 
-static void alarm_callback(OSAlarm* alarm, OSContext* ctx)
-{
-  wiiu_input_update();
-}
-
 static int input_thread_proc(int argc, const char **argv)
 {
-  OSCreateAlarm(&inputAlarm);
-  OSSetPeriodicAlarm(&inputAlarm, 0, INPUT_UPDATE_RATE, alarm_callback);
-
+  // Keep reads, touch processing, network and metrics calls on our worker,
+  // outside alarm callbacks. Skip missed deadlines rather than burst polling.
+  OSTime period = OSMillisecondsToTicks(media_config.input_poll_ms);
+  OSTime deadline = OSGetSystemTime();
   while (thread_running) {
-    OSWaitAlarm(&inputAlarm);
+    wiiu_input_update();
+    deadline += period;
+    OSTime now = OSGetSystemTime();
+    if (deadline <= now)
+      deadline = now + period;
+    OSSleepTicks(deadline - now);
   }
-}
-
-static void thread_deallocator(OSThread *thread, void *stack)
-{
-  free(stack);
+  return 0;
 }
 
 void start_input_thread(void)
 {
-  const int stack_size = 4 * 1024 * 1024;
-  uint8_t* stack = (uint8_t*)memalign(16, stack_size);
-  if (!stack) {
+  memset(snapshots, 0, sizeof(snapshots));
+  memset(exitTimers, 0, sizeof(exitTimers));
+  nextProbe = activeMask = 0;
+  lastTouched = touched = 0;
+  touchDownMillis = 0;
+  const int stack_size = 512 * 1024;
+  inputStack = memalign(16, stack_size);
+  if (!inputStack || !OSCreateThread(&inputThread, input_thread_proc, 0, NULL,
+                                    inputStack + stack_size, stack_size,
+                                    0x10, OS_THREAD_ATTRIB_AFFINITY_ANY)) {
+    free(inputStack);
+    inputStack = NULL;
+    metrics_event("input_thread_error", 1);
+    state = STATE_STOP_STREAM;
     return;
   }
-
-  if (!OSCreateThread(&inputThread,
-                      input_thread_proc,
-                      0, NULL,
-                      stack + stack_size, stack_size,
-                      0x10, OS_THREAD_ATTRIB_AFFINITY_ANY))
-  {
-    free(stack);
-    return;
-  }
-
+  metrics_event("input_poll_ms", media_config.input_poll_ms);
   thread_running = 1;
-
   OSSetThreadName(&inputThread, "PadInput");
-  OSSetThreadDeallocator(&inputThread, thread_deallocator);
   OSResumeThread(&inputThread);
 }
 
 void stop_input_thread(void)
 {
+  if (!inputStack)
+    return;
   thread_running = 0;
-  OSCancelAlarm(&inputAlarm);
   OSJoinThread(&inputThread, NULL);
+  free(inputStack);
+  inputStack = NULL;
 }

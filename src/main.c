@@ -86,7 +86,7 @@ static int stream(GS_CLIENT client, PSERVER_DATA server, PCONFIGURATION config) 
     return -1;
   }
 
-  int gamepads = wiiu_input_num_controllers();
+  int gamepads = config->viewonly ? 0 : wiiu_input_num_controllers();
   int gamepad_mask = 0;
   for (int i = 0; i < gamepads; i++)
     gamepad_mask = (gamepad_mask << 1) + 1;
