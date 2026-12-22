@@ -6,28 +6,13 @@
 #include "font.h"
 #include <stdbool.h>
 
-typedef struct { int x, y, w, h; } UiRect;
+#include "ui_geometry.h"
 enum {
     UI_INK = 0x42494B, UI_MUTED = 0x586365, UI_ACCENT = 0x006C88,
     UI_EDGE = 0xBCC5C7, UI_FOCUS = 0x00AFAE, UI_WARNING = 0xA13F16,
     UI_WHITE = 0xFFFFFF, UI_PAPER = 0xF5F6F6
 };
 typedef enum { UI_NORMAL, UI_SELECTED, UI_DISABLED, UI_INSET } UiFace;
-
-static inline UiRect ui_rect(int x, int y, int w, int h)
-{
-    return (UiRect){x,y,w,h};
-}
-
-static inline bool ui_hit(UiRect r, int x, int y)
-{
-    return x >= r.x && x < r.x+r.w && y >= r.y && y < r.y+r.h;
-}
-
-static inline UiRect ui_inset(UiRect r, int n)
-{
-    return ui_rect(r.x+n,r.y+n,r.w-2*n,r.h-2*n);
-}
 
 static inline void ui_fill(UiRect r, int radius, unsigned rgb)
 {
