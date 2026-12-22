@@ -44,4 +44,24 @@ with tempfile.TemporaryDirectory() as folder:
     assert sum(int(r["presented"]) for r in records(capped)) == 400
     output = subprocess.check_output([sys.executable, root / "tools/inspect_logs.py", tmp / "logs"], text=True)
     assert "Decoded to present" in output and "size cap" in output
+    # A busy / fully stalled / busy three-second stream must not report the
+    # active-only 60 FPS as its effective rate.
+    synthetic = tmp / "synthetic-summary.csv"
+    fields = ["elapsed_us", "window_us", "submitted", "decoded", "presented", "video_bytes", "peak_frame_bytes", "idr",
+              "assembly_avg_ms", "queue_avg_ms", "pending_peak", "decode_avg_us", "decode_p95_us", "gx2_wait_avg_us",
+              "gx2_wait_p95_us", "draw_avg_us", "draw_p95_us", "dropped", "oversized", "decoder_errors", "audio_peak_ms",
+              "audio_trims", "input_polls", "input_fresh", "telemetry_lost"]
+    with synthetic.open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        for elapsed, count in ((1_000_000, 60), (2_000_000, 0), (3_000_000, 60)):
+            record = {key: 0 for key in fields}
+            record.update({"elapsed_us": elapsed, "window_us": 1_000_000, "submitted": count,
+                           "decoded": count, "presented": count})
+            writer.writerow(record)
+    synthetic_output = subprocess.check_output([sys.executable, root / "tools/inspect_logs.py", synthetic,
+                                                "--html", tmp / "report.html", "--seconds", "60"], text=True)
+    assert "Effective FPS 40.00" in synthetic_output
+    assert "Active-window FPS 60.00" in synthetic_output
+    assert (tmp / "report.html").read_text().count("<svg") == 1
     print("Telemetry smoke test passed")
