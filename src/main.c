@@ -159,11 +159,6 @@ int main(int argc, char* argv[]) {
     state = STATE_INVALID;
   }
   else {
-    char host_config_file[PATH_MAX];
-    snprintf(host_config_file, PATH_MAX, "/vol/external01/moonlight/hosts/%s.conf", config.address);
-    if (access(host_config_file, R_OK) != -1)
-      config_file_parse(host_config_file, &config);
-    
     // automatically connect on first launch
     state = STATE_CONNECTING;
   }

@@ -1,3 +1,4 @@
+#pragma once
 /*
  * This file is part of Moonlight Embedded.
  *
@@ -34,6 +35,10 @@ typedef enum mouse_modes {
 typedef struct _CONFIGURATION {
   STREAM_CONFIGURATION stream;
   int debug_level;
+  int overlay, logs, input_poll_ms, audio_samples, audio_queue_ms;
+  int gamepad_only, latest_frame, rumble, video_buffer_kib;
+  int host_count, host_index, warnings;
+  char hosts[8][256];
   char* app;
   char* action;
   char* address;
@@ -62,3 +67,6 @@ extern bool inputAdded;
 
 bool config_file_parse(char* filename, PCONFIGURATION config);
 void config_parse(int argc, char* argv[], PCONFIGURATION config);
+
+bool config_select_host(PCONFIGURATION config, int index);
+bool config_save_ui(PCONFIGURATION config);

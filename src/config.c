@@ -19,498 +19,283 @@
 
 #include "config.h"
 
+#include <ctype.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <unistd.h>
 #include <string.h>
-#include <getopt.h>
-#include <pwd.h>
-#include <sys/types.h>
-#include <limits.h>
+#include <strings.h>
+#include <sys/stat.h>
 
-#ifdef __WIIU__
-extern int disable_gamepad;
-extern int swap_buttons;
-extern mouse_modes mouse_mode;
-extern int autostream;
-
-extern ssize_t getline(char **buf, size_t *bufsiz, FILE *fp);
-
+#ifndef MOONLIGHT_WIIU_PATH
 #define MOONLIGHT_WIIU_PATH "/vol/external01/wiiu/apps/moonlight"
 #endif
+#define CONF MOONLIGHT_WIIU_PATH "/moonlight.conf"
 
-#define MOONLIGHT_PATH "/moonlight"
-#define USER_PATHS "."
-#define DEFAULT_CONFIG_DIR "/.config"
-#define DEFAULT_CACHE_DIR "/.cache"
-
-#define write_config_string(fd, key, value) fprintf(fd, "%s = %s\n", key, value)
-#define write_config_int(fd, key, value) fprintf(fd, "%s = %d\n", key, value)
-#define write_config_bool(fd, key, value) fprintf(fd, "%s = %s\n", key, value ? "true":"false")
-
+extern int disable_gamepad, swap_buttons, autostream;
+extern mouse_modes mouse_mode;
 bool inputAdded = false;
 
-static struct option long_options[] = {
-  {"720", no_argument, NULL, 'a'},
-  {"1080", no_argument, NULL, 'b'},
-  {"4k", no_argument, NULL, '0'},
-  {"width", required_argument, NULL, 'c'},
-  {"height", required_argument, NULL, 'd'},
-  {"bitrate", required_argument, NULL, 'g'},
-  {"packetsize", required_argument, NULL, 'h'},
-  {"app", required_argument, NULL, 'i'},
-  {"input", required_argument, NULL, 'j'},
-  {"mapping", required_argument, NULL, 'k'},
-  {"nosops", no_argument, NULL, 'l'},
-  {"audio", required_argument, NULL, 'm'},
-  {"localaudio", no_argument, NULL, 'n'},
-  {"config", required_argument, NULL, 'o'},
-  {"platform", required_argument, NULL, 'p'},
-  {"save", required_argument, NULL, 'q'},
-  {"keydir", required_argument, NULL, 'r'},
-  {"remote", required_argument, NULL, 's'},
-  {"windowed", no_argument, NULL, 't'},
-  {"surround", required_argument, NULL, 'u'},
-  {"fps", required_argument, NULL, 'v'},
-  {"codec", required_argument, NULL, 'x'},
-  {"nounsupported", no_argument, NULL, 'y'},
-  {"quitappafter", no_argument, NULL, '1'},
-  {"viewonly", no_argument, NULL, '2'},
-  {"rotate", required_argument, NULL, '3'},
-  {"verbose", no_argument, NULL, 'z'},
-  {"debug", no_argument, NULL, 'Z'},
-#ifdef __WIIU__
-  {"disable_gamepad", no_argument, NULL, 'A'},
-  {"swap_buttons", no_argument, NULL, 'B'},
-  {"autostream", no_argument, NULL, 'C'},
-  {"mouse_mode", required_argument, NULL, 'D'},
-#endif
-  {"nomouseemulation", no_argument, NULL, '4'},
-  {"pin", required_argument, NULL, '5'},
-  {"port", required_argument, NULL, '6'},
-  {"hdr", no_argument, NULL, '7'},
-  {0, 0, 0, 0},
-};
-
-#ifndef __WIIU__
-char* get_path(char* name, char* extra_data_dirs) {
-  const char *xdg_config_dir = getenv("XDG_CONFIG_DIR");
-  const char *home_dir = getenv("HOME");
-
-  if (access(name, R_OK) != -1) {
-      return name;
-  }
-
-  if (!home_dir) {
-    struct passwd *pw = getpwuid(getuid());
-    home_dir = pw->pw_dir;
-  }
-
-  if (!extra_data_dirs)
-    extra_data_dirs = "/usr/share:/usr/local/share";
-  if (!xdg_config_dir)
-    xdg_config_dir = home_dir;
-
-  char *data_dirs = malloc(strlen(USER_PATHS) + 1 + strlen(xdg_config_dir) + 1 + strlen(home_dir) + 1 + strlen(DEFAULT_CONFIG_DIR) + 1 + strlen(extra_data_dirs) + 2);
-  sprintf(data_dirs, USER_PATHS ":%s:%s/" DEFAULT_CONFIG_DIR ":%s/", xdg_config_dir, home_dir, extra_data_dirs);
-
-  char *path = malloc(strlen(data_dirs)+strlen(MOONLIGHT_PATH)+strlen(name)+2);
-  if (path == NULL) {
-    fprintf(stderr, "Not enough memory\n");
-    exit(-1);
-  }
-
-  char* data_dir = data_dirs;
-  char* end;
-  do {
-    end = strstr(data_dir, ":");
-    int length = end != NULL ? end - data_dir:strlen(data_dir);
-    memcpy(path, data_dir, length);
-    if (path[0] == '/')
-      sprintf(path+length, MOONLIGHT_PATH "/%s", name);
-    else
-      sprintf(path+length, "/%s", name);
-
-    if(access(path, R_OK) != -1) {
-      free(data_dirs);
-      return path;
-    }
-
-    data_dir = end + 1;
-  } while (end != NULL);
-
-  free(data_dirs);
-  free(path);
-  return NULL;
-}
-#endif
-
-static void parse_argument(int c, char* value, PCONFIGURATION config) {
-  switch (c) {
-  case 'a':
-    config->stream.width = 1280;
-    config->stream.height = 720;
-    break;
-  case 'b':
-    config->stream.width = 1920;
-    config->stream.height = 1080;
-    break;
-  case '0':
-    config->stream.width = 3840;
-    config->stream.height = 2160;
-    break;
-  case 'c':
-    config->stream.width = atoi(value);
-    break;
-  case 'd':
-    config->stream.height = atoi(value);
-    break;
-  case 'g':
-    config->stream.bitrate = atoi(value);
-    break;
-  case 'h':
-    config->stream.packetSize = atoi(value);
-    break;
-  case 'i':
-    config->app = strdup(value);
-    break;
-  case 'j':
-    if (config->inputsCount >= MAX_INPUTS) {
-      perror("Too many inputs specified");
-      exit(-1);
-    }
-    config->inputs[config->inputsCount] = strdup(value);
-    config->inputsCount++;
-    inputAdded = true;
-    break;
-  case 'k':
-#ifndef __WIIU__
-    config->mapping = get_path(value, getenv("XDG_DATA_DIRS"));
-    if (config->mapping == NULL) {
-      fprintf(stderr, "Unable to open custom mapping file: %s\n", value);
-      exit(-1);
-    }
-    break;
-#endif
-  case 'l':
-    config->sops = false;
-    break;
-  case 'm':
-    config->audio_device = strdup(value);
-    break;
-  case 'n':
-    config->localaudio = true;
-    break;
-  case 'o':
-    if (!config_file_parse(value, config))
-      exit(EXIT_FAILURE);
-
-    break;
-  case 'p':
-    config->platform = strdup(value);
-    break;
-  case 'q':
-    config->config_file = strdup(value);
-    break;
-  case 'r':
-    strcpy(config->key_dir, value);
-    break;
-  case 's':
-    if (strcasecmp(value, "auto") == 0)
-      config->stream.streamingRemotely = STREAM_CFG_AUTO;
-    else if (strcasecmp(value, "true") == 0 || strcasecmp(value, "yes") == 0)
-      config->stream.streamingRemotely = STREAM_CFG_REMOTE;
-    else if (strcasecmp(value, "false") == 0 || strcasecmp(value, "no") == 0)
-      config->stream.streamingRemotely = STREAM_CFG_LOCAL;
-    break;
-
-  case 't':
-    config->fullscreen = false;
-    break;
-  case 'u':
-    if (strcasecmp(value, "5.1") == 0)
-      config->stream.audioConfiguration = AUDIO_CONFIGURATION_51_SURROUND;
-    else if (strcasecmp(value, "7.1") == 0)
-      config->stream.audioConfiguration = AUDIO_CONFIGURATION_71_SURROUND;
-    break;
-  case 'v':
-    config->stream.fps = atoi(value);
-    break;
-  case 'x':
-    if (strcasecmp(value, "auto") == 0)
-      config->codec = CODEC_UNSPECIFIED;
-    else if (strcasecmp(value, "h264") == 0)
-      config->codec = CODEC_H264;
-    else if (strcasecmp(value, "h265") == 0 || strcasecmp(value, "hevc") == 0)
-      config->codec = CODEC_HEVC;
-    else if (strcasecmp(value, "av1") == 0)
-      config->codec = CODEC_AV1;
-    break;
-  case 'y':
-    config->unsupported = false;
-    break;
-  case '1':
-    config->quitappafter = true;
-    break;
-  case '2':
-    config->viewonly = true;
-    break;
-  case '3':
-    config->rotate = atoi(value);
-    break;
-  case 'z':
-    config->debug_level = 1;
-    break;
-  case 'Z':
-    config->debug_level = 2;
-    break;
-#ifdef __WIIU__
-  case 'A':
-    disable_gamepad = true;
-    break;
-  case 'B':
-    swap_buttons = true;
-    break;
-  case 'C':
-    autostream = true;
-    break;
-  case 'D':
-    if (strcasecmp(value, "relative") == 0)
-      mouse_mode = MOUSE_MODE_RELATIVE;
-    else if (strcasecmp(value, "absolute") == 0)
-      mouse_mode = MOUSE_MODE_ABSOLUTE;
-    else if (strcasecmp(value, "touchscreen") == 0)
-      mouse_mode = MOUSE_MODE_TOUCHSCREEN;
-    break;
-#endif
-  case '4':
-    config->mouse_emulation = false;
-    break;
-  case '5':
-    config->pin = atoi(value);
-    break;
-  case '6':
-    config->port = atoi(value);
-    break;
-  case '7':
-    config->hdr = true;
-    break;
-  case 1:
-    if (config->action == NULL)
-      config->action = strdup(value);
-    else if (config->address == NULL)
-      config->address = strdup(value);
-    else {
-      perror("Too many options");
-      exit(-1);
-    }
-  }
+static char *trim(char *s) {
+  while (isspace((unsigned char)*s)) s++;
+  char *end = s + strlen(s);
+  while (end > s && isspace((unsigned char)end[-1])) *--end = 0;
+  return s;
 }
 
-bool config_file_parse(char* filename, PCONFIGURATION config) {
-  FILE* fd = fopen(filename, "r");
-  if (fd == NULL) {
-    fprintf(stderr, "Can't open configuration file: %s\n", filename);
-    return false;
-  }
-
-  char *line = NULL;
-  size_t len = 0;
-
-#ifdef __WIIU__
-  char* value = malloc(4096);
-  if (!value) {
-    return false;
-  }
-#endif
-
-  while (getline(&line, &len, fd) != -1) {
-#ifndef __WIIU__ // Wii U doesn't like %m
-  char *key = NULL, *value = NULL;
-    if (sscanf(line, "%ms = %m[^\n]", &key, &value) == 2) {
-#else
-    char key[1024];
-    if (sscanf(line, "%1023s = %4095s[^\n]", key, value) == 2) {
-#endif
-      if (strcmp(key, "address") == 0) {
-        config->address = strdup(value);
-      } else if (strcmp(key, "sops") == 0) {
-        config->sops = strcmp("true", value) == 0;
-      } else {
-        for (int i=0;long_options[i].name != NULL;i++) {
-          if (strcmp(long_options[i].name, key) == 0) {
-            if (long_options[i].has_arg == required_argument)
-              parse_argument(long_options[i].val, value, config);
-            else if (strcmp("true", value) == 0)
-              parse_argument(long_options[i].val, NULL, config);
-          }
-        }
-      }
-    }
-  }
-
-#ifdef __WIIU__
-  free(value);
-#endif
-
-  fclose(fd);
+static bool replace(char **dest, const char *s) {
+  char *copy = strdup(s);
+  if (!copy) return false;
+  free(*dest);
+  *dest = copy;
   return true;
 }
 
-void config_save(char* filename, PCONFIGURATION config) {
-  FILE* fd = fopen(filename, "w");
-  if (fd == NULL) {
-    fprintf(stderr, "Can't open configuration file: %s\n", filename);
-    exit(EXIT_FAILURE);
-  }
-
-  if (config->stream.width != 1280)
-    write_config_int(fd, "width", config->stream.width);
-  if (config->stream.height != 720)
-    write_config_int(fd, "height", config->stream.height);
-  if (config->stream.fps != 60)
-    write_config_int(fd, "fps", config->stream.fps);
-  if (config->stream.bitrate != -1)
-    write_config_int(fd, "bitrate", config->stream.bitrate);
-  if (config->stream.packetSize != 1024)
-    write_config_int(fd, "packetsize", config->stream.packetSize);
-  if (!config->sops)
-    write_config_bool(fd, "sops", config->sops);
-  if (config->localaudio)
-    write_config_bool(fd, "localaudio", config->localaudio);
-  if (config->quitappafter)
-    write_config_bool(fd, "quitappafter", config->quitappafter);
-  if (config->viewonly)
-    write_config_bool(fd, "viewonly", config->viewonly);
-  if (config->rotate != 0)
-    write_config_int(fd, "rotate", config->rotate);
-
-  if (strcmp(config->app, "Steam") != 0)
-    write_config_string(fd, "app", config->app);
-
-  fclose(fd);
+bool config_select_host(PCONFIGURATION c, int index) {
+  if (index < 0 || index >= c->host_count || !replace(&c->address, c->hosts[index])) return false;
+  c->host_index = index;
+  return true;
 }
 
-void config_parse(int argc, char* argv[], PCONFIGURATION config) {
-  LiInitializeStreamConfiguration(&config->stream);
+static bool host_ok(const char *s) {
+  if (!s || !*s || strlen(s) > 253) return false;
+  bool numeric = true;
+  for (const char *p = s; *p; ++p) {
+    if (!isalnum((unsigned char)*p) && *p != '-' && *p != '.' && *p != '_') return false;
+    if (!isdigit((unsigned char)*p) && *p != '.') numeric = false;
+  }
+  if (!numeric) return *s != '.' && !strstr(s, "..");
+  for (int i = 0; i < 4; ++i) {
+    char *end;
+    long n = strtol(s, &end, 10);
+    if (end == s || end-s > 3 || n > 255 || *end != (i == 3 ? 0 : '.')) return false;
+    if (i != 3) s = end+1;
+  }
+  return true;
+}
 
-  config->stream.width = 1280;
-  config->stream.height = 720;
-  config->stream.fps = 60;
-  config->stream.bitrate = -1;
-  config->stream.packetSize = 1392;
-  config->stream.streamingRemotely = STREAM_CFG_AUTO;
-  config->stream.audioConfiguration = AUDIO_CONFIGURATION_STEREO;
-  config->stream.supportedVideoFormats = SCM_H264;
-  config->stream.encryptionFlags = ENCFLG_AUDIO;
+static int flag(const char *v) {
+  if (!strcasecmp(v,"true") || !strcasecmp(v,"yes") || !strcasecmp(v,"on") || !strcmp(v,"1")) return 1;
+  if (!strcasecmp(v,"false") || !strcasecmp(v,"no") || !strcasecmp(v,"off") || !strcmp(v,"0")) return 0;
+  return -1;
+}
 
-#ifdef __arm__
-  char cpuinfo[4096] = {};
-  if (read_file("/proc/cpuinfo", cpuinfo, sizeof(cpuinfo) - 1) > 0) {
-    // If this is a ARMv6 CPU (like the Pi 1), we'll assume it's not
-    // powerful enough to handle audio encryption. The Pi 1 could
-    // barely handle Opus decoding alone.
-    if (strstr(cpuinfo, "ARMv6")) {
-      config->stream.encryptionFlags = ENCFLG_NONE;
-      printf("Disabling audio encryption on low performance CPU\n");
+static bool apply(PCONFIGURATION c, const char *key, char *v) {
+  size_t len = strlen(v);
+  if (len >= 2 && v[0] == '"' && v[len-1] == '"') {
+    v[len-1] = 0;
+    ++v;
+  }
+  if (!*v || strpbrk(v, "\n\r")) return false;
+  char *end;
+  long n = strtol(v, &end, 10);
+  int b = flag(v);
+#define IS(name) (!strcasecmp(key, #name))
+#define NUMBER(name, field, lo, hi, step) if (IS(name)) { \
+    if (*end || n < (lo) || n > (hi) || n % (step)) return false; \
+    c->field = (int)n; return true; }
+#define FLAG(name, field) if (IS(name)) { if (b < 0) return false; field = b; return true; }
+  NUMBER(width, stream.width, 320, 1920, 2)
+  NUMBER(height, stream.height, 180, 1080, 2)
+  NUMBER(fps, stream.fps, 1, 60, 1)
+  if (IS(bitrate) && !strcmp(v,"-1")) { c->stream.bitrate = -1; return true; }
+  NUMBER(bitrate, stream.bitrate, 250, 50000, 1)
+  NUMBER(packetsize, stream.packetSize, 512, 1456, 16)
+  if (IS(video_buffer_kib) && n && n < 128) return false;
+  NUMBER(video_buffer_kib, video_buffer_kib, 0, 2816, 16)
+  NUMBER(default_host, host_index, 1, 8, 1)
+  NUMBER(overlay, overlay, 0, 2, 1)
+  NUMBER(logs, logs, 0, 2, 1)
+  NUMBER(input_poll_ms, input_poll_ms, 2, 16, 1)
+  if (IS(audio_samples) && (n < 256 || n > 4096 || (n & (n-1)))) return false;
+  NUMBER(audio_samples, audio_samples, 256, 4096, 1)
+  if (IS(audio_queue_ms) && n && n < 10) return false;
+  NUMBER(audio_queue_ms, audio_queue_ms, 0, 500, 1)
+  FLAG(latest_frame, c->latest_frame)
+  FLAG(gamepad_only, c->gamepad_only)
+  FLAG(rumble, c->rumble)
+  FLAG(autostream, autostream)
+  FLAG(swap_buttons, swap_buttons)
+  FLAG(disable_gamepad, disable_gamepad)
+  FLAG(localaudio, c->localaudio)
+  FLAG(quitappafter, c->quitappafter)
+  FLAG(viewonly, c->viewonly)
+
+  if (IS(address)) {
+    if (c->host_count >= 8 || !host_ok(v)) return false;
+    strcpy(c->hosts[c->host_count++], v);
+  } else if (IS(app)) {
+    return strlen(v) <= 255 && replace(&c->app, v);
+  } else if (IS(remote)) {
+    if (!strcasecmp(v,"auto")) c->stream.streamingRemotely = STREAM_CFG_AUTO;
+    else if (b >= 0) c->stream.streamingRemotely = b ? STREAM_CFG_REMOTE : STREAM_CFG_LOCAL;
+    else return false;
+  } else if (IS(color_range)) {
+    if (!strcasecmp(v,"full")) c->stream.colorRange = COLOR_RANGE_FULL;
+    else if (!strcasecmp(v,"limited")) c->stream.colorRange = COLOR_RANGE_LIMITED;
+    else return false;
+  } else if (IS(mouse_mode)) {
+    if (!strcasecmp(v,"absolute")) mouse_mode = MOUSE_MODE_ABSOLUTE;
+    else if (!strcasecmp(v,"relative")) mouse_mode = MOUSE_MODE_RELATIVE;
+    else if (!strcasecmp(v,"touchscreen")) mouse_mode = MOUSE_MODE_TOUCHSCREEN;
+    else return false;
+  } else if (IS(surround)) {
+    if (!strcmp(v,"5.1")) c->stream.audioConfiguration = AUDIO_CONFIGURATION_51_SURROUND;
+    else if (!strcmp(v,"7.1")) c->stream.audioConfiguration = AUDIO_CONFIGURATION_71_SURROUND;
+    else if (!strcmp(v,"2.0")) c->stream.audioConfiguration = AUDIO_CONFIGURATION_STEREO;
+    else return false;
+  } else return false;
+  return true;
+#undef IS
+#undef NUMBER
+#undef FLAG
+}
+
+bool config_file_parse(char *filename, PCONFIGURATION c) {
+  FILE *fp = fopen(filename, "rb");
+  if (!fp) return false;
+  char line[1024];
+  int lineno = 0;
+  c->host_index = 1; // One-based during parsing only.
+  c->host_count = 0;
+  while (fgets(line, sizeof line, fp)) {
+    ++lineno;
+    if (!strchr(line,'\n') && !feof(fp)) {
+      int ch;
+      do { ch = fgetc(fp); } while (ch != EOF && ch != '\n');
+    } else {
+      char *key = trim(line);
+      if (lineno == 1 && !strncmp(key, "\xef\xbb\xbf", 3)) key = trim(key+3);
+      if (!*key || *key == '#' || *key == ';') continue;
+      char *eq = strchr(key,'=');
+      if (eq) {
+        *eq = 0;
+        if (apply(c,trim(key),trim(eq+1))) continue;
+      }
     }
+    fprintf(stderr,"Ignored invalid configuration line %d\n",lineno);
+    ++c->warnings;
   }
-#endif
+  bool ok = !ferror(fp);
+  fclose(fp);
+  if (--c->host_index >= c->host_count) {
+    if (c->host_index) ++c->warnings;
+    c->host_index = 0;
+  }
+  return ok && (!c->host_count || config_select_host(c,c->host_index));
+}
 
-#ifdef __WIIU__
-  // TODO test how slow audio encryption is
-  config->stream.encryptionFlags = ENCFLG_NONE;
-  config->stream.fps = 30;
-#endif
+void config_parse(int argc, char **argv, PCONFIGURATION c) {
+  (void)argc; (void)argv;
+  memset(c,0,sizeof *c);
+  LiInitializeStreamConfiguration(&c->stream);
+  c->stream.width = 854;
+  c->stream.height = 480;
+  c->stream.fps = 60;
+  c->stream.bitrate = 3500;
+  c->stream.packetSize = 1392;
+  c->stream.streamingRemotely = STREAM_CFG_AUTO;
+  c->stream.audioConfiguration = AUDIO_CONFIGURATION_STEREO;
+  c->stream.supportedVideoFormats = VIDEO_FORMAT_H264;
+  c->stream.encryptionFlags = ENCFLG_NONE;
+  c->app = strdup("Desktop");
+  c->unsupported = true;
+  c->fullscreen = true;
+  c->codec = CODEC_H264;
+  c->port = 47989;
+  c->overlay = 2;
+  c->logs = 2;
+  c->input_poll_ms = 8;
+  c->audio_samples = 1024;
+  c->audio_queue_ms = 60;
+  disable_gamepad = swap_buttons = autostream = 0;
+  mouse_mode = MOUSE_MODE_RELATIVE;
+  strcpy(c->key_dir, MOONLIGHT_WIIU_PATH "/keys");
+  mkdir(MOONLIGHT_WIIU_PATH, 0755);
+  if (!config_file_parse(CONF,c)) {
+    if (config_file_parse(CONF ".bak",c)) ++c->warnings;
+    else if (errno != ENOENT) ++c->warnings;
+  }
+  if (c->stream.bitrate == -1) {
+    int area = c->stream.width*c->stream.height;
+    int base = area <= 640*360 ? 1000 : area <= 854*480 ? 1500 :
+               area <= 1366*768 ? 5000 : 10000;
+    c->stream.bitrate = base*c->stream.fps/30;
+    if (c->stream.bitrate < 250) c->stream.bitrate = 250;
+  }
+}
 
-  config->debug_level = 0;
-  config->platform = "auto";
-  config->app = "Steam";
-  config->action = NULL;
-  config->address = NULL;
-  config->config_file = NULL;
-  config->audio_device = NULL;
-  config->sops = true;
-  config->localaudio = false;
-  config->fullscreen = true;
-  config->unsupported = true;
-  config->quitappafter = false;
-  config->viewonly = false;
-  config->mouse_emulation = true;
-  config->rotate = 0;
-  config->codec = CODEC_UNSPECIFIED;
-  config->hdr = false;
-  config->pin = 0;
-  config->port = 47989;
-
-  config->inputsCount = 0;
-
-#ifndef __WIIU__
-  config->codec = CODEC_UNSPECIFIED;
-  config->mapping = get_path("gamecontrollerdb.txt", getenv("XDG_DATA_DIRS"));
-  config->key_dir[0] = 0;
-#else
-  config->codec = CODEC_H264;
-  config->mapping = (char*) "";
-  strcpy(config->key_dir, MOONLIGHT_WIIU_PATH "/keys");
-#endif
-
-#ifndef __WIIU__
-  char* config_file = get_path("moonlight.conf", "/etc");
-  if (config_file)
-    config_file_parse(config_file, config);
-
-  if (argc == 2 && access(argv[1], F_OK) == 0) {
-    config->action = "stream";
-    if (!config_file_parse(argv[1], config))
-      exit(EXIT_FAILURE);
-
-  } else {
-    int option_index = 0;
-    int c;
-    while ((c = getopt_long_only(argc, argv, "-abc:d:efg:h:i:j:k:lm:no:p:q:r:s:tu:v:w:xy45:6:7", long_options, &option_index)) != -1) {
-      parse_argument(c, optarg, config);
+// Save a fully resolved snapshot. Keep the user's comment lines and retain the
+// last complete file (including invalid/unknown lines) in moonlight.conf.bak.
+bool config_save_ui(PCONFIGURATION c) {
+  if (!c->app || !*c->app || strlen(c->app)>255 || strpbrk(c->app,"\r\n")) return false;
+  if (c->address && *c->address) {
+    if (!host_ok(c->address) || c->host_index < 0 || c->host_index >= 8) return false;
+    if (!c->host_count) c->host_count = 1;
+    strcpy(c->hosts[c->host_index], c->address);
+  }
+  FILE *prev = fopen(CONF,"rb");
+  if (!prev && errno != ENOENT) return false;
+  bool had_previous = prev != NULL;
+  FILE *out = fopen(CONF ".tmp","wb");
+  if (!out) { if (prev) fclose(prev); return false; }
+  bool ok = true;
+  if (prev) {
+    char line[1024];
+    bool continuation = false;
+    while (fgets(line,sizeof line,prev)) {
+      bool skip = continuation;
+      continuation = !strchr(line,'\n');
+      char *p = trim(line);
+      if (!strncmp(p, "\xef\xbb\xbf", 3)) p = trim(p+3);
+      if (!skip && (*p == '#' || *p == ';')) fprintf(out,"%s\n",p);
     }
+    ok = !ferror(prev);
+    fclose(prev);
   }
-
-  if (config->config_file != NULL)
-    config_save(config->config_file, config);
-
-  if (config->key_dir[0] == 0x0) {
-    struct passwd *pw = getpwuid(getuid());
-    const char *dir;
-    if ((dir = getenv("XDG_CACHE_DIR")) != NULL)
-      sprintf(config->key_dir, "%s" MOONLIGHT_PATH, dir);
-    else if ((dir = getenv("HOME")) != NULL)
-      sprintf(config->key_dir, "%s" DEFAULT_CACHE_DIR MOONLIGHT_PATH, dir);
-    else
-      sprintf(config->key_dir, "%s" DEFAULT_CACHE_DIR MOONLIGHT_PATH, pw->pw_dir);
+  for (int i = 0; i < c->host_count; ++i) fprintf(out,"address = %s\n", c->hosts[i]);
+  fprintf(out,"default_host = %d\napp = \"%s\"\n",c->host_index+1,c->app);
+#define NUM(k, x) fprintf(out, #k " = %d\n", (int)(x))
+#define STR(k, x) fprintf(out, #k " = %s\n", (x))
+#define BOOL(k, x) STR(k, (x) ? "true" : "false")
+  NUM(width,c->stream.width);
+  NUM(height,c->stream.height);
+  NUM(fps,c->stream.fps);
+  NUM(bitrate,c->stream.bitrate);
+  NUM(packetsize,c->stream.packetSize);
+  NUM(video_buffer_kib,c->video_buffer_kib);
+  STR(remote,c->stream.streamingRemotely == STREAM_CFG_AUTO ? "auto" :
+             c->stream.streamingRemotely == STREAM_CFG_REMOTE ? "yes" : "no");
+  STR(color_range,c->stream.colorRange == COLOR_RANGE_FULL ? "full" : "limited");
+  STR(surround,c->stream.audioConfiguration == AUDIO_CONFIGURATION_STEREO ? "2.0" :
+               c->stream.audioConfiguration == AUDIO_CONFIGURATION_51_SURROUND ? "5.1" : "7.1");
+  STR(mouse_mode,mouse_mode == MOUSE_MODE_ABSOLUTE ? "absolute" :
+                 mouse_mode == MOUSE_MODE_TOUCHSCREEN ? "touchscreen" : "relative");
+  NUM(overlay,c->overlay);
+  NUM(logs,c->logs);
+  NUM(input_poll_ms,c->input_poll_ms);
+  NUM(audio_samples,c->audio_samples);
+  NUM(audio_queue_ms,c->audio_queue_ms);
+  BOOL(gamepad_only,c->gamepad_only);
+  BOOL(rumble,c->rumble);
+  BOOL(latest_frame,c->latest_frame);
+  BOOL(disable_gamepad,disable_gamepad);
+  BOOL(swap_buttons,swap_buttons);
+  BOOL(autostream,autostream);
+  BOOL(quitappafter,c->quitappafter);
+  BOOL(viewonly,c->viewonly);
+  BOOL(localaudio,c->localaudio);
+  if (fflush(out) || ferror(out)) ok = false;
+  if (fclose(out)) ok = false;
+  if (!ok) { remove(CONF ".tmp"); return false; }
+  if (had_previous) {
+    remove(CONF ".bak");
+    if (rename(CONF,CONF ".bak")) { remove(CONF ".tmp"); return false; }
   }
-#else
-  char* config_file = (char*) MOONLIGHT_WIIU_PATH "/moonlight.conf";
-  if (config_file)
-    config_file_parse(config_file, config);
-#endif
-
-  if (config->stream.bitrate == -1) {
-    // This table prefers 16:10 resolutions because they are
-    // only slightly more pixels than the 16:9 equivalents, so
-    // we don't want to bump those 16:10 resolutions up to the
-    // next 16:9 slot.
-
-    if (config->stream.width * config->stream.height <= 640 * 360) {
-      config->stream.bitrate = (int)(1000 * (config->stream.fps / 30.0));
-    } else if (config->stream.width * config->stream.height <= 854 * 480) {
-      config->stream.bitrate = (int)(1500 * (config->stream.fps / 30.0));
-    } else if (config->stream.width * config->stream.height <= 1366 * 768) {
-      // This covers 1280x720 and 1280x800 too
-      config->stream.bitrate = (int)(5000 * (config->stream.fps / 30.0));
-    } else if (config->stream.width * config->stream.height <= 1920 * 1200) {
-      config->stream.bitrate = (int)(10000 * (config->stream.fps / 30.0));
-    } else if (config->stream.width * config->stream.height <= 2560 * 1600) {
-      config->stream.bitrate = (int)(20000 * (config->stream.fps / 30.0));
-    } else /* if (config->stream.width * config->stream.height <= 3840 * 2160) */ {
-      config->stream.bitrate = (int)(40000 * (config->stream.fps / 30.0));
-    }
+  if (rename(CONF ".tmp",CONF)) {
+    if (had_previous) rename(CONF ".bak",CONF);
+    return false;
   }
+  c->warnings = 0;
+  return true;
 }
