@@ -1,0 +1,17 @@
+# In-stream quick controls
+
+Press **L + R + Plus** on the GamePad during a stream, then release the buttons.
+The controls appear over the stream. Move with **Up/Down**, select with **A**,
+and press **B** to resume. Release the buttons after closing the panel before
+sending input to the host again.
+
+| Control | Action |
+| --- | --- |
+| Resume | Close the controls and return to the game. |
+| Performance HUD | Show or hide the configured overlay for this stream. |
+| Volume | Use **L/R** or **Left/Right** to adjust Wii U audio in 5% steps. |
+| Disconnect | Return to the Moonlight menu and leave the host app running. |
+| Quit host app | On Sunshine, press **A** to open the confirmation and **X** to quit the active app. Press **B** to leave the confirmation. |
+
+The volume starts at 100% for each stream. The HUD starts in the configured
+state. Quick controls leave the saved profile settings in place.

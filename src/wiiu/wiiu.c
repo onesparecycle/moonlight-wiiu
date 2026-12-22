@@ -1,5 +1,6 @@
 #include "wiiu.h"
 #include "metrics.h"
+#include "quick.h"
 #include <coreinit/event.h>
 #include <coreinit/time.h>
 
@@ -190,7 +191,7 @@ static void draw_video(yuv_texture_t* tex, bool drc)
   GX2SetVertexUniformReg(0, 2, drc ? drcScreenSize : tvScreenSize);
   GX2SetAttribBuffer(0, ATTRIB_SIZE, ATTRIB_STRIDE, drc ? drcAttribs : tvAttribs);
   GX2DrawEx(GX2_PRIMITIVE_MODE_QUADS, 4, 0, 1);
-  metrics_draw(drc);
+  if (quick_hud_visible()) metrics_draw(drc);
 }
 
 void wiiu_stream_draw(void)
@@ -198,6 +199,26 @@ void wiiu_stream_draw(void)
   OSFastMutex_Lock(&queueMutex);
   bool haveFrame = readyCount != 0;
   OSFastMutex_Unlock(&queueMutex);
+  static uint64_t last_video;
+  bool panel = quick_prepare();
+  // An empty queue between two normal frames is not a stall. Preserve the
+  // previous scanout unless the video really stopped for over 100 ms.
+  if (!haveFrame && panel && metrics_us() - last_video > 100000) {
+    // Allow local disconnects even when the host has stopped sending frames.
+    WHBGfxBeginRender();
+    if (!media_config.gamepad_only) {
+      WHBGfxBeginRenderTV();
+      WHBGfxClearColor(GX2_CLEAR_COLOR);
+      Font_Draw();
+      WHBGfxFinishRenderTV();
+    }
+    WHBGfxBeginRenderDRC();
+    WHBGfxClearColor(GX2_CLEAR_COLOR);
+    Font_Draw();
+    WHBGfxFinishRenderDRC();
+    WHBGfxFinishRender();
+    return;
+  }
   if (!haveFrame) {
     // Don't spin an entire CPU core while the network is idle. Bound the wait
     // so ProcUI, disconnects and the HOME shortcut remain responsive.
@@ -216,9 +237,10 @@ void wiiu_stream_draw(void)
   if (!media_config.gamepad_only || tvClears) {
     WHBGfxBeginRenderTV();
     WHBGfxClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-    if (!media_config.gamepad_only)
+    if (!media_config.gamepad_only) {
       draw_video(tex, false);
-    else
+      if (panel) Font_Draw();
+    } else
       --tvClears; // Blank stale menu contents on all scan buffers once.
     WHBGfxFinishRenderTV();
   }
@@ -226,10 +248,12 @@ void wiiu_stream_draw(void)
   WHBGfxBeginRenderDRC();
   WHBGfxClearColor(0.0f, 0.0f, 0.0f, 1.0f);
   draw_video(tex, true);
+  if (panel) Font_Draw();
   WHBGfxFinishRenderDRC();
   WHBGfxFinishRender();
   uint32_t number = tex->frame_number;
   wiiu_release_texture(tex);
+  last_video = metrics_us();
   metrics_present(number, begin, ready);
 }
 

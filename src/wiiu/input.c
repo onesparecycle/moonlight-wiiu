@@ -1,4 +1,5 @@
 #include "menu_touch.h"
+#include "quick.h"
 #include "../config.h"
 #include "wiiu.h"
 #include "metrics.h"
@@ -292,6 +293,27 @@ void wiiu_input_update(void) {
       vpad.leftStick.x != 0 || vpad.leftStick.y != 0 ||
       vpad.rightStick.x != 0 || vpad.rightStick.y != 0))
     fast_until = millis() + 500;
+  // Consume the panel locally on every route. Neutral reports release
+  // earlier button, stick and pointer state, including external controllers.
+  if (fresh ? quick_input(vpad.hold, vpad.trigger) : quick_blocked()) {
+    memset(exitTimers, 0, sizeof exitTimers);
+    if (relay) {
+      dsu_pad_reset();
+      dsu_tick(&(DsuSample){.lx=128, .ly=128, .rx=128, .ry=128}, metrics_us());
+    } else if (steam_owner) {
+      if (!disable_gamepad && !media_config.viewonly)
+        session_set_gamepad(steam_owner, &(sl_gamepad){0});
+      steam_fresh = 0;
+    } else if (!media_config.viewonly) {
+      for (short i = 0; i < 4; ++i)
+        if (activeMask & (1 << i)) send_pad(i, 0, 0, 0, 0, 0, 0, 0);
+      if (mouse_mode != MOUSE_MODE_RELATIVE)
+        wiiu_direct_touch(mouse_mode, pointer_slop, false, false, 0, 0);
+      lastTouched = 0;
+      touchDownMillis = 0;
+    }
+    return;
+  }
   if (fresh) {
     const uint32_t combo = VPAD_BUTTON_L | VPAD_BUTTON_R | VPAD_BUTTON_MINUS;
     if (request_exit(0, vpad.hold & VPAD_BUTTON_HOME, (vpad.hold & combo) == combo))

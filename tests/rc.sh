@@ -16,6 +16,7 @@ sh tests/config/run.sh
 sh tests/jobs/run.sh
 sh tests/jobs/http.sh
 sh tests/wake/run.sh
+sh tests/quick/run.sh
 python3 tools/check_donors.py
 bash tests/session/run.sh
 sh tests/pairing/run.sh

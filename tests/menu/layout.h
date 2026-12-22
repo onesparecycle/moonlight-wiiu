@@ -9,7 +9,7 @@ struct ink {
 };
 static struct ink labels[100];
 static int count, frames, checked;
-static bool allow_long;
+static bool allow_long, quick_canvas;
 
 static void start_frame(void) {
     count=0;
@@ -77,7 +77,8 @@ static void finish_frame(void) {
         assert(!memcmp(b->sample,pixels[b->sample_y][b->sample_x],4));
     }
     for (int y=0;y<FONT_BUFFER_HEIGHT;y++) {
-        assert(pixels[y][0][3]==255 && pixels[y][FONT_BUFFER_WIDTH-1][3]==255);
+        int alpha = quick_canvas ? 0 : 255;
+        assert(pixels[y][0][3]==alpha && pixels[y][FONT_BUFFER_WIDTH-1][3]==alpha);
         for (int x=FONT_BUFFER_WIDTH;x<PITCH;x++) assert(pixels[y][x][3]==0);
     }
     Font_EndCanvas();

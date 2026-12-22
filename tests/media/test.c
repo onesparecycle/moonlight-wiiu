@@ -41,6 +41,11 @@ static int dropped, status, decoderRc, sent, motor;
 static int disable_gamepad, state, drawTV, drawDRC, lastFrame;
 static uint32_t audioBytes, audioMs, audioTrims;
 static int nextFrameOnWait;
+static int volume = 100, quickDraws;
+static bool panel;
+static int quick_volume(void) { return volume; }
+static bool quick_prepare(void) { return panel; }
+static void Font_Draw(void) { ++quickDraws; }
 static int VPADControlMotor(int c, uint8_t* pattern, int len)
 {
   assert(c == 0 && len == 120);
@@ -173,10 +178,34 @@ static void test_audio(void)
   queueLimit = 0;
   sdl_renderer_decode_and_play_sample(NULL, 0);
   assert(audioMs == 55 && audioTrims == 1);
+  short samples[480] = {32766, -32768};
+  pcmBuffer = samples;
+  volume = 50;
+  sdl_renderer_decode_and_play_sample(NULL, 0);
+  assert(samples[0]==16383 && samples[1]==-16384);
+  volume = 0;
+  sdl_renderer_decode_and_play_sample(NULL, 0);
+  assert(!samples[0] && !samples[1]);
+  volume = 100; pcmBuffer = NULL;
 }
 
 static void test_presentation(void)
 {
+  panel = true;
+  wiiu_stream_draw();
+  assert(quickDraws==2 && !readyCount);
+  yuv_texture_t *sample = wiiu_acquire_texture(textures);
+  sample->frame_number = 77;
+  wiiu_queue_frame(sample);
+  wiiu_stream_draw();
+  assert(quickDraws==4 && lastFrame==77);
+  now += 10;
+  wiiu_stream_draw();
+  assert(quickDraws==4); // A normal inter-frame gap must not blank live video.
+  now += 150;
+  wiiu_stream_draw();
+  assert(quickDraws==6 && lastFrame==77);
+  panel = false;
   for (int latest = 0; latest <= 1; ++latest) {
     wiiu_media_options(8, 1024, 60, latest, latest, false, false);
     wiiu_reset_frames();

@@ -4,6 +4,7 @@
 #include "connection.h"
 #include "wiiu/menu.h"
 #include "wiiu/steam.h"
+#include "wiiu/quick.h"
 #include "wiiu/wiiu.h"
 #include "wiiu/metrics.h"
 #include <SDL2/SDL.h>
@@ -30,7 +31,7 @@ struct GS_CLIENT_T { int timeout; } client;
 enum scenario {
   GRAPHICS_FAIL, CLIENT_FAIL, BUSY, PAIR_FAIL, PAIR_OK, STATUS_FAIL, MISSING,
   LAUNCH_FAIL, START_FAIL, INPUT_FAIL, EARLY_STOP, REMOTE_STOP, RELAY_FAIL,
-  RELAY_BLOCKED, RELAY, VIEW, EXIT_ACTIVE, RECONNECT, STEAM_FAIL, STEAM_OK, STEAM_EXIT, HOST_AUDIO, BAD_PAIRING
+  RELAY_BLOCKED, RELAY, VIEW, EXIT_ACTIVE, RECONNECT, STEAM_FAIL, STEAM_OK, STEAM_EXIT, HOST_AUDIO, BAD_PAIRING, QUICK_LEAVE, QUICK_END
 };
 static enum scenario test;
 static const char *steps;
@@ -99,6 +100,10 @@ uint32_t wiiu_input_buttons_triggered(void) {
   }
 }
 
+static int remembered;
+static int pending_request;
+void quick_reset(bool is_steam, bool overlay_enabled) { pending_request=0; }
+int quick_stop(void) { return pending_request; }
 static bool steam;
 bool steam_begin(const CONFIGURATION *cfg) {
   assert(!steam && !streaming && !worker && !relay && !metrics && home);
@@ -127,6 +132,7 @@ int gs_get_status(GS_CLIENT h, PSERVER_DATA s, const char *address, bool unsuppo
   statuses++;
   s->serverInfo.address = address;
   s->hostname = strdup("mock");
+  s->mac = strdup("02:00:00:00:00:01");
   s->modes = calloc(1, sizeof(*s->modes));
   s->paired = test != BUSY && test != PAIR_OK && test != PAIR_FAIL;
   if (test == BUSY || (test == RECONNECT && statuses == 2)) s->currentGame = 42;
@@ -178,6 +184,8 @@ void wiiu_stream_draw(void) {
   assert(streaming && worker && !home && metrics && test != EARLY_STOP);
   draws++;
   if (test == REMOTE_STOP) notify(ML_ERROR_GRACEFUL_TERMINATION);
+  else if (test == QUICK_LEAVE) pending_request=QUICK_DISCONNECT;
+  else if (test == QUICK_END) pending_request=QUICK_QUIT;
   else if (test != EXIT_ACTIVE) state = STATE_STOP_STREAM; // Local shortcut.
 }
 
@@ -247,6 +255,7 @@ static void run(enum scenario which, const char *script, const char *options, in
   assert(!fclose(fp));
   state = STATE_INVALID;
   is_error = message_buffer[0] = 0;
+  remembered = 0;
   statuses = starts = draws = stops = opens = closes = paired = quits = 0;
   shutdown_done = false;
   test = which;
@@ -263,7 +272,7 @@ int main(void) {
   run(CLIENT_FAIL, "i", "", STATE_INVALID);
   run(BAD_PAIRING, "i", "", STATE_INVALID);
   run(HOST_AUDIO, "csdt", "localaudio=yes\n", STATE_DISCONNECTED);
-  assert(draws == 1);
+  assert(draws == 1 && remembered == 1);
   run(BUSY, "cAp", "", STATE_DISCONNECTED);
   assert(!paired && is_error);
   run(PAIR_FAIL, "cAp", "", STATE_CONNECTED);
@@ -271,7 +280,7 @@ int main(void) {
   run(PAIR_OK, "cApAsdt", "", STATE_DISCONNECTED);
   assert(paired == 1 && client.timeout == 5 && draws == 1);
   run(STATUS_FAIL, "cAc.", "", STATE_CONNECTED);
-  assert(statuses == 2 && !starts);
+  assert(statuses == 2 && remembered == 1 && !starts);
   run(MISSING, "cs", DSU, STATE_CONNECTED);
   assert(is_error && !starts && closes == 1);
   run(LAUNCH_FAIL, "cs", DSU, STATE_CONNECTED);
@@ -315,6 +324,10 @@ int main(void) {
   assert(!statuses && !starts && !quits);
   run(STEAM_OK, ".", PC "autostream=true\nbadkey=oops\n", STATE_DISCONNECTED);
   assert(!statuses && !starts);
+  run(QUICK_LEAVE, "csdt", "quitappafter=true\n", STATE_DISCONNECTED);
+  assert(!quits);
+  run(QUICK_END, "csdt", "quitappafter=false\n", STATE_DISCONNECTED);
+  assert(quits==1);
   puts("Session lifecycle OK");
 }
 
@@ -326,5 +339,5 @@ const uint8_t *artwork_get(int slot) { (void)slot; return NULL; }
 void Font_Image(int x,int y,int w,int h,const uint8_t *p) { (void)x; (void)y; (void)w; (void)h; (void)p; }
 
 #include "../../src/wiiu/wake.h"
-bool wake_remember(const char *address,const char *mac) { assert(address); return true; }
+bool wake_remember(const char *address,const char *mac) { assert(address && mac); remembered++; return true; }
 WakeResult wake_send(const char *address) { (void)address; return WAKE_UNKNOWN; }

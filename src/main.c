@@ -21,6 +21,7 @@
 #include "wiiu/wiiu.h"
 #include "wiiu/menu.h"
 #include "wiiu/jobs.h"
+#include "wiiu/quick.h"
 #include "wiiu/wake.h"
 #include "wiiu/steam.h"
 #include "wiiu/metrics.h"
@@ -205,6 +206,8 @@ int main(int argc, char* argv[]) {
   bool auto_pending = autostream && config.address && !config.warnings && config_host_protocol(&config) == HOST_SUNSHINE;
   while (!job_exiting() && wiiu_proc_running()) {
     job_reset();
+    if ((active || using_steam) && quick_stop() != QUICK_CONTINUE)
+      state = STATE_STOP_STREAM;
     if (active && connection_poll_termination()) {
       local_stop_allowed = false;
       state = STATE_STOP_STREAM;
@@ -242,6 +245,7 @@ int main(int argc, char* argv[]) {
         wiiu_adaptive_poll = config.adaptive_poll;
         clear_server(&server);
         menu_status("Steam Remote Play", "Checking the pairing file. Press B to cancel connection.", false);
+        quick_reset(true, config.overlay != 0);
         using_steam = steam_begin(&config);
         state = using_steam ? STATE_STEAM : STATE_DISCONNECTED;
         break;
@@ -286,6 +290,7 @@ int main(int argc, char* argv[]) {
           state = STATE_CONNECTED;
           break;
         }
+        quick_reset(false, config.overlay != 0);
         int rc = stream(client, &server, &config);
         if (!rc) {
           active = true;
@@ -325,8 +330,13 @@ int main(int argc, char* argv[]) {
         if (active) {
           stop_session();
           active = false;
-          if (local_stop_allowed && config.quitappafter && !connection_poll_termination())
-            gs_quit_app(client, &server);
+          int request = quick_stop();
+          bool quit = request == QUICK_QUIT || (request == QUICK_CONTINUE && config.quitappafter);
+          if (local_stop_allowed && quit && !connection_poll_termination() &&
+              gs_quit_app(client, &server) != GS_OK) {
+            is_error = 1;
+            snprintf(message_buffer, sizeof(message_buffer), "Disconnected. Could not close the app on the host.");
+          }
         }
         state = STATE_DISCONNECTED;
         break;

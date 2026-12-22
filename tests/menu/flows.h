@@ -225,6 +225,13 @@ static void touch_flows(void) {
     tap(290,650); /* Address footer */
     assert(page==ADDRESS); KEY(B);
     KEY(PLUS); tap(100, 200); assert(row==1);
+    tap(1248,650); assert(page==OPTIONS && row==1);
+    tap_footer(VPAD_BUTTON_R); assert(row==7);
+    for (int i=0; i<footer_count; ++i) if (footer_targets[i].button==VPAD_BUTTON_R) {
+        tap(footer_targets[i].x+1,650);
+        break;
+    }
+    assert(row==1);
     int old=draft.stream.fps; tap(1170, 200); assert(draft.stream.fps!=old);
     tap(10,10); assert(page==OPTIONS); KEY(B);
     fixture=MANY; KEY(X); tap(500,200); assert(app_index==1); tap_footer(VPAD_BUTTON_A);

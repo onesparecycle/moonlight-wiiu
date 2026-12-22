@@ -21,6 +21,7 @@ static bool select_host(PCONFIGURATION conf, int index) {
 static char *duplicate(const char *text) { return fail_alloc ? NULL : strdup(text); }
 #define strdup duplicate
 #include "menu.c"
+#include "quick.c"
 #undef strdup
 #undef config_select_host
 #undef Font_BeginCanvas
@@ -152,6 +153,16 @@ int main(int argc,char **argv) {
     shot("steam-profile");
     KEY(A); assert(state==STATE_START_STEAM);
     state=STATE_DISCONNECTED; KEY(ZR); assert(state==STATE_CONNECTING);
+    quick_reset(false,true);
+    uint32_t chord=VPAD_BUTTON_L|VPAD_BUTTON_R|VPAD_BUTTON_PLUS;
+    assert(quick_input(chord,chord) && quick_input(0,0));
+    quick_canvas=true;
+    assert(quick_prepare() && visible("Resume") && visible("Quit host app"));
+    shot("quick-controls");
+    assert(quick_input(VPAD_BUTTON_UP,VPAD_BUTTON_UP));
+    assert(quick_input(VPAD_BUTTON_A,VPAD_BUTTON_A));
+    assert(quick_prepare() && visible("Quit host app?"));
+    shot("confirm-quit");
     free(c.address); free(c.app); menu_close();
     Font_Deinit(); free(font_data);
     printf("Navigation OK, %d frames and %d labels checked\n",frames,checked);

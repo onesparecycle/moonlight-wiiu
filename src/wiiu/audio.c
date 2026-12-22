@@ -19,6 +19,7 @@
 
 #include "wiiu.h"
 #include "metrics.h"
+#include "quick.h"
 
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_audio.h>
@@ -109,6 +110,11 @@ static void sdl_renderer_decode_and_play_sample(char* data, int length) {
     // packet rather than emptying the device queue and causing an underrun.
     bool trimmed = queueLimit && queued + bytes > queueLimit;
     if (!trimmed) {
+      int gain = quick_volume();
+      if (gain != 100) {
+        for (int i = 0; i < decodeLen * channelCount; ++i)
+          pcmBuffer[i] = (short)((int)pcmBuffer[i] * gain / 100);
+      }
       if (SDL_QueueAudio(dev, pcmBuffer, bytes) != 0)
         metrics_event("sdl_queue_error", 1);
       else {
