@@ -334,7 +334,7 @@ static int reconstructFrame(PRTP_VIDEO_QUEUE queue) {
     LC_ASSERT(ret == 0);
 
     if (queue->bufferDataPackets != queue->receivedDataPackets) {
-#ifdef FEC_VERBOSE
+#if defined(FEC_VERBOSE) || defined(__WIIU__)
         Limelog("Recovered %d video data shards from frame %d\n",
                 queue->bufferDataPackets - queue->receivedDataPackets,
                 queue->currentFrameNumber);

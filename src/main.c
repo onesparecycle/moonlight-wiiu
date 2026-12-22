@@ -41,6 +41,8 @@
 #include <arpa/inet.h>
 
 #include "wiiu/wiiu.h"
+#include "wiiu/metrics.h"
+extern int wiiu_video_buffer_kib;
 #include <whb/gfx.h>
 #include <vpad/input.h>
 
@@ -125,6 +127,7 @@ static int stream(GS_CLIENT client, PSERVER_DATA server, PCONFIGURATION config) 
 static void stop_session(void) {
   stop_input_thread();
   LiStopConnection();
+  metrics_stop();
 }
 
 int main(int argc, char* argv[]) {
@@ -352,7 +355,11 @@ int main(int argc, char* argv[]) {
           // Wii U only supports H264
           config.stream.supportedVideoFormats = VIDEO_FORMAT_H264;
 
-          if (stream(client, &server, &config) == 0) {
+          metrics_start(config.overlay, config.logs, config.stream.width, config.stream.height,
+                        config.stream.fps, config.stream.bitrate, config.stream.packetSize);
+          wiiu_video_buffer_kib = config.video_buffer_kib;
+          int rc = stream(client, &server, &config);
+          if (!rc) {
             active = true;
             wiiu_proc_set_home_enabled(0);
             start_input_thread();
@@ -361,6 +368,8 @@ int main(int argc, char* argv[]) {
             atomic_compare_exchange_strong(&state, &expected, STATE_STREAMING);
             break;
           }
+          metrics_event("stream_error", rc);
+          metrics_stop();
         }
         else {
           printf("You must pair with the PC first\n");

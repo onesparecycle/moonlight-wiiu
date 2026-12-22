@@ -1,4 +1,8 @@
 #include "Limelight-internal.h"
+#ifdef __WIIU__
+#include "metrics.h"
+int wiiu_video_buffer_kib;
+#endif
 
 #define FIRST_FRAME_MAX 1500
 #define FIRST_FRAME_TIMEOUT_SEC 10
@@ -330,14 +334,28 @@ int startVideoStream(void* rendererContext, int drFlags) {
         return err;
     }
 
+    int recvBytes = RTP_RECV_PACKETS_BUFFERED * (StreamConfig.packetSize + MAX_RTP_HEADER_SIZE);
+#ifdef __WIIU__
+    if (wiiu_video_buffer_kib)
+        recvBytes = wiiu_video_buffer_kib * 1024;
+    metrics_event("effective_packet_bytes", StreamConfig.packetSize);
+    metrics_event("video_rcvbuf_request", recvBytes);
+#endif
     rtpSocket = bindUdpSocket(RemoteAddr.ss_family, &LocalAddr, AddrLen,
-                              RTP_RECV_PACKETS_BUFFERED * (StreamConfig.packetSize + MAX_RTP_HEADER_SIZE),
-                              SOCK_QOS_TYPE_VIDEO);
+                              recvBytes, SOCK_QOS_TYPE_VIDEO);
     if (rtpSocket == INVALID_SOCKET) {
         VideoCallbacks.cleanup();
         return LastSocketError();
     }
 
+#ifdef __WIIU__
+    int granted = 0;
+    socklen_t len = sizeof(granted);
+    if (getsockopt(rtpSocket, SOL_SOCKET, SO_RCVBUF, &granted, &len) == 0)
+        metrics_event("video_rcvbuf_bytes", granted);
+    else
+        metrics_event("video_rcvbuf_query_error", LastSocketFail());
+#endif
     VideoCallbacks.start();
 
     err = PltCreateThread("VideoRecv", VideoReceiveThreadProc, NULL, &receiveThread);

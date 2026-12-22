@@ -18,10 +18,13 @@
  */
 
 #include "connection.h"
+#include "wiiu/metrics.h"
 
 #include <stdio.h>
 #include <stdarg.h>
 #include <signal.h>
+#include <errno.h>
+#include <string.h>
 
 #ifdef __WIIU__
 #include "wiiu/wiiu.h"
@@ -37,6 +40,7 @@ ConnListenerSetMotionEventState set_motion_event_state_handler = NULL;
 ConnListenerSetControllerLED set_controller_led_handler = NULL;
 
 static void connection_terminated(int errorCode) {
+  metrics_event("terminated", errorCode);
   switch (errorCode) {
   case ML_ERROR_GRACEFUL_TERMINATION:
     printf("Connection has been terminated gracefully.\n");
@@ -94,10 +98,37 @@ static void connection_terminated(int errorCode) {
 }
 
 static void connection_log_message(const char* format, ...) {
+  int saved_errno = errno;
   va_list arglist;
   va_start(arglist, format);
-  vprintf(format, arglist);
+  // Only persist known numeric diagnostics. Arbitrary log lines can contain
+  // URLs, host addresses, and pairing data. Patterns match common-c 046c231b.
+  char line[160];
+  vsnprintf(line, sizeof line, format, arglist);
+  int value = 0;
+  if (sscanf(line,"Recovered %d video data shards", &value) == 1 && strstr(line,"video data shards"))
+    metrics_event("fec_shards", value);
+  else if (sscanf(line,"Unrecoverable frame %d", &value) == 1)
+    metrics_event("unrecoverable_frame", value);
+  else if (sscanf(line,"Network dropped %d", &value) == 1)
+    metrics_event("network_dropped", value);
+  else if (sscanf(line,"Video Receive: recvUdpSocket() failed: %d", &value) == 1)
+    metrics_event("video_socket_error", value);
+  else if (sscanf(line,"Control stream connection failed: %d", &value) == 1)
+    metrics_event("control_error", value);
+  else if (sscanf(line,"Received first video packet after %d", &value) == 1)
+    metrics_event("first_packet_ms", value);
+  else if (strstr(line,"Video decode unit queue overflow"))
+    metrics_event("decode_queue_overflow", 1);
+  else if (strstr(line,"Requesting IDR frame on behalf of DR"))
+    metrics_event("request_idr", 1);
+  else if (strstr(line,"Waiting for IDR frame"))
+    metrics_event("waiting_idr", 1);
+#ifdef DEBUG
+  fputs(line, stdout);
+#endif
   va_end(arglist);
+  errno = saved_errno;
 }
 
 static void rumble(unsigned short controllerNumber, unsigned short lowFreqMotor, unsigned short highFreqMotor) {
@@ -121,6 +152,7 @@ static void set_controller_led(unsigned short controllerNumber, unsigned char r,
 }
 
 static void connection_status_update(int status) {
+  metrics_event("connection_status", status);
   switch (status) {
     case CONN_STATUS_OKAY:
       printf("Connection is okay\n");
@@ -131,11 +163,19 @@ static void connection_status_update(int status) {
   }
 }
 
+static void stage_start(int stage) { metrics_event("stage_start", stage); }
+static void stage_done(int stage) { metrics_event("stage_done", stage); }
+static void stage_failed(int stage, int code) {
+  metrics_event("stage_failed", stage);
+  metrics_event("stage_error", code);
+}
+static void started(void) { metrics_event("connected", 1); }
+
 CONNECTION_LISTENER_CALLBACKS connection_callbacks = {
-  .stageStarting = NULL,
-  .stageComplete = NULL,
-  .stageFailed = NULL,
-  .connectionStarted = NULL,
+  .stageStarting = stage_start,
+  .stageComplete = stage_done,
+  .stageFailed = stage_failed,
+  .connectionStarted = started,
   .connectionTerminated = connection_terminated,
   .logMessage = connection_log_message,
   .rumble = rumble,
