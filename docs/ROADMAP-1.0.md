@@ -46,6 +46,15 @@ Use the same 60-second moving sequence per change. Run the default, GamePad only
 | A minute of motion with a frozen last second can still look like 60 FPS. | Bring the timed trial forward from Phase 4. A 3540-draw fixture reports 59.00 FPS. Compare the GamePad card, event trailer, Python inspector and offline viewer. | Perform the [same test](../server/trial.md) on hardware. Check both edges, camera timing, the SD write cost and repeated disconnects. |
 | Optional motor queries inflate rejection counts. | Count well-formed probes separately. Leave motor output disabled. | Check input continuity with a probing emulator. See the [donor review](donor-rc34.md). |
 
+## RC3.5 · recovery and controlled media experiments
+
+| First failing case | Implemented behavior | Still to verify |
+| --- | --- | --- |
+| A blank host list leaves the player guessing. | Check local socket access, binding and IPv4 before automatic launch. Keep manual controls and context help available. | Reconnect the Ethernet cable, wait for a DHCP lease and repeat the check. Compare actual launch environments without assuming a launcher-specific fault. |
+| Buttons work in menus but the game is silent. | Offer a local button and touch test, input route shortcuts and host-side tests. | Compare Direct, View only and DSU, disabled pad, missing or unlicensed driver, and incorrect player slot. |
+| A first installation can overwrite a working host. | Offer pinned downloads, component checks, separate confirmation and a stopped-host configuration merge with a backup. | Verify native installer prompts, permissions, activation, rollback and old releases on the intended machines. |
+| A slow display holds older decoded frames or audio accumulates. | Try age-gated surface replacement and opt-in AX stereo separately. Log each queue at the beginning and end of the run. | Measure actual offset with an external recording, compare under load and check stereo after repeated reconnects. |
+
 ## Phase 3 · RC4 · interoperability and audio
 
 1. **Steam pairing.** Test wrong code, timeout, cancellation, certificate rejection, offline host, revocation and power loss during save. Move the supported desktop PIN flow to an on-console worker only when a verified TLS store, clock and random source pass. Preserve the desktop helper. No PIN in logs. Check two PCs with different identities.

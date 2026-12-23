@@ -1,4 +1,4 @@
-# Wired GamePad test plan through RC3.4
+# Wired GamePad test plan through RC3.5
 
 ## First run
 
@@ -30,6 +30,8 @@ Use the default profile as the control for each row. Start with two minutes each
 
 | Test | Change | Watch |
 |---|---|---|
+| Native AX audio | audio_ax = true | Confirm the actual backend, left and right routing on TV and GamePad, reconnect, underruns and click-to-flash offset. Keep queue size fixed. |
+| Expire old textures | display_age_ms = 20 with latest_frame = false | Compare stale skips, dropped frames, queue residence and P99 gaps. Keep the last frame available during a stall. |
 | Newest completed texture | latest_frame = true | Compare decoded-to-present p95 with display evictions. Decoding still consumes references in order. |
 | GamePad-only output | gamepad_only = true | TV goes black during play. Compare draw p95 and frame intervals. Menus still appear on both. |
 | Input | input_poll_ms = 4, then 16 | Compare fresh reads per second, frame pacing and camera latency. Extra polls cannot force new hardware samples. |
@@ -58,4 +60,4 @@ The input worker samples independently, sends changed states and periodically re
 | [#85](https://github.com/GaryOderNichts/moonlight-wiiu/pull/85) | Touchscreen emulation was already merged in the selected baseline. T01 exposes it alongside relative and absolute input. |
 | [#30](https://github.com/GaryOderNichts/moonlight-wiiu/issues/30), [#53](https://github.com/GaryOderNichts/moonlight-wiiu/issues/53), [#60](https://github.com/GaryOderNichts/moonlight-wiiu/issues/60), [#84](https://github.com/GaryOderNichts/moonlight-wiiu/issues/84) | Added on-device editing, a disconnect chord, optional rumble and explicit reset on reconnect. Test repeated connections before calling #84 resolved. |
 
-If queue delay climbs while assembly stays low, inspect decoder stalls before changing network settings. If decoding is steady but display intervals cluster near 33 ms, compare TV-off and newest-frame modes. If the traces are clean and the GamePad alone stutters, compare the console's TV output and the handheld radio link. A separate AX audio backend or revised H.264 output callback would require another build. They are not hidden options in T01.
+If queue delay climbs while assembly stays low, inspect decoder stalls before changing network settings. If decoding is steady but display intervals cluster near 33 ms, compare TV-off and newest-frame modes. If the traces are clean and the GamePad alone stutters, compare the console's TV output and the handheld radio link. RC3.5 adds an opt-in AX path. See the [audio test plan](audio-ax.md).

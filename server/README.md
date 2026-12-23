@@ -1,5 +1,11 @@
 # Set up a WarpU streaming host
 
+**Try WarpU Setup first.** Extract the matching Setup archive on the computer that runs the game. Open WarpU Setup.app on Apple silicon macOS 15+ or WarpU-Setup.exe on Windows x64. Keep the OS protections on. These test builds lack a publisher certificate. If launch is blocked, follow the manual instructions below.
+
+The wizard opens in the local browser. Choose English or Russian. Review any installation or settings change, finish native permission prompts and click Check again. The Mac virtual controller needs a separate license. Windows 10 uses a legacy build. Pair in Sunshine and test on the last page. If a config is protected, export the settings and apply the shown values through Sunshine. Do not replace your entire configuration with a fragment.
+
+On the console launch the WUHB from the Wii U Menu with Aroma. On Home or Computers tap Help or press the right stick. Try the local button test before diagnosing a host controller.
+
 Start with **Sunshine → WarpU → GamePad**. Run the game on the computer. Put WarpU on an Aroma-equipped Wii U and keep the GamePad paired with the console. The official Ethernet adapter carries the stream to the Wii U. The last hop to the handheld still uses the console's radio.
 
 | Goal | Start here | What you need |

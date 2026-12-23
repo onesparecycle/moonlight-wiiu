@@ -123,3 +123,13 @@ cmp warpu.wuhb releases/WarpU-RC3.4/warpu-rc3.4.wuhb
 ```
 
 On hardware, compare three matching runs per setting, try an early exit, check both displays, verify input release after restarting the trial, confirm the SD trailer agrees with the card, and measure physical button-to-screen latency. The [wired plan](hardware.md) covers host selection and reconnects.
+
+## WarpU RC3.5
+
+The host suite passed 64 scripted session paths and 400,000 synthetic frame transitions. The network tests exercise local UDP creation, binding, cleanup and invalid, missing or link-local addresses. The simulated menu rendered 825 frames and checked 23,242 labels per pass. The coverage run reached 99.56% of 1,138 executable lines in menu.c. See [in-app help](help.md) for what players can test themselves.
+
+The AX mock covered two-channel output to both devices, gain, ring wrap, starvation, fallback and teardown. A replacement at the exact age threshold retains FIFO order. Beyond that boundary the client may skip an older decoded surface only when a replacement exists. The C telemetry fixture produced measurable growth in both queues. The Python and browser inspectors agree. These are synthetic inputs. Read [AX testing](audio-ax.md) and [queue telemetry](telemetry.md) before comparing hardware.
+
+[WarpU Setup](../helper/README.md) includes five pinned packages. The downloaded release bytes matched the recorded sizes and digests. Native installation was not run. Mock tests checked Mac and Windows paths, a legacy build, an existing host, unsupported hardware, cancelled actions, protected files and backup creation. Run the test commands for RC3.4 with the new version labels and use the additional helper build instructions. The console suite includes the network and AX checks.
+
+Before promotion, test the actual boot from Aroma, unplugged Ethernet and DHCP recovery, a wrong IP, a host with video but missing virtual input, a working Direct pad, DSU handoff, SD failure and rollback. On M1, M5 and Windows x64, verify host permissions and stereo output, complete a desktop round trip and compare three repetitions with only one option changed. Record the display and sound externally.

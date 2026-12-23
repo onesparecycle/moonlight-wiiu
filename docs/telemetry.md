@@ -26,6 +26,15 @@ A session records `meter_origin` and optional `meter_reset` events. The final ev
 
 The writer uses fixed storage for intervals, then sorts once on disconnect. The SD frame trace cap leaves the fixed trial available. The [test procedure](../server/trial.md) includes recording an external latency estimate.
 
+## RC3.5 queue readings
+
+The optional events below precede the version 1 trial trailer. They refer to the last measured window, even if the session continued. Missing values are unknown. Each restart clears the window measurements.
+
+- `av_video_mean_us` measures average time between publishing a decoded texture and choosing it for display after the flip wait. `av_audio_mean_us` averages the software queue reported by the audio backend after packet handling. The sound samples have whole-millisecond resolution, reported in microseconds for comparison.
+- A full trial can include `av_video_first_us`, `av_video_last_us`, `av_audio_first_us` and `av_audio_last_us`. These are sample means for the first and last ten seconds. A growing queue can explain increasing delay. The two paths have different sampling clocks and omit later hardware stages. Use synchronized click and flash recordings to establish physical A/V offset.
+- `av_stale` counts expiry skips at selection. These frames also contribute to display drops. An expiry uses the newer decoded frame only if the previous one is strictly older than `display_age_ms`. An age of zero disables this check. With `latest_frame` enabled, the ready queue has only one entry.
+- `audio_backend_ax` reports the opened backend. A value of 1 means AX, 0 means SDL. `audio_ax_fallback` identifies an AX setup error. AX underruns, silent frames and resyncs cover the entire session. Check them along with trims and the measured interval.
+
 ## Overlay
 
 `overlay = 0` disables the HUD, `1` shows one row and `2` shows all six rows. Figures update approximately once per second. Counts apply to the most recent window. Read the capture over several windows because setup and teardown can include idle time.

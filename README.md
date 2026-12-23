@@ -8,13 +8,23 @@ WarpU streams games and applications from a PC or Mac to a Wii U running Aroma. 
 
 Our mission is **best-in-class streaming for the best console**. Yes, we mean the Wii U. The first test is simple to describe and hard to pass. Pick a computer without typing its address, play at a steady 854 × 480 at 60 FPS, then put the GamePad down and come back to the same game.
 
-**RC3.4 is a hardware test build.** The host tests pass. Sustained frame pacing and button-to-screen latency still need measurements on a real Wii U.
+**RC3.5 is a hardware test build.** The host tests pass. Sustained frame pacing and button-to-screen latency still need measurements on a real Wii U.
 
-[Install the WUHB](releases/WarpU-RC3.4/warpu-rc3.4.wuhb) · [Upgrade safely](docs/migration.md) · [Settings](warpu.conf) · [Set up Sunshine](server/README.md) · [Switch via Lichii](server/switch.md) · [Credits and licenses](CREDITS.md)
+[Install the WUHB](releases/WarpU-RC3.5/warpu-rc3.5.wuhb) · [Upgrade safely](docs/migration.md) · [Settings](warpu.conf) · [Set up Sunshine](server/README.md) · [Switch via Lichii](server/switch.md) · [Credits and licenses](CREDITS.md)
 
 ![Choose a Sunshine computer in WarpU](docs/computers.png)
 
-The SD package and server kit include **WarpU-Server-Guide-RC3.4.html**. Open it in your browser and choose **Get configs** to fill in the two LAN addresses locally. You can also [build and test the guide](docs/candidates.md#warpu-rc34).
+The SD package and server kit include **WarpU-Server-Guide-RC3.5.html**. Open it in your browser and choose **Get configs** to fill in the two LAN addresses locally. You can also [build and test the guide](docs/candidates.md#warpu-rc35).
+
+## First game tonight?
+
+Run [WarpU Setup](helper/README.md) on your gaming PC or Apple silicon Mac. Pick **EN** or **RU**. The local wizard checks the host, offers verified Sunshine downloads, walks through controller setup, previews changes and shows private IPv4 addresses for manual pairing. The final page lets you try a button, both axes and stereo sound. System prompts and license activation stay with you. If the OS blocks the unsigned test helper, use the [manual setup guide](server/README.md).
+
+Install one WarpU WUHB and open it from the Wii U Menu under Aroma. If the computer never appears, tap **Help** or click the **right stick** on Home or Computers. WarpU checks the local socket and the console address before suggesting a next step. See [all fourteen topics](docs/help.md).
+
+![WarpU help for a blocked local socket on a simulated Wii U](docs/help-launch.png)
+
+If menus work but the game ignores you, try **Local pad test**. Next check **Game controls**, select **Direct** for a normal Sunshine game and try the virtual controller on the host. Windows users can open **joy.cpl**. On macOS, check Virtual HID Broker access and activation.
 
 ## Where did that frame go?
 
@@ -72,6 +82,10 @@ On Home, **+** opens Stream, Tuning and Controls. Switch pages with L/R. **A** a
 The [commented example](warpu.conf) explains the parser, ranges and defaults. Flat files share settings across addresses. Sectioned files allow different apps and presets. Saving groups comments at the top and drops unknown entries. Keep a backup of hand-edited files. The preceding save is retained as `warpu.conf.bak`. Local artwork belongs in `artwork/<numeric-app-id>.png` under the app directory. Square PNGs up to 1024 × 1024 work best.
 
 [Quick controls](docs/quick.md) · [System UI](docs/system-ui.md) · [Standalone sample](samples/ip_editor/README.md) · [Plan through 1.0](docs/ROADMAP-1.0.md) · [Donor review](docs/donor-register.md)
+
+## Two experiments for RC3.5
+
+The standard setup still uses SDL and the original decoded-frame queue. Try [native stereo on AX](docs/audio-ax.md) with `audio_ax = true`. For a separate trial, restore SDL and set `display_age_ms = 20` with `latest_frame = false`. WarpU can then skip an old decoded surface if a newer one is ready. Set the age back to zero to disable expiry.
 
 ## Measurements
 
