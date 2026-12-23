@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>WarpU · Simulator</title>
+<link rel="icon" href="data:image/png;base64,@@ICON@@">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--text:#203b4d;--blue:#006e8c;--hair:#c5dbe4;--accent:#00a797;--muted:#48677b}
+body{margin:0;color:var(--text);font:15px/1.45 system-ui,-apple-system,sans-serif;background:radial-gradient(ellipse at 74% -5%,#cdf3fa,transparent 58%),linear-gradient(161deg,#f8fdfd,#e7f2f7) fixed}
+main{width:min(97%,1510px);margin:auto;padding:14px 14px 24px}
+header,.head,.bar,.side,.shortcuts,.deck,.actions{display:flex;align-items:center;gap:10px}
+header{margin-bottom:18px}
+header img{width:53px;border-radius:16px;box-shadow:0 2px 6px #15507820}
+h1{font-size:clamp(20px,2.4vw,27px);letter-spacing:-.7px;margin:0;font-weight:720}
+.version{font-size:13px;font-weight:650;color:var(--blue)}
+header button{margin-left:auto}
+.row{display:grid;grid-template-columns:minmax(0,1fr) clamp(284px,23vw,324px);align-items:start;gap:20px}
+.screen{position:relative;overflow:hidden;aspect-ratio:16/9;border-radius:14px;background:#1a455e;box-shadow:inset 0 0 0 1px #254961}
+.screen canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer;user-select:none;-webkit-user-select:none}
+.console{border:1px solid var(--hair);padding:11px 11px 6px;border-radius:24px;background:linear-gradient(to bottom,#fff 5%,#f6fbfd 72%,#e0ebf0 100%);box-shadow:0 4px 0 #b0c6d0,0 16px 31px #163a5712}
+#scene{font-size:clamp(12px,1.3vw,21px);position:absolute;inset:0;background:linear-gradient(143deg,#163452,#145e73 52%,#009f96);padding:9% 5%;font-weight:550;color:white}
+#scene>*{width:44%;overflow-wrap:anywhere}
+#scene small{display:block;font-size:clamp(9px,1vw,17px);letter-spacing:1px}
+#scene b{display:block;font-size:clamp(16px,3vw,40px);margin:3% 0}
+#scene p{font-size:clamp(10px,1.3vw,21px)}
+#screen[data-playing="1"] canvas{visibility:hidden}
+button,select{background:linear-gradient(#fff,#eaf2f6);border:1px solid #b1c8d3;border-radius:13px;box-shadow:inset 0 1px #fff,0 2px 0 #acc2cd;cursor:pointer;padding:9px 14px;color:var(--text);font:inherit;font-weight:650;min-height:40px;-webkit-tap-highlight-color:transparent}
+button{touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button:active,button.active{background:#d4faf5;box-shadow:0 0 0 2px var(--accent) inset;transform:translateY(2px)}
+button:hover{border-color:var(--accent)}
+button:disabled{opacity:.55;cursor:default}
+button:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #008b98;outline-offset:3px}
+button.primary{color:white;background:linear-gradient(#008ea3,#007595);border-color:#006687;box-shadow:inset 0 1px #5cc4c8,0 2px 0 #00516b}
+button.primary:active{background:#006677}
+.deck{margin:10px auto 4px;justify-content:space-between;max-width:740px;gap:8px;touch-action:none}
+.pad{display:grid;grid-template:repeat(3,34px)/repeat(3,42px);align-items:center;justify-items:center;position:relative}
+.pad::before{content:"";position:absolute;background:linear-gradient(#d5e0e5,#f5fafc);width:80%;aspect-ratio:1;border-radius:50%;box-shadow:inset 0 2px 4px #26455829}
+.pad button{min-height:0;width:42px;height:42px;border-radius:50%;padding:0;font-size:17px;font-weight:700;position:relative}
+.pad.arrows button{font-size:21px;border-radius:11px;background:linear-gradient(#45647c,#24445d);color:white;box-shadow:inset 0 1px #7f9aad,0 2px #1f3648;border:1px solid #19354c}
+.pad.arrows button.active{background:#0b8d90}
+.pad button:first-child{grid-area:1/2}
+.pad button:nth-child(2){grid-area:2/1}
+.pad button:nth-child(3){grid-area:2/3}
+.pad button:last-child{grid-area:3/2}
+.center{width:min(62%,408px);display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.center button{padding:4px 0;margin:0;font-size:14px}
+.center .stick{color:var(--blue)}
+aside,.paper{background:#ffffffdc;border-radius:22px;border:1px solid var(--hair);padding:18px;box-shadow:0 6px 17px #16588308}
+h2{font-size:18px;letter-spacing:-.25px;margin:0 0 5px}
+aside p,.paper p,footer{margin:6px 0 10px;color:var(--muted);font-size:14px}
+aside select{width:100%;font-size:14px;min-width:0;margin:4px 0 12px}
+aside label{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:4px 0}
+hr{border:0;border-bottom:1px solid #d5e5eb;margin:17px 0}
+.shortcuts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.shortcuts button,.bar button{font-size:14px;padding:8px 4px}
+.bar{margin-top:9px}
+.bar button{flex:1}
+#context{min-height:40px;margin:0 0 12px;font-size:14px;color:var(--muted)}
+#combo{width:100%;margin:12px 0 2px}
+#play{padding:10px 0}
+#play p{margin:5px 0}
+.paper{margin-top:18px}
+summary{font-size:16px;color:var(--blue);font-weight:680;cursor:pointer}
+textarea{width:100%;resize:vertical;min-height:220px;border-radius:12px;padding:13px;font:14px/1.5 ui-monospace,monospace;color:#20465e;border:1px solid var(--hair);background:#f4fafc}
+.actions{flex-wrap:wrap;margin-top:8px}
+.actions button{font-size:14px}
+#feedback{font-size:13px;color:var(--blue);margin-top:9px}
+footer{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:15px 3px;color:var(--muted);font-size:12px}
+a{color:var(--blue)}
+footer a{margin-left:auto}
+kbd{padding:0 4px;border:1px solid var(--hair);border-radius:5px;background:#f9fcff}
+#fail{background:#fff1df;color:#862e03;position:relative;padding:14px;margin:0}
+[hidden]{display:none!important}
+@media(max-width:1080px){.pad{grid-template:repeat(3,32px)/repeat(3,36px)}.pad button{width:37px;height:37px}.center{gap:7px}.row{gap:14px}}
+@media(max-width:895px){.row{display:block}main{width:100%;padding:12px}aside{margin-top:16px}.shortcuts{grid-template-columns:repeat(4,1fr)}aside h2{margin-bottom:5px}.deck{max-width:560px}aside select{width:100%;font-size:16px}textarea{font-size:16px}header{margin-bottom:12px}header img{width:44px}.bar{max-width:390px}#combo{max-width:400px}.paper{margin-top:14px}#context{min-height:0}}
+@media(max-width:770px){.shortcuts{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:540px){main{padding:9px}h1{font-size:19px}header{gap:8px}.version{font-size:11px}.console{padding:5px;border-radius:15px}.screen{border-radius:11px}.pad{grid-template:repeat(3,31px)/repeat(3,32px)}.pad button{width:34px;height:34px;font-size:15px}.center{gap:5px;width:min(48%,180px)}.center button{font-size:12px;min-height:34px;border-radius:10px}.deck{gap:5px;margin:8px 2px 5px}.shortcuts{grid-template-columns:repeat(2,1fr)}aside,.paper{padding:13px}header button{font-size:14px;padding:8px 11px}.actions{gap:7px}.actions button{padding:9px}.pad.arrows button{font-size:16px}}
+@media(max-width:350px){.pad{grid-template:repeat(3,30px)/repeat(3,27px)}.pad button{width:29px;height:29px}.center{gap:3px}.center button{font-size:11px;min-height:31px}}
+@media(orientation:landscape) and (max-height:510px) and (min-width:625px){main{padding:6px}.console{display:grid;grid-template-columns:minmax(0,1fr) 108px;gap:8px;padding:6px}.deck{flex-direction:column;margin:0 auto;width:100%;gap:3px;justify-content:center}.center{width:100%;gap:4px}.center button{min-height:28px;font-size:11px}.pad{grid-template:repeat(3,25px)/repeat(3,29px)}.pad button{width:29px;height:29px;font-size:14px}.screen{width:min(100%,calc((100svh - 102px)*16/9));margin:auto}header{margin-bottom:6px}.row{display:block}aside{margin-top:12px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<img alt="" src="data:image/png;base64,@@ICON@@">
+<div><h1 data-t="title">WarpU Simulator</h1><div class="version"><span id="build">WarpU</span> &nbsp;·&nbsp; <span data-t="local">Offline preview</span></div></div>
+<button id="lang" aria-label="English / Русский">RU</button>
+</header>
+<div class="row">
+<section class="console">
+<div id="screen" class="screen">
+<div id="scene" hidden><small data-t="demo">SIMULATED STREAM</small><b id="active"></b><p data-t="stream"></p></div>
+<canvas id="canvas" width="1280" height="720" role="img"></canvas>
+<p id="fail" role="alert" hidden></p>
+</div>
+<div class="deck">
+<div class="pad arrows">
+<button data-key="16" aria-label="Up">↑</button><button data-key="64" aria-label="Left">←</button><button data-key="128" aria-label="Right">→</button><button data-key="32" aria-label="Down">↓</button>
+</div>
+<div class="center">
+<button data-key="8192">ZL</button><button data-key="256">L</button><button data-key="512">R</button><button data-key="4096">ZR</button>
+<button data-key="32768" class="stick">L3</button><button data-key="1024" aria-label="Minus">−</button><button data-key="2048" aria-label="Plus">+</button><button data-key="16384" class="stick">R3</button>
+</div>
+<div class="pad">
+<button data-key="4">X</button><button data-key="8">Y</button><button data-key="1" class="primary">A</button><button data-key="2">B</button>
+</div>
+</div>
+</section>
+<aside>
+<h2 data-t="tour"></h2>
+<p id="context" aria-live="polite"></p>
+<div id="play" hidden><button class="primary" id="combo">L + R + Plus</button></div>
+<nav class="shortcuts">
+<button data-go="0" data-t="home"></button><button data-go="1" data-t="computers"></button>
+<button data-go="2" data-t="settings"></button><button data-go="7" data-t="lab"></button>
+<button data-go="8" data-t="games"></button><button data-go="6" data-t="doctor"></button>
+<button data-go="3" data-t="help"></button><button data-go="9" data-t="recovery"></button>
+<button data-go="4" data-t="report"></button><button data-go="10" data-t="calibration"></button>
+<button data-go="5" data-t="address"></button><button data-go="11" data-t="appearance"></button>
+</nav>
+<hr>
+<label for="scenario" data-t="scenario"></label>
+<select id="scenario"></select>
+<label for="launcher" data-t="launcher"></label>
+<select id="launcher"><option>Aroma · WUHB</option><option>Homebrew Launcher · RPX</option></select>
+<div class="bar"><button id="restart" class="primary" data-t="restart"></button><button id="safe" data-t="safe"></button></div>
+<hr>
+<p data-t="keyboard"></p>
+<p id="gamepad"></p>
+</aside>
+</div>
+<details class="paper" id="config">
+<summary data-t="sd"></summary>
+<p data-t="private"></p>
+<textarea id="editor" maxlength="32768" spellcheck="false" aria-label="warpu.conf"></textarea>
+<div class="actions"><button id="apply" class="primary" data-t="apply"></button><button id="read" data-t="read"></button><button id="reset" data-t="reset"></button><button id="download" data-t="export"></button></div>
+<div id="feedback" aria-live="polite"></div>
+</details>
+<footer><span data-t="limitations"></span><a download="WarpU-Simulator-source.zip" href="data:application/zip;base64,@@SOURCE@@" data-t="sources"></a></footer>
+</main>
+<script>
+"use strict";
+@@SD@@
+@@CANVAS@@
+const moduleBytes=Uint8Array.from(atob("@@WASM@@"), c=>c.charCodeAt(0));
+@@UI@@
+</script>
+</body>
+</html>
