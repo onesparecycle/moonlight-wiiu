@@ -111,7 +111,7 @@ static void header(const char *section)
 
 static void menu_action(UiRect r, UiFace face, int size, const char *key, const char *action)
 {
-    ui_action(r,face,size,key,tr(action));
+    ui_action(r,face,size,tr(key),tr(action));
 }
 
 struct key_hint { const char *key, *action; };
@@ -138,7 +138,7 @@ static void footer(const struct key_hint *hints, int count)
     do {
         total = 0;
         for (int i=0; i<footer_count; ++i) {
-            int k = Font_TextWidth(size,hints[i].key)+15;
+            int k = Font_TextWidth(size,tr(hints[i].key))+15;
             if (k < size+11) k = size+11;
             widths[i] = k + 32 + Font_TextWidth(size,tr(hints[i].action));
             total += widths[i];
@@ -157,7 +157,7 @@ static void footer(const struct key_hint *hints, int count)
         UiRect r = ui_rect(x,633,w,65);
         if (!footer_targets[i].button) {
             char text[80];
-            snprintf(text,sizeof text,"%s  %s",hints[i].key,tr(hints[i].action));
+            snprintf(text,sizeof text,"%s  %s",tr(hints[i].key),tr(hints[i].action));
             ui_center(r,size,MUTED,text);
         } else {
             menu_action(r,!strcmp(hints[i].key,"A") ? UI_SELECTED : UI_NORMAL,
@@ -170,7 +170,7 @@ static void footer(const struct key_hint *hints, int count)
 
 static void caption(const char *hint)
 {
-    ui_center(ui_rect(60,620,1160,90),27,MUTED,hint);
+    ui_center(ui_rect(60,620,1160,90),27,MUTED,tr(hint));
     Font_EndCanvas();
 }
 
@@ -202,6 +202,13 @@ static void status_card(const char *title, const char *detail, bool error, const
 
 void menu_startup(const char *detail)
 {
+    locale_load();
+    if (ui_prefs.ru) {
+        status_card("Starting WarpU",tr(detail),false,wiiu_proc_uses_hbl_return()
+                    ? VERSION_STRING "    /    Выход в HBL    /    Держите B для возврата настроек"
+                    : VERSION_STRING "    /    Выход в меню Wii U    /    Держите B для возврата настроек");
+        return;
+    }
     status_card("Starting WarpU",detail,false,wiiu_proc_uses_hbl_return()
                 ? VERSION_STRING "    /    Homebrew Launcher return    /    Hold B for Recovery"
                 : VERSION_STRING "    /    Wii U Menu return    /    Hold B for Recovery");
@@ -347,11 +354,11 @@ static void report_summary(const TrialResult *r)
     else label(103,201,45,396,INK,"Under 1 s");
     bool full=r->duration_us==TRIAL_US;
     label(105,254,31,390,r->lost || !full ? WARNING : TAG,"%s",
-          r->lost ? "Data loss" : full ? "Full minute" : "Short run");
-    label(105,306,25,398,MUTED,"%u draws in %u.%01u s",(unsigned)r->frames,
+          tr(r->lost ? "Data loss" : full ? "Full minute" : "Short run"));
+    label(105,306,25,398,MUTED,ui_prefs.ru ? "%u за %u,%01u с" : "%u draws in %u.%01u s",(unsigned)r->frames,
           (unsigned)(r->duration_us/1000000),(unsigned)(r->duration_us/100000%10));
     label(520,175,26,436,INK,"Draws per second");
-    label(986,175,24,199,TAG,"Target  %d",r->fps);
+    label(986,175,24,199,TAG,ui_prefs.ru ? "Цель  %d" : "Target  %d",r->fps);
     unsigned target=r->fps>0 ? (unsigned)r->fps : 60;
     for (int i=0;i<TRIAL_SECONDS;++i) {
         int x=521+i*11;
@@ -372,7 +379,7 @@ static void report_summary(const TrialResult *r)
         centered(x,449,25,277,MUTED,names[i]);
         unsigned tenths=(v[i]+50)/100;
         if (i!=3 && (r->frames<2 || r->frames>8193)) strcpy(text,"--");
-        else snprintf(text,sizeof text,"%u.%u ms",tenths/10,tenths%10);
+        else snprintf(text,sizeof text,ui_prefs.ru ? "%u,%u мс" : "%u.%u ms",tenths/10,tenths%10);
         centered(x,501,32,277,i==3 && v[i]>50000 ? WARNING : INK,text);
     }
 }
@@ -403,11 +410,11 @@ static void draw_report(void)
     bool detail=report_view==DETAIL_VIEW;
     if (detail) report_detail(r);
     else report_summary(r);
-    label(82,587,26,707,MUTED,"Requested   %d x %d   /   %d FPS   /   %d kbps",
+    label(82,587,26,707,MUTED,ui_prefs.ru ? "Запрос   %d x %d   /   %d FPS   /   %d кбит/с" : "Requested   %d x %d   /   %d FPS   /   %d kbps",
           r->width,r->height,r->fps,r->bitrate);
     label(817,587,26,394,r->sd_error || r->limited ? WARNING : TAG,"%s",
-          r->sd_error ? "SD error" : r->limited ? "SD log capped" :
-          r->logged ? "Saved to SD" : "In memory only");
+          tr(r->sd_error ? "SD error" : r->limited ? "SD log capped" :
+          r->logged ? "Saved to SD" : "In memory only"));
     const struct key_hint keys[]={{"+","Calibrate"},{"X",detail ? "Summary":"Details"},{"Y","How to test"},{"B","Back"}};
     footer(keys,COUNT(keys));
 }
@@ -471,7 +478,7 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
     const char *fields[] = {"Video", "H.264 bitrate", "Input route", "SD logging"};
     char video[48], rate[40];
     snprintf(video,sizeof video,"%d x %d   %d fps",c->stream.width,c->stream.height,c->stream.fps);
-    snprintf(rate,sizeof rate,"%d kbps",c->stream.bitrate);
+    snprintf(rate,sizeof rate,"%d %s",c->stream.bitrate,tr("kbps"));
     const char *values[] = {video,rate,route,c->logs == 2 ? "Per frame" : c->logs == 1 ? "Summary" : "Off"};
     for (int i=0; i<4; ++i) {
         if (i) Font_Box(edges[i],407,2,67,0,EDGE);
@@ -489,7 +496,9 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
     unsigned color = feedback ? (is_error ? WARNING : TAG) : MUTED;
     // Keep warnings independent of the host switch hint and session errors.
     if (c->warnings > 0) {
-        label(65, 512, 24, 1150, WARNING, "Check warpu.conf   /   %d config warning%s",
+        if (ui_prefs.ru)
+            label(65,512,24,1150,WARNING,"Проверьте warpu.conf   /   Предупреждений %d",c->warnings);
+        else label(65, 512, 24, 1150, WARNING, "Check warpu.conf   /   %d config warning%s",
               c->warnings, c->warnings == 1 ? "" : "s");
     }
     paragraph(65, c->warnings > 0 ? 551 : 544, 25, 888, color, feedback ? message_buffer :
@@ -799,7 +808,7 @@ static void draw_options(void)
         else if (o->labels && value >= 0 && value < o->count)
             snprintf(setting, sizeof(setting), "%s", o->labels[value]);
         else
-            snprintf(setting, sizeof(setting), "%d %s", value, o->unit);
+            snprintf(setting, sizeof(setting), "%d %s", value, tr(o->unit));
         centered(815, y+42, 31, 328, row == n ? TAG : INK, setting);
     }
     const char *help = options[row].help;
@@ -911,7 +920,7 @@ static void open_apps(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
 static void draw_apps(PCONFIGURATION c,PSERVER_DATA server)
 {
     char title[80];
-    snprintf(title, sizeof(title), "App %d of %d", app_index+1, app_count);
+    snprintf(title, sizeof(title), ui_prefs.ru ? "Программа %d из %d" : "App %d of %d", app_index+1, app_count);
     ui_screen(title);
     int i = 0;
     for (PAPP_LIST p = apps; p; p = p->next, i++) {
@@ -1051,17 +1060,17 @@ static void draw_switch(PCONFIGURATION c, PSERVER_DATA server)
     header(page==SWITCH_SETUP ? "Switch setup" : "Switch games");
     char status[96];
     snprintf(status,sizeof status,"DSU   /   %s   /   %s",switch_endpoint,
-             switch_motion ? "Motion on (test)" : "Motion off");
+             tr(switch_motion ? "Motion on (test)" : "Motion off"));
     pc_text(66,141,25,815,TAG,status);
     if (setup) {
-        pc_text(884,141,25,330,MUTED,!apps ? "No games found" : "Controller setup");
+        pc_text(884,141,25,330,MUTED,tr(!apps ? "No games found" : "Controller setup"));
         switch_steps(switch_endpoint);
         paragraph(66,546,25,1144,MUTED,"Use a trusted local network. The computer runs the game. Your saved Desktop settings stay unchanged.");
         const struct key_hint keys[]={{"X","Refresh"},{"+","Motion"},{"B","Back"}};
         footer(keys,COUNT(keys));
         return;
     }
-    label(953,141,25,260,MUTED,"Game %d of %d",app_index+1,app_count);
+    label(953,141,25,260,MUTED,ui_prefs.ru ? "Игра %d из %d" : "Game %d of %d",app_index+1,app_count);
     int i=0;
     for (PAPP_LIST p=apps; p; p=p->next,++i) {
         if (i/6<app_index/6) continue;
@@ -1071,8 +1080,8 @@ static void draw_switch(PCONFIGURATION c, PSERVER_DATA server)
     PAPP_LIST p=selected_app();
     const char *blocked=switch_blocked(c,server,p);
     pc_text(66,535,32,1140,INK,p->name+sizeof SWITCH_PREFIX-1);
-    pc_text(66,582,24,1152,blocked ? WARNING : MUTED,blocked ? blocked :
-            "Lichii on your PC   /   Buttons, sticks and touch over DSU   /   L + R + Plus for controls");
+    pc_text(66,582,24,1152,blocked ? WARNING : MUTED,tr(blocked ? blocked :
+            "Lichii on your PC   /   Buttons, sticks and touch over DSU   /   L + R + Plus for controls"));
     struct key_hint keys[6]={{"L/R","Page"},{"X","Refresh"},{"Y","Setup"},{"+","Motion"},{"B","Back"}};
     int n=5;
     if (!blocked) keys[n++]=(struct key_hint){"A",server->currentGame ? "Resume" : "Play"};
@@ -1318,7 +1327,7 @@ static void draw_help(PCONFIGURATION c)
     const HelpSteps *steps=current_steps(c);
     int base=help.topic/HELP_ROWS*HELP_ROWS;
     header("Help");
-    label(64,55,24,413,TAG,"Wii U   %s",*help.address ? help.address : "No local IP");
+    label(64,55,24,413,TAG,"Wii U   %s",*help.address ? help.address : tr("No local IP"));
     const char *status=help.link==LINK_OK ? "Local check OK" :
                        help.link==LINK_NO_SOCKET ? "Socket unavailable" :
                        help.link==LINK_LOCAL_ONLY ? "Link-local address" : "No IP address";

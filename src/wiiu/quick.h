@@ -5,6 +5,10 @@
 
 enum quick_request { QUICK_CONTINUE, QUICK_DISCONNECT, QUICK_QUIT };
 
+// Optional UI label lookup. Install on the menu thread before streaming.
+// NULL restores the built-in English labels. No SD access on the renderer.
+void quick_set_lookup(const char *(*lookup)(const char *));
+
 // Reset between streams, before starting the input worker.
 void quick_reset(bool steam, bool overlay_enabled);
 

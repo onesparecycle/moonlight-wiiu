@@ -23,6 +23,16 @@ struct quick_state {
 _Static_assert(sizeof(struct quick_state) == sizeof(uint32_t), "quick controls state size");
 static _Atomic(struct quick_state) current = { CLOSED, RESUME, 100, SHOW_HUD };
 static atomic_uint session_generation;
+static const char *(*quick_lookup)(const char *);
+
+void quick_set_lookup(const char *(*lookup)(const char *)) {
+  quick_lookup = lookup;
+  atomic_fetch_add(&session_generation, 1);
+}
+
+static const char *quick_text(const char *label) {
+  return quick_lookup ? quick_lookup(label) : label;
+}
 
 void quick_reset(bool steam, bool overlay_enabled) {
   struct quick_state initial = { CLOSED, RESUME, 100, (overlay_enabled ? SHOW_HUD : NO_HUD) | (steam ? STEAM : 0) };
@@ -117,13 +127,13 @@ static void draw_panel(struct quick_state state, enum DsuStatus dsu, int progres
   static const char *titles[] = { "Resume", "Performance HUD", "Volume", "Disconnect", "Quit host app" };
   int x = PANEL_X;
   if (dsu == DSU_INACTIVE) {
-    Font_Label(x + 32, PANEL_Y + 67, 43, PANEL_WIDTH - 64, UI_INK, "Quick controls");
+    Font_Label(x + 32, PANEL_Y + 67, 43, PANEL_WIDTH - 64, UI_INK, quick_text("Quick controls"));
   } else {
     bool ready = dsu == DSU_SUBSCRIBED;
-    Font_Label(x + 32, PANEL_Y + 64, 36, 280, UI_INK, "Quick controls");
+    Font_Label(x + 32, PANEL_Y + 64, 36, 280, UI_INK, quick_text("Quick controls"));
     Font_Box(x + 322, PANEL_Y + 45, 14, 14, 7, ready ? 0x18896F : UI_WARNING);
     Font_Label(x + 346, PANEL_Y + 61, 24, PANEL_WIDTH - 378,
-               ready ? UI_ACCENT : UI_WARNING, ready ? "DSU subscribed" : "Waiting for DSU");
+               ready ? UI_ACCENT : UI_WARNING, quick_text(ready ? "DSU subscribed" : "Waiting for DSU"));
   }
   Font_Box(x + 32, PANEL_Y + 91, PANEL_WIDTH - 64, 2, 1, UI_EDGE);
 
@@ -131,9 +141,9 @@ static void draw_panel(struct quick_state state, enum DsuStatus dsu, int progres
     int y = PANEL_Y + 111 + i * 70;
     bool selected = i == state.row;
     ui_face(ui_rect(x + 26, y, PANEL_WIDTH - 52, 59), 18, selected ? UI_SELECTED : UI_NORMAL);
-    Font_Label(x + 49, y + 41, 30, 278, UI_INK, titles[i]);
+    Font_Label(x + 49, y + 41, 30, 278, UI_INK, quick_text(titles[i]));
     if (i == HUD) {
-      Font_Label(x + 374, y + 40, 28, 144, UI_ACCENT, state.flags & NO_HUD ? "Disabled" : state.flags & SHOW_HUD ? "On" : "Off");
+      Font_Label(x + 374, y + 40, 28, 175, UI_ACCENT, quick_text(state.flags & NO_HUD ? "Disabled" : state.flags & SHOW_HUD ? "On" : "Off"));
     } else if (i == VOLUME) {
       char volume[8];
       snprintf(volume, sizeof volume, "%u%%", (unsigned)state.volume);
@@ -145,26 +155,26 @@ static void draw_panel(struct quick_state state, enum DsuStatus dsu, int progres
   Font_Box(x + 32, PANEL_Y + 471, PANEL_WIDTH - 64, 2, 1, UI_EDGE);
   if (progress != TRIAL_OFF) {
     char text[48];
-    if (progress == TRIAL_WAITING) strcpy(text, "Waiting for video");
-    else if (progress < TRIAL_WARMUP) snprintf(text, sizeof text, "Warmup %d / %d s", progress, TRIAL_WARMUP);
-    else if (progress < TRIAL_TOTAL) snprintf(text, sizeof text, "Test %d / %d s", progress - TRIAL_WARMUP, TRIAL_SECONDS);
-    else strcpy(text, "Test complete");
+    if (progress == TRIAL_WAITING) snprintf(text, sizeof text, "%s", quick_text("Waiting for video"));
+    else if (progress < TRIAL_WARMUP) snprintf(text, sizeof text, "%s %d / %d %s", quick_text("Warmup"), progress, TRIAL_WARMUP, quick_text("s"));
+    else if (progress < TRIAL_TOTAL) snprintf(text, sizeof text, "%s %d / %d %s", quick_text("Test"), progress - TRIAL_WARMUP, TRIAL_SECONDS, quick_text("s"));
+    else snprintf(text, sizeof text, "%s", quick_text("Test complete"));
     Font_Label(x + 32, PANEL_Y + 508, 24, 288, UI_ACCENT, text);
-    Font_Label(x + 343, PANEL_Y + 508, 24, 220, UI_MUTED, "Y  Restart test");
+    Font_Label(x + 343, PANEL_Y + 508, 24, 220, UI_MUTED, quick_text("Y  Restart test"));
   }
   Font_Label(x + 32, PANEL_Y + (progress == TRIAL_OFF ? 520 : 546), 25, PANEL_WIDTH - 64, UI_MUTED,
-             state.row == VOLUME ? "L/R or Left/Right  Adjust    B  Resume" : "Up/Down  Move    A  Select    B  Resume");
+             quick_text(state.row == VOLUME ? "L/R or Left/Right  Adjust    B  Resume" : "Up/Down  Move    A  Select    B  Resume"));
 }
 
 static void draw_quit(void) {
   int x = PANEL_X + 32;
   int width = PANEL_WIDTH - 64;
-  Font_Label(x, PANEL_Y + 143, 43, width, UI_INK, "Quit host app?");
-  Font_Label(x, PANEL_Y + 210, 29, width, UI_MUTED, "Sunshine will close the active app.");
-  Font_Label(x, PANEL_Y + 252, 29, width, UI_MUTED, "Unsaved progress may be lost.");
+  Font_Label(x, PANEL_Y + 143, 43, width, UI_INK, quick_text("Quit host app?"));
+  Font_Label(x, PANEL_Y + 210, 29, width, UI_MUTED, quick_text("Sunshine will close the active app."));
+  Font_Label(x, PANEL_Y + 252, 29, width, UI_MUTED, quick_text("Unsaved progress may be lost."));
   Font_Box(x, PANEL_Y + 335, width, 72, 12, UI_PAPER);
-  Font_Label(x + 20, PANEL_Y + 383, 29, width - 40, UI_WARNING, "X Quit host app");
-  Font_Label(x + 20, PANEL_Y + 464, 27, width - 40, UI_MUTED, "B Back");
+  Font_Label(x + 20, PANEL_Y + 383, 29, width - 40, UI_WARNING, quick_text("X Quit host app"));
+  Font_Label(x + 20, PANEL_Y + 464, 27, width - 40, UI_MUTED, quick_text("B Back"));
 }
 
 bool quick_prepare(void) {

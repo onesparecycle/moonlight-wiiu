@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "../storage.h"
+#include "quick.h"
 #include <sys/stat.h>
 #include "locale_ru.h"
 #include "locale_lab.h"
@@ -12,10 +13,13 @@ static UiPrefs ui_prefs;
 static bool locale_loaded;
 #define UI_STORE WARPU_PATH "/runtime/ui.bin"
 
+static inline const char *tr(const char *text);
+
 static void locale_load(void)
 {
     if (locale_loaded) return;
     locale_loaded=true;
+    quick_set_lookup(tr);
     ui_prefs=(UiPrefs){0};
     FILE *f=fopen(UI_STORE,"rb");
     if (!f) return;
@@ -29,6 +33,7 @@ static void locale_load(void)
 
 static bool locale_store(void)
 {
+    quick_set_lookup(tr); // Also invalidate a visible panel in the simulator.
     unsigned char flags=ui_prefs.ru+2*ui_prefs.contrast;
     unsigned char b[6]={'W','U','I','1',flags,(unsigned char)(flags^255)};
     mkdir(WARPU_PATH "/runtime",0700);

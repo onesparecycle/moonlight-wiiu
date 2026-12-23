@@ -90,6 +90,8 @@ with sync_playwright() as pw:
             click("restart");keys("g a")
             assert p.locator("#active").inner_text()=="Pocket Rally"
             click("combo");expect("Quick controls")
+            click("lang"); expect("Меню игры"); expect("Закрыть игру")
+            click("lang"); expect("Quick controls")
             keys('ArrowDown ArrowDown ArrowDown a')
             expect("Simulation finished")
             keys('ArrowRight');expect("Paper Planes")
