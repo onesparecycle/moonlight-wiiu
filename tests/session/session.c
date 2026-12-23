@@ -11,6 +11,8 @@
 #include "wiiu/quick.h"
 #include "wiiu/wiiu.h"
 #include "wiiu/metrics.h"
+#include "wiiu/trial.h"
+const TrialResult *metrics_last_trial(void) {return NULL;}
 #include <SDL2/SDL.h>
 #include <mbedtls/entropy.h>
 #include <whb/gfx.h>

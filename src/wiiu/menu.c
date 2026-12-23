@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "menu.h"
+#include "trial.h"
 #include "artwork.h"
 #include "wake.h"
 #include "wiiu.h"
@@ -26,7 +27,7 @@
 #define WARNING UI_WARNING
 #define EDGE UI_EDGE
 
-static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, SWITCH_GAMES, SWITCH_SETUP, COMPUTERS, ABOUT, CREDITS } page;
+static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, SWITCH_GAMES, SWITCH_SETUP, COMPUTERS, ABOUT, CREDITS, REPORT } page;
 static Bonjour browser;
 static PcList computers;
 static bool refresh, searched, adding_host;
@@ -255,6 +256,123 @@ static void credits(void)
     footer(keys,COUNT(keys));
 }
 
+static enum { SUMMARY_VIEW, DETAIL_VIEW, TEST_HELP } report_view;
+
+static bool report_ready(void)
+{
+    const TrialResult *r=metrics_last_trial();
+    return r && r->duration_us;
+}
+
+static void report_input(uint32_t buttons)
+{
+    if (buttons & VPAD_BUTTON_B) {
+        if (report_view==SUMMARY_VIEW || !report_ready()) page=HOME;
+        else report_view=SUMMARY_VIEW;
+    } else if (report_view!=TEST_HELP) {
+        if (buttons & VPAD_BUTTON_Y) report_view=TEST_HELP;
+        else if (buttons & VPAD_BUTTON_X)
+            report_view=report_view==DETAIL_VIEW ? SUMMARY_VIEW : DETAIL_VIEW;
+    }
+}
+
+static void report_help(void)
+{
+    header("Stream test");
+    const char *titles[]={"Start a moving scene", "Restart when ready", "Play for 75 seconds"};
+    const char *steps[]={
+        "In Settings, turn on Summary logs or the overlay. Start a stream.",
+        "Press L + R + Plus, release, then press Y in Quick controls.",
+        "After 15 s of warmup and 60 s of play, disconnect. Press Left here."
+    };
+    for (int i=0;i<3;++i) {
+        int y=116+i*145;
+        ui_face(ui_rect(62,y,1156,128),25,UI_NORMAL);
+        Font_Box(94,y+27,74,74,37,0xDBF2F4);
+        label(119,y+77,38,46,TAG,"%d",i+1);
+        label(202,y+52,34,975,INK,"%s",titles[i]);
+        label(202,y+97,27,975,MUTED,"%s",steps[i]);
+    }
+    centered(62,593,26,1156,TAG,metrics_last_trial() && !report_ready() ?
+             "Last stream ended during warmup." : "The first test starts automatically. Y starts a fresh test.");
+    const struct key_hint keys[]={{"B","Back"}};
+    footer(keys,COUNT(keys));
+}
+
+static void report_summary(const TrialResult *r)
+{
+    ui_face(ui_rect(62,115,1156,267),25,UI_NORMAL);
+    uint64_t rate=((uint64_t)r->frames*100000000+r->duration_us/2)/r->duration_us;
+    if (rate<100000)
+        label(103,201,57,396,INK,"%u.%02u FPS",(unsigned)(rate/100),(unsigned)(rate%100));
+    else label(103,201,45,396,INK,"Under 1 s");
+    bool full=r->duration_us==TRIAL_US;
+    label(105,254,31,390,r->lost || !full ? WARNING : TAG,"%s",
+          r->lost ? "Data loss" : full ? "Full minute" : "Short run");
+    label(105,306,25,398,MUTED,"%u draws in %u.%01u s",(unsigned)r->frames,
+          (unsigned)(r->duration_us/1000000),(unsigned)(r->duration_us/100000%10));
+    label(520,175,26,436,INK,"Draws per second");
+    label(986,175,24,199,TAG,"Target  %d",r->fps);
+    unsigned target=r->fps>0 ? (unsigned)r->fps : 60;
+    for (int i=0;i<TRIAL_SECONDS;++i) {
+        int x=521+i*11;
+        unsigned n=r->bins[i], h=n<target ? n*125/target : 125;
+        Font_Box(x,204,8,125,4,0xE2E9EB);
+        if (i*1000000u>=r->duration_us) continue;
+        Font_Box(x,329-(h>4 ? h : 4),8,h>4 ? h : 4,2,n+1<target ? 0xD57C35 : 0x00A7AD);
+    }
+    label(521,362,23,110,MUTED,"0 s");
+    label(819,362,23,115,MUTED,"30 s");
+    label(1122,362,23,85,MUTED,"60 s");
+    const char *names[]={"Median", "P95", "P99", "Worst gap"};
+    const uint32_t v[]={r->p50_us,r->p95_us,r->p99_us,r->worst_us};
+    for (int i=0;i<4;i++) {
+        char text[32];
+        int x=62+i*293;
+        ui_face(ui_rect(x,403,277,125),21,UI_NORMAL);
+        centered(x,449,25,277,MUTED,names[i]);
+        unsigned tenths=(v[i]+50)/100;
+        if (i!=3 && (r->frames<2 || r->frames>8193)) strcpy(text,"--");
+        else snprintf(text,sizeof text,"%u.%u ms",tenths/10,tenths%10);
+        centered(x,501,32,277,i==3 && v[i]>50000 ? WARNING : INK,text);
+    }
+}
+
+static void report_detail(const TrialResult *r)
+{
+    ui_face(ui_rect(62,115,557,413),25,UI_NORMAL);
+    ui_face(ui_rect(642,115,576,413),25,UI_NORMAL);
+    label(105,180,35,460,TAG,"Frame gaps");
+    label(685,180,35,480,TAG,"Diagnostics");
+    const char *names[]={"Over 33.333 ms","Over 50 ms","Over 100 ms","Draws",
+                         "Display drops","Decode errors","Audio trims","Lost samples"};
+    const uint32_t values[]={r->gap33,r->gap50,r->gap100,r->frames,
+                             r->drops,r->errors,r->trims,r->lost};
+    for (int i=0;i<8;i++) {
+        int x=105+(i/4)*580, y=255+(i%4)*72;
+        Font_Box(x,y-48,466,2,1,EDGE);
+        label(x,y,28,270,INK,"%s",names[i]);
+        label(x+285,y,27,198,i==7 && r->lost ? WARNING : TAG,"%u",(unsigned)values[i]);
+    }
+}
+
+static void draw_report(void)
+{
+    if (report_view==TEST_HELP || !report_ready()) { report_help(); return; }
+    const TrialResult *r=metrics_last_trial();
+    header("Stream report");
+    bool detail=report_view==DETAIL_VIEW;
+    if (detail) report_detail(r);
+    else report_summary(r);
+    label(82,587,26,707,MUTED,"Requested   %d x %d   /   %d FPS   /   %d kbps",
+          r->width,r->height,r->fps,r->bitrate);
+    label(817,587,26,394,r->sd_error || r->limited ? WARNING : TAG,"%s",
+          r->sd_error ? "SD error" : r->limited ? "SD log capped" :
+          r->logged ? "Saved to SD" : "In memory only");
+    const struct key_hint keys[]={{"X",detail ? "Summary":"Details"},{"Y","How to test"},{"B","Back"}};
+    footer(keys,COUNT(keys));
+}
+
 static void home(PCONFIGURATION c, PSERVER_DATA server)
 {
     bool online = state == STATE_CONNECTED;
@@ -282,6 +400,7 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
         strcpy(title+fit,"...");
     }
     header(title);
+    ui_action(ui_rect(62,17,195,54),UI_NORMAL,23,"Left","Report");
     ui_action(ui_rect(1008,17,210,54),UI_NORMAL,23,"Down","About");
     ui_face(ui_rect(62,117,1156,257),27,UI_NORMAL);
     if (host) ui_action(ui_rect(868,177,308,77),UI_NORMAL,27,"Up","Computers");
@@ -1082,6 +1201,10 @@ static void home_input(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server, 
     bool online = state == STATE_CONNECTED;
     if (buttons & VPAD_BUTTON_UP) menu_open_hosts(c);
     else if (buttons & VPAD_BUTTON_DOWN) page=ABOUT;
+    else if (buttons & VPAD_BUTTON_LEFT) {
+        report_view=report_ready() ? SUMMARY_VIEW : TEST_HELP;
+        page=REPORT;
+    }
     else if (buttons & VPAD_BUTTON_PLUS) {
         draft = *c;
         draft_route = c->viewonly ? 1 : !c->dsu ? 0 : c->dsu_motion ? 3 : 2;
@@ -1146,6 +1269,7 @@ static uint32_t touch_input(PCONFIGURATION c, PSERVER_DATA server, int x, int y)
         for (int i=0; i<PC_PAGE && first+i<computers.count; ++i)
             if (ui_hit(pc_tile(i),x,y)) { computers.selected=first+i; notice("",false); break; }
     } else if (page == HOME) {
+        if (inside(x,y,62,17,195,54)) return VPAD_BUTTON_LEFT;
         if (inside(x,y,1008,17,210,54)) return VPAD_BUTTON_DOWN;
         if (c->address && *c->address && inside(x,y,868,177,308,77)) return VPAD_BUTTON_UP;
         if (inside(x,y,96,279,276,65)) return VPAD_BUTTON_A;
@@ -1208,6 +1332,7 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
                     else if (buttons & VPAD_BUTTON_A) page=HOME;
                     break;
                 case COMPUTERS: computers_input(c,buttons); break;
+                case REPORT: report_input(buttons); break;
                 case HOME: home_input(c, client, server, buttons); break;
                 case KEYBOARD: keyboard_input(c, buttons); break;
                 case SWITCH_GAMES:
@@ -1230,6 +1355,7 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
             case ABOUT: about(); break;
             case CREDITS: credits(); break;
             case COMPUTERS: draw_computers(c,server); break;
+            case REPORT: draw_report(); break;
             case HOME: home(c, server); break;
             case ADDRESS: ip_editor_draw(&editor); break;
             case KEYBOARD: draw_keyboard(); break;

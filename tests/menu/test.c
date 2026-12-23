@@ -42,6 +42,12 @@ static uint32_t buttons;
 static CONFIGURATION c;
 static SERVER_DATA s;
 static bool previews;
+static TrialResult mock_trial;
+static int progress=TRIAL_OFF;
+static bool have_report;
+const TrialResult *metrics_last_trial(void) {return have_report ? &mock_trial : NULL;}
+int metrics_trial_progress(void) {return progress;}
+void metrics_restart_trial(void) {progress=TRIAL_WAITING;}
 static enum DsuStatus lease;
 uint32_t wiiu_input_buttons_triggered(void) { return buttons; }
 void LiInitializeStreamConfiguration(PSTREAM_CONFIGURATION conf) { memset(conf,0,sizeof *conf); }
@@ -112,6 +118,7 @@ static void tap_footer(uint32_t button) {
 #include "flows.h"
 #include "computers.h"
 #include "switch.h"
+#include "report_flows.h"
 
 int main(int argc,char **argv) {
     previews=argv[1][0]!=0;
@@ -182,12 +189,21 @@ int main(int argc,char **argv) {
     state=STATE_DISCONNECTED; KEY(ZR); assert(state==STATE_CONNECTING);
     saved_profile_flow();
     computer_flows();
+    trial_flows();
     quick_reset(false,true);
     uint32_t chord=VPAD_BUTTON_L|VPAD_BUTTON_R|VPAD_BUTTON_PLUS;
     assert(quick_input(chord,chord) && quick_input(0,0));
     quick_canvas=true;
     assert(quick_prepare() && visible("Resume") && visible("Quit host app"));
+    progress=32;
+    assert(quick_prepare() && visible("Test 17 / 60 s"));
     shot("quick-controls");
+    progress=TRIAL_WAITING;
+    assert(quick_prepare() && visible("Waiting for video"));
+    progress=0;
+    assert(quick_prepare() && visible("Warmup 0 / 15 s"));
+    progress=TRIAL_TOTAL;
+    assert(quick_prepare() && visible("Test complete"));
     lease=DSU_WAITING;
     assert(quick_prepare() && visible("Waiting for DSU"));
     lease=DSU_SUBSCRIBED;

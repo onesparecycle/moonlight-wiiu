@@ -23,6 +23,10 @@ HOST = r'''
 #include "dsu_server.h"
 #include "font.h"
 #include "quick.h"
+#include <assert.h>
+#include "trial.h"
+int metrics_trial_progress(void) {return TRIAL_OFF;}
+void metrics_restart_trial(void) {assert(!"unexpected restart");}
 #include "steam_pad.h"
 #include <assert.h>
 #include <string.h>

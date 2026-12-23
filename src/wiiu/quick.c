@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "quick.h"
+#include "trial.h"
 #include "dsu_server.h"
 #include "system_ui.h"
 
 #include <stdatomic.h>
+#include <string.h>
 #include <vpad/input.h>
 
 enum phase { CLOSED, OPENING, PANEL, CONFIRM_QUIT, CLOSING, DISCONNECT, QUIT };
@@ -44,6 +46,9 @@ static void select_row(struct quick_state *next) {
 
 static void handle_panel(struct quick_state *next, uint32_t trigger) {
   if (trigger & VPAD_BUTTON_B) {
+    next->phase = CLOSING;
+  } else if (trigger == VPAD_BUTTON_Y && metrics_trial_progress() != TRIAL_OFF) {
+    metrics_restart_trial();
     next->phase = CLOSING;
   } else if (trigger & (VPAD_BUTTON_UP | VPAD_BUTTON_DOWN)) {
     int count = row_count(*next);
@@ -108,7 +113,7 @@ int quick_stop(void) {
 
 enum { PANEL_X = 624, PANEL_Y = 74, PANEL_WIDTH = 592, PANEL_HEIGHT = 572 };
 
-static void draw_panel(struct quick_state state, enum DsuStatus dsu) {
+static void draw_panel(struct quick_state state, enum DsuStatus dsu, int progress) {
   static const char *titles[] = { "Resume", "Performance HUD", "Volume", "Disconnect", "Quit host app" };
   int x = PANEL_X;
   if (dsu == DSU_INACTIVE) {
@@ -138,7 +143,16 @@ static void draw_panel(struct quick_state state, enum DsuStatus dsu) {
     }
   }
   Font_Box(x + 32, PANEL_Y + 471, PANEL_WIDTH - 64, 2, 1, UI_EDGE);
-  Font_Label(x + 32, PANEL_Y + 520, 25, PANEL_WIDTH - 64, UI_MUTED,
+  if (progress != TRIAL_OFF) {
+    char text[48];
+    if (progress == TRIAL_WAITING) strcpy(text, "Waiting for video");
+    else if (progress < TRIAL_WARMUP) snprintf(text, sizeof text, "Warmup %d / %d s", progress, TRIAL_WARMUP);
+    else if (progress < TRIAL_TOTAL) snprintf(text, sizeof text, "Test %d / %d s", progress - TRIAL_WARMUP, TRIAL_SECONDS);
+    else strcpy(text, "Test complete");
+    Font_Label(x + 32, PANEL_Y + 508, 24, 288, UI_ACCENT, text);
+    Font_Label(x + 343, PANEL_Y + 508, 24, 220, UI_MUTED, "Y  Restart test");
+  }
+  Font_Label(x + 32, PANEL_Y + (progress == TRIAL_OFF ? 520 : 546), 25, PANEL_WIDTH - 64, UI_MUTED,
              state.row == VOLUME ? "L/R or Left/Right  Adjust    B  Resume" : "Up/Down  Move    A  Select    B  Resume");
 }
 
@@ -157,6 +171,7 @@ bool quick_prepare(void) {
   static struct quick_state rendered;
   static unsigned rendered_generation;
   static enum DsuStatus rendered_dsu;
+  static int rendered_progress;
   struct quick_state state = atomic_load(&current);
   if (state.phase != OPENING && state.phase != PANEL && state.phase != CONFIRM_QUIT) {
     rendered.phase = CLOSED;
@@ -166,17 +181,19 @@ bool quick_prepare(void) {
   if (state.phase == OPENING) state.phase = PANEL;
   unsigned generation = atomic_load(&session_generation);
   enum DsuStatus dsu = state.phase == PANEL ? dsu_status() : DSU_INACTIVE;
-  if (rendered_generation == generation && rendered_dsu == dsu && rendered.phase == state.phase &&
+  int progress = state.phase == PANEL ? metrics_trial_progress() : TRIAL_OFF;
+  if (rendered_progress == progress && rendered_generation == generation && rendered_dsu == dsu && rendered.phase == state.phase &&
       rendered.row == state.row && rendered.volume == state.volume && rendered.flags == state.flags)
     return true;
 
   Font_BeginCanvas();
   ui_face(ui_rect(PANEL_X, PANEL_Y, PANEL_WIDTH, PANEL_HEIGHT), 26, UI_NORMAL);
   if (state.phase == CONFIRM_QUIT) draw_quit();
-  else draw_panel(state, dsu);
+  else draw_panel(state, dsu, progress);
   Font_EndCanvas();
   rendered = state;
   rendered_dsu = dsu;
+  rendered_progress = progress;
   rendered_generation = generation;
   return true;
 }

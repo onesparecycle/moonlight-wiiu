@@ -1,5 +1,9 @@
 #include "font.h"
 #include "quick.h"
+#include "trial.h"
+static int trial_time=TRIAL_OFF, restarts;
+int metrics_trial_progress(void) {return trial_time;}
+void metrics_restart_trial(void) {++restarts;}
 #include "dsu_server.h"
 #include <assert.h>
 #include <pthread.h>
@@ -195,6 +199,23 @@ int main(void) {
   assert(!quick_hud_visible());
   quit_and_disconnect();
   subscription_display();
+  quick_reset(false,true);
+  open_panel();
+  PRESS(Y);
+  assert(!restarts && quick_prepare());
+  trial_time=TRIAL_WARMUP;
+  assert(quick_prepare());
+  int saved=canvases;
+  ++trial_time;
+  assert(quick_prepare() && canvases==saved+1);
+  PRESS(Y);
+  assert(restarts==1 && !quick_prepare());
+  assert(quick_input(VPAD_BUTTON_Y,0) && !quick_stop());
+  assert(quick_input(0,0) && !quick_blocked());
+  open_panel();
+  PRESS(UP); PRESS(A); PRESS(Y);
+  assert(quick_prepare() && confirm_label && restarts==1);
+  trial_time=TRIAL_OFF;
   concurrent_render();
   puts("Quick controls routing, actions, DSU subscription, redraw and cross-thread reads passed");
 }
