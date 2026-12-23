@@ -17,9 +17,20 @@ int main(void)
     assert(shelf_slot(&c,&a)==0);
     c.profiles.sectioned=true;
     strcpy(c.profiles.hosts[0].id,"main");
+    // Saving a flat or newly added host assigns it a profile ID. An
+    // existing unscoped pin may follow only one matching Sunshine host.
+    assert(shelf_slot(&c,&a)==0);
+    strcpy(c.hosts[1],"desk.local");
+    strcpy(c.profiles.hosts[1].id,"other");
     assert(shelf_slot(&c,&a)<0);
+    c.profiles.hosts[1].protocol=HOST_STEAM;
+    assert(shelf_slot(&c,&a)==0);
+    strcpy(c.hosts[1],"den");
     assert(shelf_make(&a,&c,&s,1,"Desktop",false,false));
     assert(shelf_slot(&c,&a)==0);
+    strcpy(c.profiles.hosts[0].id,"renamed");
+    assert(shelf_slot(&c,&a)<0);
+    strcpy(c.profiles.hosts[0].id,"main");
     c.profiles.hosts[0].protocol=HOST_STEAM;
     assert(shelf_slot(&c,&a)<0);
     c.profiles.sectioned=false;

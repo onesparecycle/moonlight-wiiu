@@ -47,7 +47,7 @@ static int shelf_slot(const CONFIGURATION *c,const ShelfGame *g)
         const struct host_profile *p=&c->profiles.hosts[i];
         if (!host_same(c->hosts[i],g->host) ||
             (c->profiles.sectioned && p->protocol!=HOST_SUNSHINE) ||
-            strcasecmp(g->profile,c->profiles.sectioned ? p->id : "")) continue;
+            (*g->profile && (!c->profiles.sectioned || strcasecmp(g->profile,p->id)))) continue;
         if (slot>=0) return -1;
         slot=i;
     }

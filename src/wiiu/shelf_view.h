@@ -8,17 +8,41 @@ static struct {
     int filter,order[SHELF_LIMIT],count,cursor,art_page;
     int attempts;
     uint32_t since;
-    bool waiting,connecting,ready,forget;
+    bool waiting,connecting,ready,forget,bind_played;
     ShelfGame chosen,played;
     const char *hint;
 } games;
+
+// A new computer can be pinned before its first save assigns a profile ID.
+// Only an unambiguous Sunshine address can inherit such an unscoped card.
+static bool shelf_can_bind(const CONFIGURATION *c,const ShelfGame *game)
+{
+    if (!*game->profile) return false;
+    ShelfGame old=*game;
+    *old.profile=0;
+    return shelf_slot(c,&old)==c->host_index;
+}
+
+static int shelf_live_card(const ShelfGame *game,bool can_bind,bool update)
+{
+    int at=shelf_find(game);
+    if (at>=0 || !can_bind) return at;
+    ShelfGame old=*game;
+    *old.profile=0;
+    at=shelf_find(&old);
+    if (at>=0 && update) {
+        strcpy(library.rows[at].profile,game->profile);
+        library.changed=true;
+    }
+    return at;
+}
 
 static bool shelf_pinned(const CONFIGURATION *c,const SERVER_DATA *s,PAPP_LIST app)
 {
     ShelfGame game;
     if (!app || !shelf_make(&game,c,s,app->id,app->name,switch_entry(app),false)) return false;
     shelf_load();
-    int at=shelf_find(&game);
+    int at=shelf_live_card(&game,shelf_can_bind(c,&game),false);
     return at>=0 && library.rows[at].pinned;
 }
 
@@ -40,6 +64,8 @@ static void shelf_pin_app(PCONFIGURATION c,PSERVER_DATA s,PAPP_LIST app)
         shelf_pin_hint="Cannot pin this app. Check the profile, pairing and app name.";
         return;
     }
+    shelf_load();
+    shelf_live_card(&game,shelf_can_bind(c,&game),true);
     shelf_pin_hint=shelf_pin(game);
 }
 
@@ -50,13 +76,17 @@ void shelf_note_stream(const CONFIGURATION *c,const SERVER_DATA *s,int id,
     // Generic Resume does not know the app name and must not invent one.
     games.played=(ShelfGame){0};
     ShelfGame game;
-    if (shelf_make(&game,c,s,id,name,is_switch,motion)) games.played=game;
+    if (shelf_make(&game,c,s,id,name,is_switch,motion)) {
+        games.played=game;
+        games.bind_played=shelf_can_bind(c,&game);
+    }
 }
 
 void shelf_flush(void)
 {
     if (!games.played.id) return;
     shelf_load();
+    shelf_live_card(&games.played,games.bind_played,true);
     shelf_update(games.played,false);
     games.played=(ShelfGame){0};
     shelf_store();
@@ -162,6 +192,7 @@ void shelf_connect_result(PCONFIGURATION c,PSERVER_DATA server,bool cancelled)
     }
     if (!server->paired || !server->uuid || strcmp(server->uuid,games.chosen.uuid) ||
         shelf_slot(c,&games.chosen)!=c->host_index || !host_same(c->address,games.chosen.host)) {
+        state=STATE_DISCONNECTED;
         menu_close();
         notice("Host changed or is no longer paired. Check Computers and pin the game again.",true);
         return;

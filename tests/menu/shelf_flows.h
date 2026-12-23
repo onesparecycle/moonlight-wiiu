@@ -58,7 +58,12 @@ static void shelf_flows(void)
     assert(c.host_index==0 && !strcmp(c.address,"games.local") && state==STATE_CONNECTING);
     state=STATE_CONNECTED;
     shelf_connect_result(&c,&s,false);
-    assert(page==HOME && !games.ready && is_error);
+    assert(page==HOME && !games.ready && is_error && state==STATE_DISCONNECTED);
+    // Saving assigns IDs to previously unnamed hosts. The old pin still
+    // resolves, even on a fresh read of the shelf, and replay cannot clone it.
+    c.profiles.sectioned=true;
+    assert(config_save_ui(&c) && *c.profiles.hosts[c.host_index].id);
+    memset(&library,0,sizeof library);
     s.uuid="workstation-a"; s.currentGame=0;
     KEY(STICK_L); KEY(X); KEY(RIGHT); KEY(A);
     state=STATE_CONNECTED;
@@ -67,6 +72,10 @@ static void shelf_flows(void)
     assert(page==HOME && state==STATE_START_STREAM && shelf_take(&pick) && !shelf_take(&pick));
     assert(pick.id==701 && pick.is_switch && !pick.motion && !strcmp(c.app,"Desktop"));
     assert(shelf_verify(NULL,&s,&c,&pick));
+    shelf_note_stream(&c,&s,pick.id,pick.name,pick.is_switch,pick.motion);
+    shelf_flush();
+    assert(library.count==9 && library.rows[0].pinned && library.rows[0].played);
+    assert(!strcmp(library.rows[0].profile,c.profiles.hosts[c.host_index].id));
     disable_gamepad=1;
     assert(!shelf_verify(NULL,&s,&c,&pick));
     disable_gamepad=0;

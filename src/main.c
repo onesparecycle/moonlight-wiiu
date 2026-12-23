@@ -332,11 +332,16 @@ int main(int argc, char* argv[]) {
           is_error = 1;
           state = STATE_DISCONNECTED;
         } else {
-          pair_history_record(config.address, server.paired);
-          if (server.mac) wake_remember(config.address, server.mac);
           state = auto_pending && server.paired ? STATE_START_STREAM : STATE_CONNECTED;
         }
-        shelf_connect_result(&config,&server,job_cancelled());
+        bool cancelled = job_cancelled();
+        shelf_connect_result(&config, &server, cancelled);
+        // A shelf launch checks the host identity before we learn a new
+        // wake address or update the pairing history for this profile.
+        if (rc == GS_OK && !cancelled && state != STATE_DISCONNECTED) {
+          pair_history_record(config.address, server.paired);
+          if (server.mac) wake_remember(config.address, server.mac);
+        }
         // Never start automatically after a failed attempt or an intentional stop.
         auto_pending = false;
         break;

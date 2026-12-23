@@ -39,7 +39,7 @@ enum scenario {
   SAFE_BOOT, NO_IP, NO_SOCKET, LOCAL_ONLY, GRAPHICS_FAIL, CLIENT_FAIL, BUSY, PAIR_FAIL, PAIR_OK, STATUS_FAIL, MISSING,
   LAUNCH_FAIL, START_FAIL, INPUT_FAIL, EARLY_STOP, REMOTE_STOP, RELAY_FAIL,
   RELAY_BLOCKED, RELAY, VIEW, EXIT_ACTIVE, RECONNECT, STEAM_FAIL, STEAM_OK, STEAM_EXIT, HOST_AUDIO, BAD_PAIRING, QUICK_LEAVE, QUICK_END,
-  LIB_PLAY, LIB_RENAME, LIB_MISMATCH, LIB_BUSY, LIB_CANCEL, LIB_RESUME,
+  LIB_PLAY, LIB_RENAME, LIB_MISMATCH, LIB_UNPAIRED, LIB_BUSY, LIB_CANCEL, LIB_RESUME,
   SHELF_RETURN, SHELF_BACK, SHELF_RESUME, SHELF_BUSY, SHELF_RENAMED, SHELF_NEW_ID, SHELF_DUPLICATE,
   SHELF_LIST_FAIL, SHELF_STATUS_FAIL, SHELF_UNPAIRED, SHELF_DSU_FAIL, SHELF_LAUNCH_FAIL, SHELF_BLOCKED,
   LOCAL_RELAY, LOCAL_RENEW, LOCAL_CANCEL, LOCAL_PREEMPT, LOCAL_TIMEOUT, LOCAL_ERROR, LOCAL_EXIT,
@@ -248,6 +248,7 @@ int gs_get_status(GS_CLIENT h, PSERVER_DATA s, const char *address, bool unsuppo
   if (test == SHELF_RESUME) s->currentGame = 87;
   // The host can change after the shelf has opened, before we press Play.
   if (statuses == 2) {
+    if (test == LIB_UNPAIRED) s->paired = false;
     if (test == SHELF_BUSY) s->currentGame = 17;
     if (test == SHELF_UNPAIRED) s->paired = false;
     if (test == SHELF_STATUS_FAIL) return GS_IO_ERROR;
@@ -598,8 +599,13 @@ int main(void) {
   assert(starts==1 && launches==1 && lists==2 && !quits);
   run(LIB_RENAME,"cGAcs","autostream=false\n",STATE_CONNECTED);
   assert(is_error && !starts && !launches && lists==1);
-  run(LIB_MISMATCH,"cGAc","autostream=false\n",STATE_CONNECTED);
-  assert(is_error && !lists && !launches && !paired);
+  // A changed computer or a lost pairing must not replace the known wake
+  // address, erase previous pairing history, or leave Home ready to launch.
+  for (int i=LIB_MISMATCH; i<=LIB_UNPAIRED; ++i) {
+    run(i,"cGAc","autostream=false\n",STATE_DISCONNECTED);
+    assert(is_error && !lists && !launches && !paired && statuses==2);
+    assert(remembered==1 && pair_history_seen(NUMERIC));
+  }
   run(LIB_BUSY,"cGAcs","autostream=false\n",STATE_CONNECTED);
   assert(is_error && !lists && !launches && !quits);
   run(LIB_CANCEL,"cGB","autostream=false\n",STATE_CONNECTED);
