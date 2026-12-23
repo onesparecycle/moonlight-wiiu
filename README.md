@@ -8,13 +8,21 @@ WarpU streams games and applications from a PC or Mac to a Wii U. Aroma is the p
 
 Our mission is **best-in-class streaming for the best console**. Yes, we mean the Wii U. The first test is simple to describe and hard to pass. Pick a computer without typing its address, play at a steady 854 × 480 at 60 FPS, then put the GamePad down and come back to the same game.
 
-**RC3.5.1 is a hardware test build.** The host tests pass. Sustained frame pacing and button-to-screen latency still need measurements on a real Wii U.
+**RC3.9 is a hardware test build.** The host tests pass. Sustained frame pacing and button-to-screen latency still need measurements on a real Wii U.
 
-[Aroma WUHB](releases/WarpU-RC3.5.1/warpu-rc3.5.1.wuhb) · [Homebrew Launcher ZIP](releases/WarpU-RC3.5.1/WarpU-RC3.5.1-HBL.zip) · [Choose a package](docs/launchers.md) · [Upgrade safely](docs/migration.md) · [Settings](warpu.conf) · [Set up Sunshine](server/README.md) · [Switch via Lichii](server/switch.md) · [Credits and licenses](CREDITS.md)
+[Aroma WUHB](releases/WarpU-RC3.9/warpu-rc3.9.wuhb) · [Homebrew Launcher ZIP](releases/WarpU-RC3.9/WarpU-RC3.9-HBL.zip) · [Choose a package](docs/launchers.md) · [Upgrade safely](docs/migration.md) · [Settings](warpu.conf) · [Set up Sunshine](server/README.md) · [Switch via Lichii](server/switch.md) · [Credits and licenses](CREDITS.md)
 
 ![Choose a Sunshine computer in WarpU](docs/computers.png)
 
 The separate RC3.5 host kit still applies. It includes **WarpU-Server-Guide-RC3.5.html**. Open it in your browser and choose **Get configs** to fill in the two LAN addresses locally. You can also [build and test the guide](docs/candidates.md#warpu-rc35).
+
+## One card, fewer trips to the computer
+
+**Plus → X** opens 30 settings on the GamePad. WarpU shows which options work together and offers a fix you can review. Try a draft before saving. **Down → Plus** changes language and contrast. **Left → Plus** compares three timed Desktop profiles.
+
+[RC3.9 guide](docs/rc39.md) · [Инструкция на русском](docs/rc39-ru.md) · [Recovery](docs/recovery.md) · [Games](docs/shelf.md) · [Doctor](docs/doctor-host.md) · [Browser simulator](simulator/README.md)
+
+**Down → ZR** opens optional LAN diagnostics. Start with [Live in inspect-only mode](docs/live.md). For an unattended series, authorize a [temporary Desktop test](docs/qa.md) on the GamePad. Background telemetry is a separate choice. [Inspect a sample session offline](server/live.html). No console is needed for the sample.
 
 ## First game tonight?
 
@@ -83,7 +91,7 @@ The [commented example](warpu.conf) explains the parser, ranges and defaults. Fl
 
 [Quick controls](docs/quick.md) · [System UI](docs/system-ui.md) · [Standalone sample](samples/ip_editor/README.md) · [Plan through 1.0](docs/ROADMAP-1.0.md) · [Donor review](docs/donor-register.md)
 
-## Two experiments for RC3.5
+## Two media experiments introduced in RC3.5
 
 The standard setup still uses SDL and the original decoded-frame queue. Try [native stereo on AX](docs/audio-ax.md) with `audio_ax = true`. For a separate trial, restore SDL and set `display_age_ms = 20` with `latest_frame = false`. WarpU can then skip an old decoded surface if a newer one is ready. Set the age back to zero to disable expiry.
 

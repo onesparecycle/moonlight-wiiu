@@ -65,6 +65,18 @@ Use the same 60-second moving sequence per change. Run the default, GamePad only
 
 Keep RC3.5 as the control. Use [the same 75-second trial](launchers.md#first-console-check) on RC3.5.1 before changing the audio backend or queue. Keep HBL experimental until its own tests pass. Collect a baseline from real hardware before advancing the release number to RC4.
 
+## RC3.5.2 through RC3.9 · 23 December 2026
+
+| Candidate | Regression first | Console acceptance still needed |
+|---|---|---|
+| RC3.5.2 | Reject invalid recovery data, never overwrite a profile from safe boot | Hold B, restore a known profile, relaunch via each loader |
+| RC3.6 | Distinguish missing socket, failed SD access, missing video and missing audio | Exercise each real route, virtual controller and stereo channels |
+| RC3.7 | Decline a changed computer or game ID. Keep pins across a first save | Wake a sleeping host, resume and return to Desktop |
+| RC3.8 | Check draft cancellation, conflicting options, Cyrillic layout and touch | Read every page on the GamePad and TV, save and reboot |
+| RC3.9 | Simulate three trials, interruption, authorization expiry and a slow consumer | Compare 480p60 on Ethernet with Live off, monitoring only and subscribed |
+
+Use the [RC3.9 guide](rc39.md) and [physical trial procedure](qa.md). Host checks and the WebAssembly simulator cannot resolve this hardware gate.
+
 ## Phase 3 · RC4 · interoperability and audio
 
 1. **Steam pairing.** Test wrong code, timeout, cancellation, certificate rejection, offline host, revocation and power loss during save. Move the supported desktop PIN flow to an on-console worker only when a verified TLS store, clock and random source pass. Preserve the desktop helper. No PIN in logs. Check two PCs with different identities.

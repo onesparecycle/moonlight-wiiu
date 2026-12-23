@@ -18,7 +18,7 @@ Exit WarpU. Back up the entire `wiiu/apps/warpu/` folder privately. Move older W
 
 | Files under `sd:/wiiu/apps/warpu/` | Aroma | HBL |
 | --- | --- | --- |
-| Executable | `warpu-rc3.5.1.wuhb` | `warpu-rc3.5.1.rpx` |
+| Executable | `warpu-rc3.9.wuhb` | `warpu-rc3.9.rpx` |
 | Launcher card | Embedded | `icon.png` and `meta.xml` |
 | Optional reference | `warpu.conf.example` | `warpu.conf.example` |
 

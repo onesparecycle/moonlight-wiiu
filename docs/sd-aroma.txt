@@ -1,4 +1,4 @@
-WarpU RC3.5.1  /  Aroma  /  WUHB test
+WarpU RC3.9  /  Aroma  /  WUHB test
 
 Для запуска из меню Wii U в Aroma. Проверка на настоящей Wii U ещё впереди.
 
@@ -23,3 +23,10 @@ stick, choose Wii U network, press X, then try Find PC and stream Desktop.
 Press L + R + Plus, release and choose Disconnect. Check a second launch.
 Leave Desktop on your computer. See Desktop/docs/launchers.md for test steps,
 Desktop/server/README.md for host setup and Desktop/LICENSE for the license.
+
+Русский язык на главном экране WarpU выбирается через вниз и плюс.
+Все настройки открываются через плюс и X. При проблемах держите B при старте.
+Полная инструкция в Desktop/docs/rc39-ru.md. Не публикуйте код Live.
+
+Use Down then Plus for language, Plus then X for Feature lab, and hold B on
+launch for recovery. Read Desktop/docs/rc39.md and keep Live codes private.

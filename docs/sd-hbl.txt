@@ -1,4 +1,4 @@
-WarpU RC3.5.1  /  Homebrew Launcher  /  RPX test
+WarpU RC3.9  /  Homebrew Launcher  /  RPX test
 
 Если вы обычно запускаете программы с иконок Aroma, возьмите пакет Aroma.
 Этот архив для уже работающего Homebrew Launcher с поддержкой RPX.
@@ -30,3 +30,10 @@ Find PC and stream Desktop. Use L + R + Plus, release, choose Disconnect,
 then HOME at the WarpU menu. Check a second launch. Keep private data private.
 Leave Desktop on the computer. See Desktop/docs/launchers.md for test steps,
 Desktop/server/README.md for host setup and Desktop/LICENSE for the license.
+
+Русский язык на главном экране WarpU выбирается через вниз и плюс.
+Все настройки открываются через плюс и X. При проблемах держите B при старте.
+Полная инструкция в Desktop/docs/rc39-ru.md. Не публикуйте код Live.
+
+Use Down then Plus for language, Plus then X for Feature lab, and hold B on
+launch for recovery. Read Desktop/docs/rc39.md and keep Live codes private.

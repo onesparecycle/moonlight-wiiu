@@ -1,8 +1,8 @@
-# Moving to WarpU RC3.5.1
+# Moving to WarpU RC3.9
 
 **Back up both app folders privately before launching.** A copy of the pairing files can grant access to the host. Keep the SD backup, configuration, logs and runtime files out of public reports and repositories.
 
-## Upgrade from WarpU RC3.2, RC3.2.1, RC3.3, RC3.4 or RC3.5
+## Upgrade from WarpU RC3.2 through RC3.8
 
 Exit the app and back up `sd:/wiiu/apps/warpu/`. Use the [package for your launcher](launchers.md). Move older WarpU executables outside the scanned app folders to avoid duplicate icons. Copy files individually to preserve existing folders. Keep `warpu.conf`, `keys/`, artwork and runtime records in place. The update only ships an example configuration. These releases use the same storage layout. A normal Sunshine profile can open the new Switch library. Leave existing Desktop and DSU profiles in place.
 
