@@ -1,18 +1,29 @@
-name: CI
-
+name: WarpU console packages
 on: [push, pull_request]
-
+permissions:
+  contents: read
 jobs:
-  build-binary:
+  packages:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
-      with:
-        submodules: recursive
-    - name: build binary
-      run: |
-        docker run --rm -v ${PWD}:/project garyodernichts/moonlightbuilder make dist
-    - uses: actions/upload-artifact@v4
-      with:
-       name: moonlight-wiiu
-       path: dist/*
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build both launch paths from one executable
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/project" -w /project \
+            garyodernichts/moonlightbuilder@sha256:ea2e20e7316bc11305cfbf53c1650489204b4280ed0f0ae528ac1c22b4278b9b \
+            make -j4 dist dist-hbl
+          sh tests/proc/run.sh
+          python3 tests/hbl/test.py
+          python3 tools/package_sd.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WarpU-Aroma
+          path: WarpU-*-Aroma.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WarpU-Homebrew-Launcher
+          path: WarpU-*-HBL.zip
+          if-no-files-found: error

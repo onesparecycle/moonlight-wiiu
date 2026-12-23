@@ -37,3 +37,5 @@ tools/steam-pair/steam-pair
 **/runtime/
 
 /dist-hbl/
+warpu.conf.good*
+/WarpU-*.zip
