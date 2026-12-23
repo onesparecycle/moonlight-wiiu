@@ -30,7 +30,7 @@
 #define WARNING (ui_prefs.contrast ? 0x801F00 : UI_WARNING)
 #define EDGE (ui_prefs.contrast ? 0x567984 : UI_EDGE)
 
-static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, GAME_SHELF, SWITCH_GAMES, SWITCH_SETUP, COMPUTERS, ABOUT, APPEARANCE, CREDITS, REPORT, HELP, PAD_TEST, RECOVERY, DOCTOR, LAB } page;
+static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, GAME_SHELF, SWITCH_GAMES, SWITCH_SETUP, COMPUTERS, ABOUT, APPEARANCE, CREDITS, REPORT, HELP, PAD_TEST, RECOVERY, DOCTOR, TUNER, LAB } page;
 static Bonjour browser;
 static PcList computers;
 static bool refresh, searched, adding_host;
@@ -292,6 +292,8 @@ static void credits(void)
     footer(keys,COUNT(keys));
 }
 
+#include "tune_view.h"
+
 static enum { SUMMARY_VIEW, DETAIL_VIEW, TEST_HELP } report_view;
 
 static bool report_ready(void)
@@ -302,6 +304,7 @@ static bool report_ready(void)
 
 static void report_input(uint32_t buttons)
 {
+    if (buttons&VPAD_BUTTON_PLUS) { tune_open(); return; }
     if (buttons & VPAD_BUTTON_B) {
         if (report_view==SUMMARY_VIEW || !report_ready()) page=HOME;
         else report_view=SUMMARY_VIEW;
@@ -331,7 +334,7 @@ static void report_help(void)
     }
     centered(62,593,26,1156,TAG,metrics_last_trial() && !report_ready() ?
              "Last stream ended during warmup." : "The first test starts automatically. Y starts a fresh test.");
-    const struct key_hint keys[]={{"B","Back"}};
+    const struct key_hint keys[]={{"B","Back"},{"+","Calibrate"}};
     footer(keys,COUNT(keys));
 }
 
@@ -405,7 +408,7 @@ static void draw_report(void)
     label(817,587,26,394,r->sd_error || r->limited ? WARNING : TAG,"%s",
           r->sd_error ? "SD error" : r->limited ? "SD log capped" :
           r->logged ? "Saved to SD" : "In memory only");
-    const struct key_hint keys[]={{"X",detail ? "Summary":"Details"},{"Y","How to test"},{"B","Back"}};
+    const struct key_hint keys[]={{"+","Calibrate"},{"X",detail ? "Summary":"Details"},{"Y","How to test"},{"B","Back"}};
     footer(keys,COUNT(keys));
 }
 
@@ -1673,6 +1676,7 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
                 (page==COMPUTERS && (buttons & VPAD_BUTTON_ZR)) ||
                 (page==ABOUT && (buttons & VPAD_BUTTON_X))) open_help(c,server);
             else switch (page) {
+                case TUNER: tune_input(c,server,buttons); break;
                 case LAB: lab_input(c,buttons); break;
                 case DOCTOR: doctor_input(buttons); break;
                 case RECOVERY: recovery_input(c,buttons); break;
@@ -1712,6 +1716,7 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
     }
     if (dirty) {
         switch (page) {
+            case TUNER: tune_draw(c,server); break;
             case LAB: lab_draw(); break;
             case DOCTOR: doctor_draw(c,server); break;
             case RECOVERY: recovery_draw(c); break;

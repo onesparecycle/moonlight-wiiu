@@ -30,6 +30,7 @@
 #include <vpad/input.h>
 #include "wiiu/steam.h"
 #include "wiiu/metrics.h"
+#include "wiiu/trial.h"
 extern int wiiu_video_buffer_kib, wiiu_backlog_ms, wiiu_adaptive_poll;
 #include <SDL2/SDL.h>
 #include <errors.h>
@@ -265,6 +266,7 @@ int main(int argc, char* argv[]) {
   char endpoint[256] = {0};
   bool active = false, using_steam = false;
   bool local_stop_allowed = false, keep_host_game = false;
+  bool tuning_done = false;
   bool auto_pending = link == LINK_OK && autostream && config.address && !config.warnings && config_host_protocol(&config) == HOST_SUNSHINE;
   while (!job_exiting() && wiiu_proc_running()) {
     job_reset();
@@ -336,6 +338,8 @@ int main(int argc, char* argv[]) {
         }
         bool cancelled = job_cancelled();
         shelf_connect_result(&config, &server, cancelled);
+        if (menu_tuning() && state==STATE_CONNECTED && !job_cancelled())
+          state = menu_tune_host(&server) ? STATE_START_STREAM : STATE_DISCONNECTED;
         // A shelf launch checks the host identity before we learn a new
         // wake address or update the pairing history for this profile.
         if (rc == GS_OK && !cancelled && state != STATE_DISCONNECTED) {
@@ -370,7 +374,12 @@ int main(int argc, char* argv[]) {
         bool shelf = menu_take_switch(&game);
         ShelfGame picked = {0};
         bool from_games = shelf_take(&picked);
-        if (from_games) {
+        if (menu_tuning()) {
+          tuning_done=false;
+          game.id=menu_tune_desktop(client,&server);
+          if (!game.id || job_cancelled()) { menu_tune_return(&config,false); break; }
+          strcpy(game.name,"Desktop");
+        } else if (from_games) {
           menu_status("Checking game",config.address,false);
           if (!shelf_verify(client,&server,&config,&picked)) break;
           game.id=picked.id;
@@ -429,7 +438,7 @@ int main(int argc, char* argv[]) {
         int started_id=0;
         int rc = stream(client, &server, &config, game.id, relay, &started_id);
         if (!rc) {
-          keep_host_game = shelf || from_games;
+          keep_host_game = shelf || from_games || menu_tuning();
           active = true;
           local_stop_allowed = false;
           wiiu_proc_set_home_enabled(0);
@@ -446,7 +455,7 @@ int main(int argc, char* argv[]) {
             is_error = 1;
           } else {
             local_stop_allowed = true;
-            shelf_note_stream(&config,&server,started_id,played_title,shelf,motion);
+            if (!menu_tuning()) shelf_note_stream(&config,&server,started_id,played_title,shelf,motion);
           }
         } else {
           wiiu_stop_dsu();
@@ -459,6 +468,13 @@ int main(int argc, char* argv[]) {
       }
       case STATE_STREAMING:
         wiiu_stream_draw();
+        if (menu_tuning() && state==STATE_STREAMING) {
+          int progress=metrics_trial_progress();
+          if (progress>=TRIAL_TOTAL || progress==TRIAL_OFF || metrics_us()>=100000000ULL) {
+            tuning_done=progress>=TRIAL_TOTAL;
+            state=STATE_STOP_STREAM;
+          }
+        }
         break;
       case STATE_STOP_STREAM:
         if (using_steam) {
@@ -470,13 +486,17 @@ int main(int argc, char* argv[]) {
           active = false;
           int request = quick_stop();
           bool quit = request == QUICK_QUIT || (request == QUICK_CONTINUE && !keep_host_game && config.quitappafter);
-          if (local_stop_allowed && quit && !connection_poll_termination() &&
+          if (!menu_tuning() && local_stop_allowed && quit && !connection_poll_termination() &&
               gs_quit_app(client, &server) != GS_OK) {
             is_error = 1;
             snprintf(message_buffer, sizeof(message_buffer), "Disconnected. Could not close the app on the host.");
           }
         }
         state = STATE_DISCONNECTED;
+        if (menu_tuning())
+          menu_tune_return(&config,tuning_done && local_stop_allowed && !job_cancelled() &&
+                           quick_stop()==QUICK_CONTINUE && !connection_poll_termination());
+        tuning_done=false;
         break;
     }
     if (job_cancelled()) {
@@ -484,10 +504,14 @@ int main(int argc, char* argv[]) {
       is_error = 0;
       snprintf(message_buffer, sizeof(message_buffer), "Canceled. Press A to reconnect.");
     }
+    // A failed lookup, canceled connection or failed launch ends the sequence.
+    if (menu_tuning() && (state==STATE_CONNECTED || state==STATE_DISCONNECTED || state==STATE_PAIRING))
+      menu_tune_return(&config,false);
   }
 
   if (using_steam) steam_end();
   if (active) stop_session();
+  if (menu_tuning()) menu_tune_return(&config,false);
   bonjour_close(&lookup);
   menu_close();
   clear_server(&server);

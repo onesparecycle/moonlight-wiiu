@@ -12,7 +12,10 @@
 #include "wiiu/wiiu.h"
 #include "wiiu/metrics.h"
 #include "wiiu/trial.h"
-const TrialResult *metrics_last_trial(void) {return NULL;}
+static TrialResult fake_result;
+const TrialResult *metrics_last_trial(void) {return &fake_result;}
+uint64_t metrics_us(void) {return 80000000;}
+int metrics_trial_progress(void) {return TRIAL_TOTAL;}
 #include <SDL2/SDL.h>
 #include <mbedtls/entropy.h>
 #include <whb/gfx.h>
@@ -36,6 +39,7 @@ DECODER_RENDERER_CALLBACKS decoder_callbacks_wiiu;
 struct GS_CLIENT_T { int timeout; } client;
 
 enum scenario {
+  TUNE_OK, TUNE_CANCEL, TUNE_ID, TUNE_RENAME, TUNE_INCOMPLETE,
   SAFE_BOOT, NO_IP, NO_SOCKET, LOCAL_ONLY, GRAPHICS_FAIL, CLIENT_FAIL, BUSY, PAIR_FAIL, PAIR_OK, STATUS_FAIL, MISSING,
   LAUNCH_FAIL, START_FAIL, INPUT_FAIL, EARLY_STOP, REMOTE_STOP, RELAY_FAIL,
   RELAY_BLOCKED, RELAY, VIEW, EXIT_ACTIVE, RECONNECT, STEAM_FAIL, STEAM_OK, STEAM_EXIT, HOST_AUDIO, BAD_PAIRING, QUICK_LEAVE, QUICK_END,
@@ -196,6 +200,7 @@ uint32_t wiiu_input_buttons_triggered(void) {
     case 'U': return VPAD_BUTTON_UP;
     case 'X': return VPAD_BUTTON_X;
     case 'R': return VPAD_BUTTON_R;
+    case '<': return VPAD_BUTTON_LEFT;
     case '>': return VPAD_BUTTON_RIGHT;
     case '+': return VPAD_BUTTON_PLUS;
     case '!': case '.': return 0;
@@ -236,6 +241,8 @@ int gs_get_status(GS_CLIENT h, PSERVER_DATA s, const char *address, bool unsuppo
   statuses++;
   s->serverInfo.address = address;
   s->hostname = strdup("mock");
+  if (test<=TUNE_INCOMPLETE)
+    s->uuid=strdup(test==TUNE_ID && statuses==2 ? "another" : "dashboard");
   if (test>=LIB_PLAY && test<=LIB_RESUME) {
     s->uuid=strdup(test==LIB_MISMATCH && statuses==2 ? "another" : "dashboard");
     if (test==LIB_BUSY && statuses==2) s->currentGame=808;
@@ -260,7 +267,7 @@ int gs_applist(GS_CLIENT h, const SERVER_DATA *s, PAPP_LIST *list) {
   ++lists;
   if (test == SHELF_LIST_FAIL && lists == 2) return GS_IO_ERROR;
   *list = calloc(1, sizeof(**list));
-  (*list)->name = strdup(test == MISSING || (test==LIB_RENAME && lists==1) ? "Different" : "Desktop");
+  (*list)->name = strdup((test==TUNE_RENAME && lists==2) || test == MISSING || (test==LIB_RENAME && lists==1) ? "Different" : "Desktop");
   (*list)->id = 17;
   if (shelf_test()) {
     // Desktop comes first. The shelf must use the prefixed app's actual id.
@@ -320,6 +327,7 @@ void LiStopConnection(void) {
 void wiiu_stream_draw(void) {
   assert(streaming && worker && !home && metrics && test != EARLY_STOP);
   draws++;
+  if (test<=TUNE_INCOMPLETE && test!=TUNE_CANCEL) return;
   if (test == REMOTE_STOP) notify(ML_ERROR_GRACEFUL_TERMINATION);
   else if (test == QUICK_LEAVE) pending_request=QUICK_DISCONNECT;
   else if (test == QUICK_END) pending_request=QUICK_QUIT;
@@ -357,6 +365,13 @@ void stop_input_thread(void) { assert(streaming && playback_ended); worker = fal
 void metrics_start(int overlay, int logs, int w, int h, int fps, int bitrate, int packet) {
   assert(!metrics && !worker && !relay);
   playback_ended = false;
+  if (test<=TUNE_INCOMPLETE) {
+    const int rates[]={3000,3500,5000};
+    assert(!logs && overlay==2 && w==854 && h==480 && fps==60 && starts<3 && bitrate==rates[starts]);
+    fake_result=(TrialResult){.width=w,.height=h,.fps=fps,.bitrate=bitrate,
+        .frames=3599,.duration_us=test==TUNE_INCOMPLETE ? 0 : TRIAL_US,.audio_blocks=100,
+        .have_audio_queue=true,.have_display_queue=true,.p95_us=17200,.worst_us=20000};
+  }
   metrics = true;
 }
 void metrics_end_playback(void) {
@@ -477,6 +492,16 @@ static void switch_sessions(void) {
 
 int main(void) {
   owner = pthread_self();
+  run(TUNE_OK,"c<+AXcsdtcsdtcsdtA","autostream=false\nquitappafter=true\n",STATE_DISCONNECTED);
+  assert(starts==3 && !quits && !menu_tuning() && lists==3);
+  run(TUNE_CANCEL,"c<+AXcsdtB","autostream=false\nquitappafter=true\n",STATE_DISCONNECTED);
+  assert(starts==1 && !quits && !menu_tuning());
+  run(TUNE_ID,"c<+AXcB","autostream=false\n",STATE_DISCONNECTED);
+  assert(!starts && !quits && !menu_tuning());
+  run(TUNE_RENAME,"c<+AXcsdtcsB","autostream=false\n",STATE_DISCONNECTED);
+  assert(starts==1 && !quits && !menu_tuning());
+  run(TUNE_INCOMPLETE,"c<+AXcsdtB","autostream=false\n",STATE_DISCONNECTED);
+  assert(starts==1 && !quits && !menu_tuning());
   run(SAFE_BOOT, "B.", "audio_ax=true\n", STATE_DISCONNECTED);
   assert(!searches && !statuses && !starts && !autostream);
   run(NO_IP, ".", NULL, STATE_DISCONNECTED);

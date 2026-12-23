@@ -13,6 +13,10 @@ void menu_open_hosts(PCONFIGURATION config);
 bool menu_take_endpoint(const char *address, char out[16]);
 void menu_close(void);
 void menu_free_apps(PAPP_LIST apps);
+bool menu_tuning(void);
+bool menu_tune_host(PSERVER_DATA server);
+int menu_tune_desktop(GS_CLIENT client,PSERVER_DATA server);
+void menu_tune_return(PCONFIGURATION config,bool complete);
 
 // A launch belongs to one menu action. It never replaces the saved desktop.
 typedef struct {
