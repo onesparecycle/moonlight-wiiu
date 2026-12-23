@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+static void lab_flows(void)
+{
+    CONFIGURATION old=c;
+    int pad=disable_gamepad, radius=pointer_slop, was_dirty=unsaved;
+    bool old_swap=swap_buttons;
+    mouse_modes old_mouse=mouse_mode;
+    int old_auto=autostream;
+    menu_close(); state=STATE_DISCONNECTED;
+    c=(CONFIGURATION){.app=strdup("Desktop"),.address=strdup("192.168.1.25"),.host_count=1};
+    strcpy(c.hosts[0],c.address);
+    c.stream.width=854;c.stream.height=480;c.stream.fps=60;c.stream.audioConfiguration=AUDIO_CONFIGURATION_STEREO;
+    c.input_poll_ms=8;c.audio_samples=1024;c.audio_queue_ms=60;
+    disable_gamepad=0;pointer_slop=0;mouse_mode=MOUSE_MODE_RELATIVE;
+    KEY(PLUS); tap(120,49); assert(page==LAB && lab==F_LATEST);
+    CONFIGURATION original=c;
+    for(int i=0;i<F_COUNT;i++) {
+        assert(lab==i && visible(lab_fields[i].title));
+        int before=*lab_fields[i].value;
+        KEY(RIGHT);assert(*lab_fields[i].value!=before);
+        KEY(LEFT);
+        KEY(DOWN);
+    }
+    assert(!lab);
+    KEY(B);assert(page==HOME && !memcmp(&c,&original,sizeof c) && !pointer_slop);
+    KEY(PLUS); KEY(X); KEY(RIGHT); KEY(DOWN); KEY(RIGHT);
+    assert(lab_note(lab).fix && draft.latest_frame && draft.display_age_ms);
+    shot("39-age"); KEY(Y); assert(lab_confirm); KEY(B);assert(draft.latest_frame);
+    KEY(Y);KEY(X); assert(!draft.latest_frame && !lab_confirm);
+    KEY(R);KEY(RIGHT);KEY(UP); KEY(RIGHT);assert(draft.audio_ax && lab_note(F_AX).fix);
+    KEY(Y);shot("39-ax");KEY(X); assert(!draft_channels && draft.audio_ax);
+    KEY(R);KEY(DOWN);KEY(RIGHT);KEY(RIGHT);
+    assert(draft.input_poll_ms==16);
+    KEY(RIGHT);KEY(UP);KEY(RIGHT);assert(lab_note(lab).fix);
+    KEY(Y);KEY(X);assert(draft.input_poll_ms==8);
+    draft_route=3;draft_disabled=1;
+    KEY(A); assert(page==LAB && lab==F_ROUTE && lab_note(lab).blocked);
+    shot("39-block");KEY(Y);KEY(X); assert(!draft_disabled);
+    draft.stream.streamingRemotely=STREAM_CFG_REMOTE;
+    KEY(PLUS); assert(page==LAB && lab==F_ROUTE);
+    KEY(Y); KEY(X); assert(!draft_route);
+    tap(160,177);assert(lab==F_ADAPT);
+    KEY(R);KEY(DOWN);tap(1120,218);assert(draft_slop==1 && lab_note(lab).fix);
+    KEY(Y);KEY(X);assert(draft_touch==MOUSE_MODE_ABSOLUTE);
+    KEY(A); assert(page==HOME && c.audio_ax && !c.dsu && pointer_slop==1 && c.adaptive_poll);
+    KEY(PLUS);KEY(X);draft_protocol=HOST_STEAM;
+    for(int i=0;i<F_COUNT;i++){ assert(lab==i); KEY(DOWN); }
+    KEY(A);assert(page==LAB && lab==F_NET);
+    KEY(Y);KEY(X);KEY(A);assert(config_host_protocol(&c)==HOST_STEAM && state==STATE_DISCONNECTED);
+    free(c.address);free(c.app);c=old;disable_gamepad=pad;pointer_slop=radius;
+    swap_buttons=old_swap;autostream=old_auto;mouse_mode=old_mouse;
+    unsaved=was_dirty;menu_close();
+}

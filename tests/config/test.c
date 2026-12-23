@@ -251,5 +251,13 @@ int main(int argc, char **argv) {
   assert(!config_save_ui(&c) && config_commit_recovery(&c) && !c.recovery);
   assert(config_recall(&c,RESTORE_BACKUP) && !strcmp(c.app,"Bad"));
   clear(&c);
+  write_config("address=192.168.9.4\naddress=192.168.9.8\napp=Custom\nbitrate=4200\n");
+  config_parse(0,NULL,&c);
+  assert(config_set_protocol(&c,HOST_STEAM) && c.profiles.sectioned);
+  c.stream.bitrate=2700;assert(config_save_ui(&c));clear(&c);
+  config_parse(0,NULL,&c);
+  assert(!c.warnings && config_host_protocol(&c)==HOST_STEAM && c.stream.bitrate==2700);
+  assert(config_select_host(&c,1) && config_host_protocol(&c)==HOST_SUNSHINE);
+  assert(c.stream.bitrate==4200 && !strcmp(c.app,"Custom"));clear(&c);
   puts("Config round trip, validation, host profiles, presets and recovery passed.");
 }

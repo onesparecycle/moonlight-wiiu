@@ -126,6 +126,7 @@ static void tap_footer(uint32_t button) {
 #include "shelf_flows.h"
 #include "report_flows.h"
 #include "help_flows.h"
+#include "lab_flows.h"
 
 int main(int argc,char **argv) {
     previews=argv[1][0]!=0;
@@ -207,6 +208,7 @@ int main(int argc,char **argv) {
     state=STATE_DISCONNECTED; KEY(ZR); assert(state==STATE_CONNECTING);
     saved_profile_flow();
     computer_flows();
+    lab_flows();
     help_flows();
     menu_close(); state=STATE_DISCONNECTED;
     KEY(STICK_R); tap_footer(VPAD_BUTTON_Y);

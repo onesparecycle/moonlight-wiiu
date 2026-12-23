@@ -28,7 +28,7 @@
 #define WARNING UI_WARNING
 #define EDGE UI_EDGE
 
-static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, GAME_SHELF, SWITCH_GAMES, SWITCH_SETUP, COMPUTERS, ABOUT, CREDITS, REPORT, HELP, PAD_TEST, RECOVERY, DOCTOR } page;
+static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, GAME_SHELF, SWITCH_GAMES, SWITCH_SETUP, COMPUTERS, ABOUT, CREDITS, REPORT, HELP, PAD_TEST, RECOVERY, DOCTOR, LAB } page;
 static Bonjour browser;
 static PcList computers;
 static bool refresh, searched, adding_host;
@@ -742,6 +742,8 @@ static struct option options[] = {
     {"Auto-start", "Start streaming on launch if the selected host is paired.", &draft_auto, binary, 2, "", onoff}
 };
 
+#include "lab_view.h"
+
 static void focus_row(int y, bool active)
 {
     ui_face(ui_rect(62,y,1156,62),18,active ? UI_SELECTED : UI_NORMAL);
@@ -762,6 +764,7 @@ static void draw_options(void)
         "Experimental motion over DSU. Use only on a trusted LAN. Direct input is off."
     };
     header(pages[row / 6]);
+    ui_action(ui_rect(62,17,260,54),UI_NORMAL,23,"X","Feature lab");
     ui_action(ui_rect(946,17,272,54),UI_NORMAL,23,"Y","Recovery");
     for (int i = 0; i < 6; i++) {
         int n = (row / 6) * 6 + i;
@@ -794,9 +797,22 @@ static void draw_options(void)
 
 static void options_input(PCONFIGURATION c, uint32_t buttons)
 {
-    if (buttons & VPAD_BUTTON_Y) menu_open_recovery();
+    if (buttons & VPAD_BUTTON_X) page=LAB;
+    else if (buttons & VPAD_BUTTON_Y) menu_open_recovery();
     else if (buttons & VPAD_BUTTON_B) page = HOME;
     else if (buttons & (VPAD_BUTTON_A | VPAD_BUTTON_PLUS)) {
+        int blocker=lab_blocker();
+        if (blocker>=0) { lab=blocker; page=LAB; return; }
+        if (!config_set_protocol(&draft,draft_protocol)) {
+            page=HOME;
+            notice("Cannot change protocol. Check the selected computer.",true);
+            return;
+        }
+        if (config_host_protocol(c)!=draft_protocol) state=STATE_DISCONNECTED;
+        draft.stream.audioConfiguration=channels[draft_channels];
+        draft.quitappafter=draft_quit;
+        disable_gamepad=draft_disabled;
+        pointer_slop=draft_slop;
         draft.viewonly = draft_route == 1;
         draft.dsu = draft_route >= 2;
         draft.dsu_motion = draft_route == 3;
@@ -1313,6 +1329,7 @@ static void draw_help(PCONFIGURATION c)
 static void open_settings(PCONFIGURATION c,int start_row)
 {
     draft = *c;
+    lab_begin(c);
     draft_route = c->viewonly ? 1 : !c->dsu ? 0 : c->dsu_motion ? 3 : 2;
     draft_audio = draft.localaudio;
     draft_touch = mouse_mode;
@@ -1549,6 +1566,8 @@ static uint32_t touch_input(PCONFIGURATION c, PSERVER_DATA server, int x, int y)
     }
     if ((page==HOME || page==COMPUTERS) && ui_hit(help_button(page==COMPUTERS),x,y))
         return VPAD_BUTTON_STICK_R;
+    if (page==LAB) return lab_tap(x,y);
+    if (page==OPTIONS && inside(x,y,62,17,260,54)) return VPAD_BUTTON_X;
     if (page==DOCTOR && action_touch(x,y,5,&doctor_row)) return 0;
     if (page==RECOVERY && action_touch(x,y,5,&rescue_row)) {
         rescue_message=NULL;
@@ -1631,6 +1650,7 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
                 (page==COMPUTERS && (buttons & VPAD_BUTTON_ZR)) ||
                 (page==ABOUT && (buttons & VPAD_BUTTON_X))) open_help(c,server);
             else switch (page) {
+                case LAB: lab_input(c,buttons); break;
                 case DOCTOR: doctor_input(buttons); break;
                 case RECOVERY: recovery_input(c,buttons); break;
                 case HELP: help_input(c,buttons); break;
@@ -1667,6 +1687,7 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
     }
     if (dirty) {
         switch (page) {
+            case LAB: lab_draw(); break;
             case DOCTOR: doctor_draw(c,server); break;
             case RECOVERY: recovery_draw(c); break;
             case HELP: draw_help(c); break;

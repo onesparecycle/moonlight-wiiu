@@ -119,3 +119,4 @@ void config_safe_start(PCONFIGURATION config);
 bool config_recall(PCONFIGURATION config, enum restore_source source);
 bool config_commit_recovery(PCONFIGURATION config);
 bool config_mark_good(PCONFIGURATION config);
+bool config_set_protocol(PCONFIGURATION config, enum host_protocol protocol);

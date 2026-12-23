@@ -292,6 +292,23 @@ static void capture_profile(PCONFIGURATION c) {
     strcpy(host->app, c->app);
 }
 
+// Do this on Apply only. Preserve the flat profile as general defaults
+// when the first per-host protocol edit requires sectioned storage.
+bool config_set_protocol(PCONFIGURATION c, enum host_protocol protocol) {
+  if (config_host_protocol(c)==protocol) return true;
+  if (!c->address || c->host_index<0 || c->host_index>=c->host_count ||
+      c->host_count>MAX_HOSTS || !text_ok(c->app,sizeof c->profiles.app) ||
+      (protocol!=HOST_SUNSHINE && protocol!=HOST_STEAM)) return false;
+  if (!c->profiles.sectioned) {
+    c->profiles.sectioned=true;
+    strcpy(c->profiles.app,c->app);
+    read_options(c,c->profiles.general.values);
+    c->profiles.general.mask=UINT32_MAX;
+  }
+  c->profiles.hosts[c->host_index].protocol=protocol;
+  return true;
+}
+
 bool config_select_host(PCONFIGURATION c, int index) {
   if (index < 0 || index >= c->host_count) return false;
   char *address = strdup(c->hosts[index]);

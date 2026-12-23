@@ -67,7 +67,7 @@ static void first_run(void) {
 
 static void settings(void) {
     CONFIGURATION initial=c;
-    KEY(PLUS); KEY(X); assert(row==0);
+    KEY(PLUS); KEY(X); assert(page==LAB); KEY(X); assert(page==OPTIONS && row==0);
     KEY(L); assert(row==12);
     KEY(R); KEY(UP); assert(row==17); KEY(DOWN);
     for (int n=0;n<COUNT(options);n++) {
