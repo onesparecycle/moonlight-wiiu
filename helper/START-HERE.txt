@@ -1,0 +1,27 @@
+WarpU Setup · RC3.5
+
+RU
+Распакуйте архив на компьютере, с которого будете играть. На Mac откройте
+WarpU Setup.app, в Windows запустите WarpU-Setup.exe от обычного пользователя.
+В браузере откроется локальный мастер. Переключатель EN/RU находится сверху.
+Если нужен другой язык, выберите его до установки. Инструкции на английском
+в helper/README.md. Для ручной установки откройте server/macos.md или
+server/windows.md. Мастер работает с Sunshine. Для Steam нужен отдельный путь.
+
+Сборка для испытаний без сертификата издателя. Защита ОС может остановить
+запуск. Проверьте происхождение файла, оставьте защиту включённой. При блокировке
+используйте ручную установку. Для загрузки нужен интернет. Мастер сверяет
+контрольные суммы, открывает установщики и показывает настройки. Системные
+разрешения и активацию виртуального геймпада подтверждает пользователь.
+Пароль и код сопряжения вводите только в Sunshine. Для отката восстановите
+копию sunshine.conf.warpu-*.bak с остановленным сервером.
+
+EN
+Extract the archive on your gaming computer. Open WarpU Setup.app on Apple
+silicon macOS 15+ or WarpU-Setup.exe on Windows x64 as a normal user.
+Use the local browser wizard. Select EN/RU before starting. This test build
+has no publisher certificate. Keep platform protections enabled. If blocked,
+use the manual instructions in server/macos.md or server/windows.md.
+Sunshine downloads require internet. Check native installer prompts and
+review driver licensing before installation. Only Sunshine needs a login or
+pairing PIN. See helper/README.md for installation and rollback details.
