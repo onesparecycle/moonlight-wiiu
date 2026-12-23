@@ -48,12 +48,12 @@ label{display:grid;gap:.2rem}input,select{font:inherit;padding:.35rem}.count{mar
 a{color:LinkText}tr[hidden]{display:none}.note{font-size:.92rem;color:GrayText}
 </style></head><body>
 <h1>Donor review register</h1>
-<p>294 public tracker items mapped to earlier review notes or supplemental decisions. The table uses public item numbers and review actions. It omits tracker titles and identities. Links open public issue or pull request pages.</p>
+<p>295 public tracker items mapped to earlier review notes or supplemental decisions. The table uses public item numbers and review actions. It omits tracker titles and identities. Links open public issue or pull request pages.</p>
 <section class="scope"><h2>Historical RC1 dispositions</h2><p>Each row records the prior RC1 decision or a proposed verification step. Physical checks remain open unless supported by measurements. The previous note file is shown in the action text where available.</p></section>
 <section class="scope"><h2>RC2 changes</h2><p>RC2 adds stall-inclusive playback analysis with per-window rates, effective FPS, frame interval tails, gap counts and offline graphs. Steam audio draining now runs independently of video submission, with lifecycle tests for video stalls and worker startup failure.</p></section>
 <section class="scope"><h2>RC3 candidate</h2><p>RC3 includes touch and button navigation, per-host presets, an app grid with local artwork, Wake on LAN and in-stream controls. Host tests passed. Physical validation is pending.</p></section>
-<section class="scope"><h2>RC4 deferred</h2><p>Planned interoperability checks include stock Steam pairing and playback, validated DSU battery and charge reporting, and any receiver-gated rumble. Validate Wii U battery values independently before adopting any Toffee-specific mapping. Toffee-side rumble needs a Lichii sender change. Do not copy Toffee-specific audio workarounds into the Wii U path without evidence.</p>
-<p class="note">The 22 December 2026 snapshot covers 91 Moonlight, 202 Lichii and one Steam Link item. Moonlight #61 has no retrievable public record. The earlier comment-count check found one unavailable comment each for Moonlight #60 and #64. Their contents remain unknown.</p></section>
+<section class="scope"><h2>RC4 deferred</h2><p>Planned interoperability checks include stock Steam pairing and playback, validated DSU battery and charge reporting, and any receiver-gated rumble. Validate Wii U battery values independently before adopting any Toffee-specific mapping. LW #203 describes vibration on a Toffee fork with the proposed Lichii sender. RC3.4 counts motor queries without answering them. Do not copy Toffee-specific audio workarounds into the Wii U path without evidence.</p>
+<p class="note">The 23 December 2026 snapshot covers 91 Moonlight, 203 Lichii and one Steam Link item. Moonlight #61 has no retrievable public record. The public comment-count check found one unavailable comment each for Moonlight #60 and #64. Their contents remain unknown.</p></section>
 <div class="filters" role="group" aria-label="Filter donor items">
 <label>Search<input id="q" type="search" placeholder="Item, action, state…" autocomplete="off"></label>
 <label>Repository<select id="repo"><option value="">All</option><option value="MW">MW · Moonlight Wii U</option><option value="LW">LW · Lichii</option><option value="SL">SL · Steam Link</option></select></label>
@@ -74,9 +74,12 @@ for(const control of [q,repo,kind,state])control.addEventListener('input',update
 
 
 def selftest(rows):
-    assert len(rows) == 294
+    assert len(rows) == 295
     output = render(rows)
-    assert output.count('<tr class="item"') == 294
+    assert output.count('<tr class="item"') == 295
+    assert "Mendeln00/lichii-wiiu-gamepad/pull/203" in output
+    assert sum(r[2] == "PR" for r in rows) == 134
+    assert sum(r[3] == "merged" for r in rows) == 122
     assert "Moonlight #61" in output and "Moonlight #60 and #64" in output
     assert "RC2 changes" in output and "RC3 candidate" in output and "RC4 deferred" in output
     assert "target=\"_blank\" rel=\"noopener noreferrer\"" in output

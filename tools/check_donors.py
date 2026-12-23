@@ -89,12 +89,13 @@ def rows_from(index_path):
         seen.add(key)
         note = notes.get(key)
         if source == "supplemental":
-            if code == "LW" and number in (201, 202):
-                disposition = (
-                    "Research on battery, charging, power, headset and volume in a Toffee fork. For RC4 verify VPAD values independently before mapping them into DSU."
-                    if number == 201 else
-                    "Hardware test on that fork confirmed signals and test vibration. Return rumble from games still requires a Lichii sender. Keep it disabled until both ends support it."
-                )
+            supplemental = {
+                201: "Research on battery, charging, power, headset and volume in a Toffee fork. For RC4 verify VPAD values independently before mapping them into DSU.",
+                202: "Hardware tests on the Toffee fork confirmed signals and test vibration. Use separate Wii U checks for battery and feedback.",
+                203: "Game vibration was measured with the Toffee fork and proposed Lichii sender. Count valid motor queries separately, send no reply and verify that the input lease is unchanged."
+            }
+            if code == "LW" and kind == "PR" and number in supplemental:
+                disposition = supplemental[number]
             else:
                 raise ValueError(f"no prior review mapping for {code} #{number}")
         elif not note:
@@ -106,11 +107,11 @@ def rows_from(index_path):
                 raise ValueError(f"wrong source note for {code} #{number}: {note['file']}")
             disposition = note["disposition"]
             if code == "LW" and number == 83:
-                disposition += (" New comment review: Toffee fork hardware checks confirmed DSU battery/charge and power/headphone/volume; test rumble after the sender change. Preserve Wii U battery mapping for RC4 pending independent validation.")
+                disposition += (" Later comments report battery, charge and vibration tests on a Toffee fork. See LW #203 for the proposed Lichii sender. Keep Wii U motor output disabled on DSU.")
         output.append((code, number, kind, record.get("state", ""), updated, source, disposition))
-    if len(output) != 294:
-        raise ValueError(f"expected 294 refreshed records, found {len(output)}")
-    expected_counts = {"MW": 91, "LW": 202, "SL": 1}
+    if len(output) != 295:
+        raise ValueError(f"expected 295 refreshed records, found {len(output)}")
+    expected_counts = {"MW": 91, "LW": 203, "SL": 1}
     actual_counts = {code: sum(r[0] == code for r in output) for code in expected_counts}
     if actual_counts != expected_counts:
         raise ValueError(f"repository counts mismatch: {actual_counts}")
@@ -120,13 +121,27 @@ def rows_from(index_path):
 
 
 def make_ledger(rows):
-    lines = ["# Donor review register", "", "Snapshot refreshed 22 December 2026. This register maps every indexed public item to the earlier review note and its RC disposition or test plan. It stores only item numbers, type, state, update date and concise review actions; it does not reproduce tracker bodies, comments, logs or personal identifiers.", "", "| Code | Item | Type | Indexed state | Updated | Previous review mapping and RC action |", "|---|---:|---|---|---|---|"]
+    lines = [
+        "# Donor review register", "",
+        "Snapshot refreshed 23 December 2026. Each public item maps to a prior review note or supplemental decision. "
+        "Only item numbers, type, state, date and review actions appear here. See [RC3.4 tracker changes](donor-rc34.md) for the comparison and its limits.", "",
+        "| Code | Item | Type | Indexed state | Updated | Previous review mapping and RC action |",
+        "|---|---:|---|---|---|---|",
+    ]
     for code, number, kind, state, updated, source, disposition in rows:
         # Item IDs are public tracker numbers. Avoid storing titles and URLs in the ledger.
         escaped = disposition.replace("|", "&#124;")
         reference = "supplemental review" if source == "supplemental" else f"[{source}]({source})"
         lines.append(f"| {code} | #{number} | {kind} | {state} | {updated} | {reference} — {escaped} |")
-    lines += ["", "## Coverage and limitations", "", "The refreshed index contains 91 Moonlight Wii U items, 202 Lichii items and one Steam Link report: 294 records total. Lichii #201 and #202 are supplemental review notes added after the earlier 1–200 tables. Moonlight #61 is absent: the earlier review found no retrievable public record, so its title, state and contents remain unknown. The earlier comment-count check also found one unavailable comment each for Moonlight #60 and #64; those comment contents remain unknown. Counts describe the reviewed public tracker snapshot and are not a claim that every line of donor code was audited.", "", "The Lichii #83 comment update was reviewed separately. Toffee fork observations are firmware-specific; RC4 keeps Wii U battery mapping until independent validation. Toffee battery/charge and power/headphone/volume tests succeeded; rumble still needs a Lichii sender change. These results do not establish Wii U behavior.", "", "Codes: MW = GaryOderNichts/moonlight-wiiu; LW = Mendeln00/lichii-wiiu-gamepad; SL = JoaoGabrielSantosFranco/steamlink-muos.", ""]
+    lines += [
+        "", "## Coverage and limitations", "",
+        "The refreshed index contains 91 Moonlight Wii U items, 203 Lichii items and one Steam Link report for 295 records total. "
+        "Lichii #201 through #203 supplement the earlier 1–200 tables. Moonlight #61 still has no public record. "
+        "The public lists for Moonlight #60 and #64 still contain one fewer comment apiece than the counters report. The missing content is unknown.", "",
+        "The Lichii #83 comment update and #203 describe a Toffee fork. RC4 keeps Wii U battery mapping until independent validation. "
+        "The proposed Lichii sender and the Toffee receiver have separate requirements. WarpU counts motor queries without advertising or activating a motor.", "",
+        "MW = GaryOderNichts/moonlight-wiiu · LW = Mendeln00/lichii-wiiu-gamepad · SL = JoaoGabrielSantosFranco/steamlink-muos.", "",
+    ]
     return "\n".join(lines)
 
 
@@ -151,7 +166,7 @@ def check_ledger(rows, text):
     if set(seen) != set(expected):
         missing = sorted(set(expected) - set(seen))
         raise ValueError(f"ledger is missing {len(missing)} item(s): {missing[:5]}")
-    for phrase in ("294 records total", "Moonlight #61", "Moonlight #60 and #64", "RC4 keeps Wii U battery mapping", "Lichii #83 comment update"):
+    for phrase in ("295 records total", "Moonlight #61", "Moonlight #60 and #64", "RC4 keeps Wii U battery mapping", "Lichii #83 comment update"):
         if phrase not in text:
             raise ValueError(f"ledger limitation missing: {phrase}")
 
@@ -169,7 +184,7 @@ def main():
     except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
         print(f"donor ledger check failed: {error}", file=sys.stderr)
         return 1
-    print(f"donor ledger OK: {len(rows)} records across MW 91, LW 202, SL 1")
+    print(f"donor ledger OK: {len(rows)} records across MW 91, LW 203, SL 1")
     return 0
 
 

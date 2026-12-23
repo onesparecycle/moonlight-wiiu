@@ -1,12 +1,12 @@
 # Donor review register
 
-Snapshot refreshed 22 December 2026. This register maps every indexed public item to the earlier review note and its RC disposition or test plan. It stores only item numbers, type, state, update date and concise review actions; it does not reproduce tracker bodies, comments, logs or personal identifiers.
+Snapshot refreshed 23 December 2026. Each public item maps to a prior review note or supplemental decision. Only item numbers, type, state, date and review actions appear here. See [RC3.4 tracker changes](donor-rc34.md) for the comparison and its limits.
 
 | Code | Item | Type | Indexed state | Updated | Previous review mapping and RC action |
 |---|---:|---|---|---|---|
-| LW | #1 | PR | closed | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Donor CI maintenance. Build and verify the RC1 WUHB and RPX with this repository's toolchain and workflow. |
-| LW | #2 | PR | closed | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Donor CI maintenance. Verify that the RC1 package can be retrieved and unpacked with its example configuration. |
-| LW | #3 | PR | closed | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Donor documentation tooling. Validate RC1 Markdown and links with this repository's tools. |
+| LW | #1 | PR | merged | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Donor CI maintenance. Build and verify the RC1 WUHB and RPX with this repository's toolchain and workflow. |
+| LW | #2 | PR | merged | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Donor CI maintenance. Verify that the RC1 package can be retrieved and unpacked with its example configuration. |
+| LW | #3 | PR | merged | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Donor documentation tooling. Validate RC1 Markdown and links with this repository's tools. |
 | LW | #4 | issue | closed | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Use Sunshine reachability, pairing, the selected route and DSU telemetry to diagnose RC1 setup. |
 | LW | #5 | issue | closed | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Use this repository's release checks for build, tests and packaging. |
 | LW | #6 | issue | closed | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Apollo administration stays host-side. Test that DSU-only suppresses Moonlight mouse, touch and controller input. |
@@ -29,42 +29,42 @@ Snapshot refreshed 22 December 2026. This register maps every indexed public ite
 | LW | #23 | issue | closed | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Direct radio pairing does not transfer to RC1. Verify Sunshine's displayed PIN and retained pairing through a client restart. |
 | LW | #24 | issue | open | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Keep the audit as provenance for RC1 and retain the independent protocol and route test evidence for any future proposal. |
 | LW | #25 | issue | closed | 2026-12-10 | [lichii-001-100.md](lichii-001-100.md) — Document the RC1-specific bounds and build 457 touch floor. Verify a game receives actual touchscreen interaction. |
-| LW | #26 | PR | closed | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Apollo config editing stays host-side. RC1 verification covers its own config reload, route persistence and packaging. |
+| LW | #26 | PR | merged | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Apollo config editing stays host-side. RC1 verification covers its own config reload, route persistence and packaging. |
 | LW | #27 | issue | closed | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Keep the RC1 input option names and defaults consistent across the config parser, menu and example. |
-| LW | #28 | PR | closed | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Project governance item. Use RC1's own contribution and attribution conventions. |
-| LW | #29 | PR | closed | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Use the donor's DSU observations as reference for RC1. Direct-mode performance measures a different transport. |
+| LW | #28 | PR | merged | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Project governance item. Use RC1's own contribution and attribution conventions. |
+| LW | #29 | PR | merged | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Use the donor's DSU observations as reference for RC1. Direct-mode performance measures a different transport. |
 | LW | #30 | issue | closed | 2026-12-10 | [lichii-001-100.md](lichii-001-100.md) — Test RC1 suspend, reconnect and input recovery on the console. The donor result covers its own direct bridge. |
 | LW | #31 | issue | closed | 2026-12-10 | [lichii-001-100.md](lichii-001-100.md) — Use separate native-stream, DSU-input and physical gyro checks on Wii U. Exercise stick centering and full travel in a game. |
 | LW | #32 | issue | closed | 2026-12-05 | [lichii-001-100.md](lichii-001-100.md) — Direct radio hardware and Barista remain outside Wii U RC1. |
 | LW | #33 | issue | closed | 2026-12-05 | [lichii-001-100.md](lichii-001-100.md) — Use Sunshine on the host and the Wii U as the RC1 endpoint. Keep host and client requirements explicit in setup. |
-| LW | #34 | PR | closed | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Donor maintenance automation. No Wii U runtime action. |
-| LW | #35 | PR | closed | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Test RC1's Wii U address and touch bounds in a separate emulator profile with pad 0 selected. |
-| LW | #36 | PR | closed | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Treat capture isolation as a host test. Check both the stream output and the Windows default endpoint before and after the session. |
-| LW | #37 | PR | closed | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — With a custom Sunshine endpoint, check host capture selection and recovery when the endpoint becomes unavailable. |
-| LW | #38 | PR | closed | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Use distinct game and desktop sounds to verify actual routing. Check the endpoint meter if the application mixer is ambiguous. |
-| LW | #39 | PR | closed | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — If RC1 plays unexpected audio or silence, verify the launched Lichii profile and per-game endpoint before diagnosing Wii U decode. |
-| LW | #40 | PR | closed | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Host-side refactor. Use RC1's configuration tests for its own parser and effective values. |
-| LW | #41 | PR | closed | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — For RC1, use named Sunshine apps and check that reconnect resumes the selected app correctly. |
-| LW | #42 | PR | closed | 2026-11-26 | [lichii-001-100.md](lichii-001-100.md) — A muted capture can originate on the host. Compare game volume and endpoint output before changing Wii U audio handling. |
+| LW | #34 | PR | merged | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Donor maintenance automation. No Wii U runtime action. |
+| LW | #35 | PR | merged | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Test RC1's Wii U address and touch bounds in a separate emulator profile with pad 0 selected. |
+| LW | #36 | PR | merged | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Treat capture isolation as a host test. Check both the stream output and the Windows default endpoint before and after the session. |
+| LW | #37 | PR | merged | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — With a custom Sunshine endpoint, check host capture selection and recovery when the endpoint becomes unavailable. |
+| LW | #38 | PR | merged | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Use distinct game and desktop sounds to verify actual routing. Check the endpoint meter if the application mixer is ambiguous. |
+| LW | #39 | PR | merged | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — If RC1 plays unexpected audio or silence, verify the launched Lichii profile and per-game endpoint before diagnosing Wii U decode. |
+| LW | #40 | PR | merged | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — Host-side refactor. Use RC1's configuration tests for its own parser and effective values. |
+| LW | #41 | PR | merged | 2026-11-25 | [lichii-001-100.md](lichii-001-100.md) — For RC1, use named Sunshine apps and check that reconnect resumes the selected app correctly. |
+| LW | #42 | PR | merged | 2026-11-26 | [lichii-001-100.md](lichii-001-100.md) — A muted capture can originate on the host. Compare game volume and endpoint output before changing Wii U audio handling. |
 | LW | #43 | issue | closed | 2026-11-26 | [lichii-001-100.md](lichii-001-100.md) — Windows driver research stays outside the WUHB. Check whether ordinary Sunshine audio is working before testing custom endpoints. |
 | LW | #44 | issue | closed | 2026-11-26 | [lichii-001-100.md](lichii-001-100.md) — An endpoint-level check can isolate a Sunshine routing problem from an RC1 audio-output problem. |
 | LW | #45 | issue | closed | 2026-11-27 | [lichii-001-100.md](lichii-001-100.md) — Treat independently installed endpoint behavior as a host variable. Run an audible–silent–audible playback check if using that endpoint. |
 | LW | #46 | issue | closed | 2026-12-09 | [lichii-001-100.md](lichii-001-100.md) — Keep RC1 packaging independent of donor driver redistribution. |
 | LW | #47 | issue | closed | 2026-12-14 | [lichii-001-100.md](lichii-001-100.md) — Keep endpoint management with the host. Verify an optional custom endpoint still routes after reconnect or reboot. |
-| LW | #48 | PR | closed | 2026-11-26 | [lichii-001-100.md](lichii-001-100.md) — Use the standalone Wii U package without bundling Windows audio drivers. |
-| LW | #49 | PR | closed | 2026-11-26 | [lichii-001-100.md](lichii-001-100.md) — For host troubleshooting, compare an endpoint capture with RC1 playback and session counters. |
-| LW | #50 | PR | closed | 2026-11-27 | [lichii-001-100.md](lichii-001-100.md) — Test sustained silence followed by resumed audio if evaluating a host capture endpoint with similar behavior. |
-| LW | #51 | PR | closed | 2026-11-27 | [lichii-001-100.md](lichii-001-100.md) — Donor README maintenance. Preserve RC1's own project identification and notices in distribution. |
+| LW | #48 | PR | merged | 2026-11-26 | [lichii-001-100.md](lichii-001-100.md) — Use the standalone Wii U package without bundling Windows audio drivers. |
+| LW | #49 | PR | merged | 2026-11-26 | [lichii-001-100.md](lichii-001-100.md) — For host troubleshooting, compare an endpoint capture with RC1 playback and session counters. |
+| LW | #50 | PR | merged | 2026-11-27 | [lichii-001-100.md](lichii-001-100.md) — Test sustained silence followed by resumed audio if evaluating a host capture endpoint with similar behavior. |
+| LW | #51 | PR | merged | 2026-11-27 | [lichii-001-100.md](lichii-001-100.md) — Donor README maintenance. Preserve RC1's own project identification and notices in distribution. |
 | LW | #52 | issue | closed | 2026-11-27 | [lichii-001-100.md](lichii-001-100.md) — Verify player 1 is assigned to UDP pad 0 and respond to physical inputs before testing in-game behavior. |
 | LW | #53 | issue | closed | 2026-11-28 | [lichii-001-100.md](lichii-001-100.md) — Exercise HOME in DSU-only and regular Moonlight routes on a Windows host. Distinguish an emulator action from the Windows overlay. |
-| LW | #54 | PR | closed | 2026-11-27 | [lichii-001-100.md](lichii-001-100.md) — Use a distinct emulator input profile and check all physical controls end to end using the RC1 pad. |
+| LW | #54 | PR | merged | 2026-11-27 | [lichii-001-100.md](lichii-001-100.md) — Use a distinct emulator input profile and check all physical controls end to end using the RC1 pad. |
 | LW | #55 | issue | closed | 2026-11-27 | [lichii-001-100.md](lichii-001-100.md) — For parallel local play, launch a separate emulator profile through the Sunshine app and verify its intended save and controller behavior. |
-| LW | #56 | PR | closed | 2026-11-27 | [lichii-001-100.md](lichii-001-100.md) — Treat the launch arguments and config as Sunshine host setup. Verify which emulator profile the selected app uses. |
+| LW | #56 | PR | merged | 2026-11-27 | [lichii-001-100.md](lichii-001-100.md) — Treat the launch arguments and config as Sunshine host setup. Verify which emulator profile the selected app uses. |
 | LW | #57 | issue | closed | 2026-11-29 | [lichii-001-100.md](lichii-001-100.md) — Check host profile isolation and microphone defaults if the streamed emulator offers microphone input. |
 | LW | #58 | issue | closed | 2026-11-30 | [lichii-001-100.md](lichii-001-100.md) — An existing Sunshine app entry may still launch the desktop emulator profile. Verify the actual executable and arguments. |
 | LW | #59 | issue | open | 2026-12-15 | [lichii-001-100.md](lichii-001-100.md) — Treat a reproducible Lichii keyboard hang as a host-emulator issue. Test gyro separately and avoid promising a firmware-keyboard fix. |
 | LW | #60 | issue | closed | 2026-11-27 | [lichii-001-100.md](lichii-001-100.md) — Use wire tests and the emulator preview for diagnosis, then test each input class in an actual game. |
-| LW | #61 | PR | closed | 2026-11-27 | [lichii-001-100.md](lichii-001-100.md) — Use RC1's wire, pad and UDP tests for local coverage and an emulator session for end-to-end verification. |
+| LW | #61 | PR | merged | 2026-11-27 | [lichii-001-100.md](lichii-001-100.md) — Use RC1's wire, pad and UDP tests for local coverage and an emulator session for end-to-end verification. |
 | LW | #62 | issue | closed | 2026-12-02 | [lichii-001-100.md](lichii-001-100.md) — Require build 457 or later for Lichii touch and test a handheld game with DSU as the first server and pad 0 selected. |
 | LW | #63 | PR | merged | 2026-11-27 | [lichii-001-100.md](lichii-001-100.md) — Differentiate calibration from game delivery in RC1 troubleshooting. Check the emulator build before changing coordinate settings. |
 | LW | #64 | PR | merged | 2026-11-28 | [lichii-001-100.md](lichii-001-100.md) — Check each corresponding bit in RC1, including shoulders and trigger analog fields. Use RC1's native touch scale. |
@@ -86,7 +86,7 @@ Snapshot refreshed 22 December 2026. This register maps every indexed public ite
 | LW | #80 | PR | merged | 2026-11-30 | [lichii-001-100.md](lichii-001-100.md) — Hold a stick, button and touch during loss and reconnect. Verify the installed Lichii release reaches neutral. |
 | LW | #81 | PR | merged | 2026-11-30 | [lichii-001-100.md](lichii-001-100.md) — Test RC1 reconnect and app resume through normal client controls. Host power automation is outside this package. |
 | LW | #82 | issue | closed | 2026-12-01 | [lichii-001-100.md](lichii-001-100.md) — Use RC1's session tests for start, stop and reconnect. No Windows watcher needed for the wired baseline. |
-| LW | #83 | issue | open | 2026-12-22 | [lichii-001-100.md](lichii-001-100.md) — On Wii U, deliberately cycle the GamePad or console connection and check that a new RC1 session starts cleanly. New comment review: Toffee fork hardware checks confirmed DSU battery/charge and power/headphone/volume; test rumble after the sender change. Preserve Wii U battery mapping for RC4 pending independent validation. |
+| LW | #83 | issue | open | 2026-12-22 | [lichii-001-100.md](lichii-001-100.md) — On Wii U, deliberately cycle the GamePad or console connection and check that a new RC1 session starts cleanly. Later comments report battery, charge and vibration tests on a Toffee fork. See LW #203 for the proposed Lichii sender. Keep Wii U motor output disabled on DSU. |
 | LW | #84 | PR | merged | 2026-12-01 | [lichii-001-100.md](lichii-001-100.md) — Use RC1's native pad tests and a live emulator readout to distinguish local axis sampling from host calibration. |
 | LW | #85 | issue | closed | 2026-12-10 | [lichii-001-100.md](lichii-001-100.md) — Verify RC1 exits and restarts cleanly after Sunshine restart or network interruption using the intended display on the host. |
 | LW | #86 | PR | merged | 2026-12-01 | [lichii-001-100.md](lichii-001-100.md) — RC1 lifecycle testing should cover rapid stop/start and neutral input across successive sessions. |
@@ -205,7 +205,8 @@ Snapshot refreshed 22 December 2026. This register maps every indexed public ite
 | LW | #199 | PR | merged | 2026-12-22 | [lichii-101-200.md](lichii-101-200.md) — Outside native Wii U streaming. Use the console hardware test plan for wireless comparisons. |
 | LW | #200 | PR | merged | 2026-12-22 | [lichii-101-200.md](lichii-101-200.md) — Treat firmware applet issues separately from RC1 touch validation. Test repeated tap, release and reopen. |
 | LW | #201 | PR | merged | 2026-12-22 | supplemental review — Research on battery, charging, power, headset and volume in a Toffee fork. For RC4 verify VPAD values independently before mapping them into DSU. |
-| LW | #202 | PR | merged | 2026-12-22 | supplemental review — Hardware test on that fork confirmed signals and test vibration. Return rumble from games still requires a Lichii sender. Keep it disabled until both ends support it. |
+| LW | #202 | PR | merged | 2026-12-22 | supplemental review — Hardware tests on the Toffee fork confirmed signals and test vibration. Use separate Wii U checks for battery and feedback. |
+| LW | #203 | PR | open | 2026-12-22 | supplemental review — Game vibration was measured with the Toffee fork and proposed Lichii sender. Count valid motor queries separately, send no reply and verify that the input lease is unchanged. |
 | MW | #1 | issue | open | 2021-04-10 | [donor-early.md](donor-early.md) — Use the checked-in build workflow to verify changes to the build instructions. |
 | MW | #2 | issue | closed | 2021-04-07 | [donor-early.md](donor-early.md) — Run a clean Docker build when changing path layout or build tooling. |
 | MW | #3 | issue | closed | 2021-04-13 | [donor-early.md](donor-early.md) — Verify the exact GFE version and host protocol if the failure returns. RC1 session tests use a mock host. |
@@ -301,8 +302,8 @@ Snapshot refreshed 22 December 2026. This register maps every indexed public ite
 
 ## Coverage and limitations
 
-The refreshed index contains 91 Moonlight Wii U items, 202 Lichii items and one Steam Link report: 294 records total. Lichii #201 and #202 are supplemental review notes added after the earlier 1–200 tables. Moonlight #61 is absent: the earlier review found no retrievable public record, so its title, state and contents remain unknown. The earlier comment-count check also found one unavailable comment each for Moonlight #60 and #64; those comment contents remain unknown. Counts describe the reviewed public tracker snapshot and are not a claim that every line of donor code was audited.
+The refreshed index contains 91 Moonlight Wii U items, 203 Lichii items and one Steam Link report for 295 records total. Lichii #201 through #203 supplement the earlier 1–200 tables. Moonlight #61 still has no public record. The public lists for Moonlight #60 and #64 still contain one fewer comment apiece than the counters report. The missing content is unknown.
 
-The Lichii #83 comment update was reviewed separately. Toffee fork observations are firmware-specific; RC4 keeps Wii U battery mapping until independent validation. Toffee battery/charge and power/headphone/volume tests succeeded; rumble still needs a Lichii sender change. These results do not establish Wii U behavior.
+The Lichii #83 comment update and #203 describe a Toffee fork. RC4 keeps Wii U battery mapping until independent validation. The proposed Lichii sender and the Toffee receiver have separate requirements. WarpU counts motor queries without advertising or activating a motor.
 
-Codes: MW = GaryOderNichts/moonlight-wiiu; LW = Mendeln00/lichii-wiiu-gamepad; SL = JoaoGabrielSantosFranco/steamlink-muos.
+MW = GaryOderNichts/moonlight-wiiu · LW = Mendeln00/lichii-wiiu-gamepad · SL = JoaoGabrielSantosFranco/steamlink-muos.
