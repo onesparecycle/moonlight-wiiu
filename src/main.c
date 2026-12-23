@@ -470,7 +470,14 @@ int main(int argc, char* argv[]) {
         wiiu_stream_draw();
         if (menu_tuning() && state==STATE_STREAMING) {
           int progress=metrics_trial_progress();
-          if (progress>=TRIAL_TOTAL || progress==TRIAL_OFF || metrics_us()>=100000000ULL) {
+          bool manual=false;
+#ifdef WARPU_LIVE
+          manual=menu_qa_running();
+#endif
+          // The QA client reads the completed trial before issuing Stop.
+          // A lost client cannot hold a test stream open indefinitely.
+          if ((!manual && progress>=TRIAL_TOTAL) || progress==TRIAL_OFF ||
+              metrics_us()>=(manual ? 120000000ULL : 100000000ULL)) {
             tuning_done=progress>=TRIAL_TOTAL;
             state=STATE_STOP_STREAM;
           }
@@ -499,6 +506,9 @@ int main(int argc, char* argv[]) {
         tuning_done=false;
         break;
     }
+#ifdef WARPU_LIVE
+    if (state==STATE_STREAMING || state==STATE_STEAM) menu_live_stream(&config);
+#endif
     if (job_cancelled()) {
       state = STATE_DISCONNECTED;
       is_error = 0;
@@ -512,6 +522,9 @@ int main(int argc, char* argv[]) {
   if (using_steam) steam_end();
   if (active) stop_session();
   if (menu_tuning()) menu_tune_return(&config,false);
+#ifdef WARPU_LIVE
+  menu_live_shutdown();
+#endif
   bonjour_close(&lookup);
   menu_close();
   clear_server(&server);

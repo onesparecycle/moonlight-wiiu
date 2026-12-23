@@ -40,6 +40,7 @@ struct GS_CLIENT_T { int timeout; } client;
 
 enum scenario {
   TUNE_OK, TUNE_CANCEL, TUNE_ID, TUNE_RENAME, TUNE_INCOMPLETE,
+  LIVE_PLAY, LIVE_CYCLE, LIVE_WRONG_HOST,
   SAFE_BOOT, NO_IP, NO_SOCKET, LOCAL_ONLY, GRAPHICS_FAIL, CLIENT_FAIL, BUSY, PAIR_FAIL, PAIR_OK, STATUS_FAIL, MISSING,
   LAUNCH_FAIL, START_FAIL, INPUT_FAIL, EARLY_STOP, REMOTE_STOP, RELAY_FAIL,
   RELAY_BLOCKED, RELAY, VIEW, EXIT_ACTIVE, RECONNECT, STEAM_FAIL, STEAM_OK, STEAM_EXIT, HOST_AUDIO, BAD_PAIRING, QUICK_LEAVE, QUICK_END,
@@ -68,6 +69,49 @@ static PCONNECTION_LISTENER_CALLBACKS listener;
 #define DISCOVERED "studio.local"
 #define NUMERIC "192.168.1.10"
 static uint32_t clock_ms;
+#include "wiiu/live.h"
+#include "wiiu/live_worker.h"
+static bool monitoring,got_stream;
+uint64_t LiGetMillis(void) {return clock_ms;}
+bool live_active(void) {return monitoring;}
+static const char *remote;
+bool live_control(void) {return monitoring && test!=LIVE_PLAY;}
+bool live_qa(void) {return live_control();}
+void metrics_restart_trial(void) {assert(0);}
+bool live_push_allowed(void) {return false;}
+void live_allow_push(bool allow) {assert(!allow);}
+bool live_worker_start(uint32_t now) {return monitoring;}
+void live_worker_stop(void) {}
+void live_worker_step(uint32_t now,const char *json,bool (*action)(const char *),bool pressure)
+{
+  live_tick(now,json,action);
+}
+const char *live_code(void) {return "fixture";}
+bool live_open(const uint8_t ip[4],const uint8_t mask[4],int control,uint32_t now)
+{
+  assert(!monitoring && ((test==LIVE_PLAY && !control) ||
+      ((test==LIVE_CYCLE || test==LIVE_WRONG_HOST) && control==2)));
+  return monitoring=true;
+}
+void Font_Draw_DRConly(void) {assert(monitoring);}
+void live_close(void) {monitoring=false;}
+LiveWindow metrics_window(void) {return (LiveWindow){.fps=60,.window=1};}
+void live_tick(uint32_t now,const char *json,bool (*action)(const char *))
+{
+  assert(monitoring && json && !strstr(json,"fixture") && !strstr(json,NUMERIC));
+  if (remote) {
+    if (!strcmp(remote,"results")) assert(strstr(json,"\"run\":3") && strstr(json,"\"pass\":1"));
+    assert(action(remote));
+    remote=NULL;
+  }
+  if (strstr(json,"\"screen\":\"stream\"")) {
+    assert(streaming && worker && !action("lab") && strstr(json,"\"fps\":60"));
+    got_stream=true;
+    if (live_qa()) {
+      assert(strstr(json,"\"owned\":1") && action("stop"));
+    }
+  }
+}
 static int searches, resolutions, search_closes;
 static Bonjour *active_search;
 static const char *endpoint;
@@ -190,6 +234,12 @@ int wiiu_proc_running(void) {
 }
 uint32_t wiiu_input_buttons_triggered(void) {
   switch (*steps++) {
+    case '1': remote="smooth";clock_ms+=70;return 0;
+    case '2': remote="response";clock_ms+=70;return 0;
+    case '3': remote="quality";clock_ms+=70;return 0;
+    case '4': remote="start";clock_ms+=70;return 0;
+    case '5': remote="results";clock_ms+=70;return 0;
+    case '6': remote="restore";clock_ms+=70;return 0;
     case 'r': return 0;
     case 'b': return VPAD_BUTTON_B;
     case 'G': return VPAD_BUTTON_STICK_L;
@@ -197,6 +247,7 @@ uint32_t wiiu_input_buttons_triggered(void) {
     case 'A': return VPAD_BUTTON_A;
     case 'B': return VPAD_BUTTON_B;
     case 'Y': return VPAD_BUTTON_Y;
+    case 'D': return VPAD_BUTTON_DOWN;
     case 'U': return VPAD_BUTTON_UP;
     case 'X': return VPAD_BUTTON_X;
     case 'R': return VPAD_BUTTON_R;
@@ -242,6 +293,8 @@ int gs_get_status(GS_CLIENT h, PSERVER_DATA s, const char *address, bool unsuppo
   statuses++;
   s->serverInfo.address = address;
   s->hostname = strdup("mock");
+  if (test==LIVE_CYCLE || test==LIVE_WRONG_HOST)
+    s->uuid=strdup(test==LIVE_WRONG_HOST && statuses==2 ? "another" : "dashboard");
   if (test<=TUNE_INCOMPLETE)
     s->uuid=strdup(test==TUNE_ID && statuses==2 ? "another" : "dashboard");
   if (test>=LIB_PLAY && test<=LIB_RESUME) {
@@ -328,6 +381,7 @@ void LiStopConnection(void) {
 void wiiu_stream_draw(void) {
   assert(streaming && worker && !home && metrics && test != EARLY_STOP);
   draws++;
+  if (test==LIVE_CYCLE) {clock_ms+=70;return;}
   if (test<=TUNE_INCOMPLETE && test!=TUNE_CANCEL) return;
   if (test == REMOTE_STOP) notify(ML_ERROR_GRACEFUL_TERMINATION);
   else if (test == QUICK_LEAVE) pending_request=QUICK_DISCONNECT;
@@ -366,7 +420,7 @@ void stop_input_thread(void) { assert(streaming && playback_ended); worker = fal
 void metrics_start(int overlay, int logs, int w, int h, int fps, int bitrate, int packet) {
   assert(!metrics && !worker && !relay);
   playback_ended = false;
-  if (test<=TUNE_INCOMPLETE) {
+  if (test<=TUNE_INCOMPLETE || test==LIVE_CYCLE) {
     const int rates[]={3000,3500,5000};
     assert(!logs && overlay==2 && w==854 && h==480 && fps==60 && starts<3 && bitrate==rates[starts]);
     fake_result=(TrialResult){.width=w,.height=h,.fps=fps,.bitrate=bitrate,
@@ -503,6 +557,13 @@ int main(void) {
   assert(starts==1 && !quits && !menu_tuning());
   run(TUNE_INCOMPLETE,"c<+AXcsdtB","autostream=false\n",STATE_DISCONNECTED);
   assert(starts==1 && !quits && !menu_tuning());
+  run(LIVE_CYCLE,"cDZ<XABB14csdt24csdt34csdt56","autostream=false\nquitappafter=true\n",STATE_DISCONNECTED);
+  assert(starts==3 && !quits && !menu_tuning() && !monitoring && !remote && lists==3);
+  run(LIVE_WRONG_HOST,"cDZ<XABB14c","autostream=false\n",STATE_DISCONNECTED);
+  assert(!starts && !quits && !menu_tuning() && !monitoring && !remote && !lists);
+  got_stream=false;
+  run(LIVE_PLAY,"cDZXBBAsdt","autostream=false\n",STATE_DISCONNECTED);
+  assert(starts==1 && got_stream && !monitoring);
   run(SAFE_BOOT, "B.", "audio_ax=true\n", STATE_DISCONNECTED);
   assert(!searches && !statuses && !starts && !autostream);
   run(NO_IP, ".", NULL, STATE_DISCONNECTED);

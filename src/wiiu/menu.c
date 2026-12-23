@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "menu.h"
+#ifdef WARPU_LIVE
+#include "live.h"
+#include "metrics.h"
+#endif
 #include "trial.h"
 #include "help_cards.h"
 #include "artwork.h"
@@ -30,7 +34,11 @@
 #define WARNING (ui_prefs.contrast ? 0x801F00 : UI_WARNING)
 #define EDGE (ui_prefs.contrast ? 0x567984 : UI_EDGE)
 
-static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, GAME_SHELF, SWITCH_GAMES, SWITCH_SETUP, COMPUTERS, ABOUT, APPEARANCE, CREDITS, REPORT, HELP, PAD_TEST, RECOVERY, DOCTOR, TUNER, LAB } page;
+static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, GAME_SHELF, SWITCH_GAMES, SWITCH_SETUP, COMPUTERS, ABOUT, APPEARANCE, CREDITS, REPORT, HELP, PAD_TEST, RECOVERY, DOCTOR, TUNER, LAB
+#ifdef WARPU_LIVE
+    , LIVE_VIEW
+#endif
+} page;
 static Bonjour browser;
 static PcList computers;
 static bool refresh, searched, adding_host;
@@ -118,6 +126,7 @@ struct key_hint { const char *key, *action; };
 
 static uint32_t hint_button(const char *key)
 {
+    if (!strcmp(key, "ZR")) return VPAD_BUTTON_ZR;
     if (!strcmp(key, "ZL")) return VPAD_BUTTON_ZL;
     if (!strcmp(key, "R")) return VPAD_BUTTON_R;
     if (!strcmp(key, "A")) return VPAD_BUTTON_A;
@@ -165,6 +174,12 @@ static void footer(const struct key_hint *hints, int count)
         }
         x += w+12;
     }
+#ifdef WARPU_LIVE
+    if (live_active()) {
+        Font_Box(0,0,9,720,0,0xCC4300);
+        for(int i=0;i<4;i++) label(35,312+i*29,20,23,WARNING,"%c","LIVE"[i]);
+    }
+#endif
     Font_EndCanvas();
 }
 
@@ -273,6 +288,9 @@ static void about(void)
     label(108,391,27,1060,MUTED,"The first target is a steady 60 FPS at 854 x 480 on the GamePad.");
     label(108,473,27,1060,INK,"Human-led, AI-assisted. Built with Astra 6.3.");
     label(108,525,25,1060,MUTED,"onesparecycle   /   25 years in software");
+#ifdef WARPU_LIVE
+    menu_action(ui_rect(956,17,260,54),UI_NORMAL,23,"ZR",live_active() ? "Live ON" : "Live API");
+#endif
     const struct key_hint keys[]={{"B","Back"},{"X","Help"},{"Y","Recovery"},{"+","Language"},{"A","Credits"}};
     footer(keys,COUNT(keys));
 }
@@ -1601,6 +1619,9 @@ static uint32_t touch_input(PCONFIGURATION c, PSERVER_DATA server, int x, int y)
         return VPAD_BUTTON_STICK_R;
     if (page==LAB) return lab_tap(x,y);
     if (page==OPTIONS && inside(x,y,62,17,260,54)) return VPAD_BUTTON_X;
+#ifdef WARPU_LIVE
+    if (page==ABOUT && inside(x,y,956,17,260,54)) return VPAD_BUTTON_ZR;
+#endif
     if (page==APPEARANCE) return appearance_tap(x,y);
     if (page==DOCTOR && action_touch(x,y,5,&doctor_row)) return 0;
     if (page==RECOVERY && action_touch(x,y,5,&rescue_row)) {
@@ -1669,12 +1690,31 @@ static uint32_t touch_input(PCONFIGURATION c, PSERVER_DATA server, int x, int y)
     return 0;
 }
 
+#ifdef WARPU_LIVE
+#include "live_view.h"
+#endif
+
 void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
 {
     locale_load();
     uint32_t buttons = wiiu_input_buttons_triggered();
     int x=0, y=0;
     bool tap = menu_touch_take(&x,&y);
+#ifdef WARPU_LIVE
+    // A real button or touch always wins. It also takes back draft ownership.
+    if (buttons || tap) {
+        // The GamePad can always take back control. A QA draft must never
+        // flow into a physical Save, even if input arrives mid-transaction.
+        if (live_qa() && page!=LIVE_VIEW && page!=ABOUT &&
+            !(page==HOME && (buttons==VPAD_BUTTON_DOWN || (tap && inside(x,y,946,17,272,54))))) {
+            bool discard=remote_page && (page==LAB || page==OPTIONS);
+            menu_live_shutdown();
+            if (discard) { buttons=0; tap=false; }
+        }
+        remote_page=false;
+    }
+    live_pump(c,server,buttons || tap);
+#endif
     if (page == ADDRESS) {
         address_input(c,buttons,tap,x,y);
     } else {
@@ -1691,8 +1731,14 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
                 case RECOVERY: recovery_input(c,buttons); break;
                 case HELP: help_input(c,buttons); break;
                 case PAD_TEST: pad_test_input(buttons); break;
+#ifdef WARPU_LIVE
+                case LIVE_VIEW: live_input(c,server,buttons); break;
+#endif
                 case APPEARANCE: appearance_input(buttons); break;
                 case ABOUT:
+#ifdef WARPU_LIVE
+                    if (buttons & VPAD_BUTTON_ZR) { live_enter(); break; }
+#endif
                     if (buttons & VPAD_BUTTON_PLUS) appearance_open();
                     else if (buttons & VPAD_BUTTON_B) page=HOME;
                     else if (buttons & VPAD_BUTTON_Y) menu_open_recovery();
@@ -1732,6 +1778,9 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
             case HELP: draw_help(c); break;
             case PAD_TEST: pad_test_draw(); break;
             case ABOUT: about(); break;
+#ifdef WARPU_LIVE
+            case LIVE_VIEW: live_draw(c,server); break;
+#endif
             case APPEARANCE: appearance_draw(); break;
             case CREDITS: credits(); break;
             case COMPUTERS: draw_computers(c,server); break;
@@ -1747,5 +1796,8 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
         }
         dirty = false;
     }
+#ifdef WARPU_LIVE
+    if (page==LIVE_VIEW && live_active()) { Font_Draw_DRConly(); return; }
+#endif
     Font_Draw_TVDRC();
 }

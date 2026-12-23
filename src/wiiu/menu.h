@@ -12,6 +12,12 @@ void menu_open_recovery(void);
 void menu_open_hosts(PCONFIGURATION config);
 bool menu_take_endpoint(const char *address, char out[16]);
 void menu_close(void);
+#if defined(__WIIU__) || defined(WARPU_LIVE_TEST)
+#define WARPU_LIVE
+void menu_live_stream(PCONFIGURATION config);
+void menu_live_shutdown(void);
+bool menu_qa_running(void);
+#endif
 void menu_free_apps(PAPP_LIST apps);
 bool menu_tuning(void);
 bool menu_tune_host(PSERVER_DATA server);

@@ -29,12 +29,17 @@ static inline bool tune_matches(const TrialResult *r,int id)
         r->fps==60 && r->bitrate==tune_rates[id] && r->duration_us==TRIAL_US;
 }
 
-static inline bool tune_pass(const TrialResult *r,int id)
+static inline bool tune_steady(const TrialResult *r)
 {
-    return tune_matches(r,id) && r->frames>=3570 && r->frames<=3606 &&
+    return r && r->fps==60 && r->duration_us==TRIAL_US && r->frames>=3570 && r->frames<=3606 &&
         r->p95_us && r->p95_us<=20000 && r->worst_us<=50000 &&
         !r->gap50 && !r->lost && !r->errors && !r->trims && !r->sd_error &&
         r->have_audio_queue && r->have_display_queue && r->audio_blocks;
+}
+
+static inline bool tune_pass(const TrialResult *r,int id)
+{
+    return tune_matches(r,id) && tune_steady(r);
 }
 
 static inline int tune_best(const TrialResult results[TUNE_COUNT],int goal)

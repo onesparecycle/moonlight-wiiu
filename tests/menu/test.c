@@ -1,5 +1,6 @@
 // Compile both production translation units intact for white-box assertions.
 #define _GNU_SOURCE
+#define WARPU_LIVE_TEST
 #include "host.h"
 #include <sys/stat.h>
 #include "font.c"
@@ -129,6 +130,7 @@ static void tap_footer(uint32_t button) {
 #include "locale_flows.h"
 #include "lab_flows.h"
 #include "tune_flows.h"
+#include "live_flows.h"
 
 int main(int argc,char **argv) {
     previews=argv[1][0]!=0;
@@ -229,6 +231,7 @@ int main(int argc,char **argv) {
     have_report=false; mock_trial=(TrialResult){0};
     trial_flows();
     tune_flows();
+    live_flows();
     quick_reset(false,true);
     uint32_t chord=VPAD_BUTTON_L|VPAD_BUTTON_R|VPAD_BUTTON_PLUS;
     assert(quick_input(chord,chord) && quick_input(0,0));

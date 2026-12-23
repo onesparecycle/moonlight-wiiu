@@ -8,7 +8,7 @@
 enum { PITCH = FONT_BUFFER_WIDTH+16 };
 static unsigned char pixels[FONT_BUFFER_HEIGHT][PITCH][4];
 static unsigned char *font_data;
-static int locks, tv, drc, draws;
+static int locks, tv, drc, draws, private_frames, pending_code;
 static bool locked, fail_lock;
 static void load_font(void **data, uint32_t *size) {
     FILE *f = fopen("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "rb");
@@ -68,10 +68,10 @@ typedef struct {} WHBGfxShaderGroup, GX2Sampler;
 #define WHBGfxBeginRender() assert(!locked)
 #define WHBGfxBeginRenderTV() tv++
 #define WHBGfxClearColor(...)
-#define WHBGfxFinishRenderTV()
+#define WHBGfxFinishRenderTV() do { if (pending_code) ++private_frames; assert(draws == 2*tv-1-private_frames); } while (0)
 #define WHBGfxBeginRenderDRC() drc++
 #define WHBGfxFinishRenderDRC()
-#define WHBGfxFinishRender() assert(tv == drc && draws == 2*tv)
+#define WHBGfxFinishRender() assert(tv == drc && draws == 2*tv-private_frames)
 
 typedef struct { unsigned short x,y; int touched, validity; } VPADTouchData;
 #define VPAD_VALID 0

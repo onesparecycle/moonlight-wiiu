@@ -19,6 +19,7 @@ void Font_Deinit(void);
 void Font_Draw(void);
 
 void Font_Draw_TVDRC(void);
+void Font_Draw_DRConly(void);
 
 void Font_Clear(void);
 

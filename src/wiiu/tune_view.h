@@ -14,6 +14,11 @@ static struct {
     const char *problem;
 } tune;
 
+#ifdef WARPU_LIVE
+static bool qa_allowed(void);
+static void qa_finish(void);
+#endif
+
 static void tune_open(void)
 {
     memset(&tune,0,sizeof tune);
@@ -47,6 +52,9 @@ static void tune_next(PCONFIGURATION c)
 // A stale app list must never turn calibration into a resume of another game.
 bool menu_tune_host(PSERVER_DATA s)
 {
+#ifdef WARPU_LIVE
+    if (menu_qa_running() && !qa_allowed()) return false;
+#endif
     return tune.active && s->paired && s->uuid && !strcmp(s->uuid,tune.uuid);
 }
 
@@ -64,6 +72,7 @@ int menu_tune_desktop(GS_CLIENT client,PSERVER_DATA s)
             if(p->id==id && (!p->name || strcmp(p->name,"Desktop"))) count++;
     }
     menu_free_apps(list);
+    if (!menu_tune_host(s)) return 0;
     if (count!=1 || id<=0 || (s->currentGame && s->currentGame!=id) ||
         (tune.desktop && tune.desktop!=id)) return 0;
     tune.desktop=id;
@@ -75,6 +84,9 @@ void menu_tune_return(PCONFIGURATION c,bool complete)
     if (!tune.active) return;
     *c=tune.original;
     const TrialResult *r=metrics_last_trial();
+#ifdef WARPU_LIVE
+    if (menu_qa_running()) { qa_finish(); return; }
+#endif
     if (complete && tune_matches(r,tune.index)) {
         tune.results[tune.index++]=*r;
         if (tune.index<TUNE_COUNT) { tune_next(c); return; }

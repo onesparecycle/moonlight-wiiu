@@ -113,18 +113,20 @@ void Font_DrawQuad(GX2Texture *texture, const float *vertices)
     GX2DrawEx(GX2_PRIMITIVE_MODE_QUADS, 4, 0, 1);
 }
 
+// Failed locks must never redisplay a previous private GamePad surface.
+static int canvas_ready;
 void Font_Draw(void)
 {
-    Font_DrawQuad(&fontTexture, font_vertex_buffer);
+    if (canvas_ready) Font_DrawQuad(&fontTexture, font_vertex_buffer);
 }
 
-void Font_Draw_TVDRC(void)
+static void draw_displays(int show_tv)
 {
     WHBGfxBeginRender();
 
     WHBGfxBeginRenderTV();
     WHBGfxClearColor(GX2_CLEAR_COLOR);
-    Font_Draw();
+    if (show_tv) Font_Draw();
     WHBGfxFinishRenderTV();
 
     WHBGfxBeginRenderDRC();
@@ -135,8 +137,12 @@ void Font_Draw_TVDRC(void)
     WHBGfxFinishRender();
 }
 
+void Font_Draw_TVDRC(void) { draw_displays(1); }
+void Font_Draw_DRConly(void) { draw_displays(0); }
+
 void Font_Clear(void)
 {
+    canvas_ready=0;
     uint8_t* pixels = (uint8_t*) GX2RLockSurfaceEx(&fontTexture.surface, 0, GX2R_RESOURCE_BIND_NONE);
     if (!pixels) return;
     memset(pixels, 0, fontTexture.surface.imageSize);
@@ -147,6 +153,7 @@ static uint8_t *canvas;
 
 void Font_BeginCanvas(void)
 {
+    canvas_ready=0;
     canvas = GX2RLockSurfaceEx(&fontTexture.surface, 0, GX2R_RESOURCE_BIND_NONE);
     if (canvas) memset(canvas, 0, fontTexture.surface.imageSize);
 }
@@ -154,6 +161,7 @@ void Font_BeginCanvas(void)
 void Font_EndCanvas(void)
 {
     if (canvas) GX2RUnlockSurfaceEx(&fontTexture.surface, 0, GX2R_RESOURCE_BIND_NONE);
+    canvas_ready=canvas!=NULL;
     canvas = NULL;
 }
 

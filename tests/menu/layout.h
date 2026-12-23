@@ -12,6 +12,7 @@ static int count, frames, checked;
 static bool allow_long, quick_canvas;
 
 static void start_frame(void) {
+    pending_code=0;
     count=0;
     Font_BeginCanvas();
     assert(locked);
