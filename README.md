@@ -4,23 +4,23 @@
 
 **The GamePad was ahead of its time. Your PC can finally catch up.**
 
-WarpU streams games and applications from a PC or Mac to a Wii U running Aroma. Your computer runs the game. The Wii U decodes the video, plays the audio and sends your controls back. The GamePad stays paired to the console. You get the good screen, real sticks and a couch.
+WarpU streams games and applications from a PC or Mac to a Wii U. Aroma is the primary launch path. An experimental build is available for an RPX-capable Homebrew Launcher. Your computer runs the game. The Wii U decodes the video, plays the audio and sends your controls back. The GamePad stays paired to the console. You get the good screen, real sticks and a couch.
 
 Our mission is **best-in-class streaming for the best console**. Yes, we mean the Wii U. The first test is simple to describe and hard to pass. Pick a computer without typing its address, play at a steady 854 × 480 at 60 FPS, then put the GamePad down and come back to the same game.
 
-**RC3.5 is a hardware test build.** The host tests pass. Sustained frame pacing and button-to-screen latency still need measurements on a real Wii U.
+**RC3.5.1 is a hardware test build.** The host tests pass. Sustained frame pacing and button-to-screen latency still need measurements on a real Wii U.
 
-[Install the WUHB](releases/WarpU-RC3.5/warpu-rc3.5.wuhb) · [Upgrade safely](docs/migration.md) · [Settings](warpu.conf) · [Set up Sunshine](server/README.md) · [Switch via Lichii](server/switch.md) · [Credits and licenses](CREDITS.md)
+[Aroma WUHB](releases/WarpU-RC3.5.1/warpu-rc3.5.1.wuhb) · [Homebrew Launcher ZIP](releases/WarpU-RC3.5.1/WarpU-RC3.5.1-HBL.zip) · [Choose a package](docs/launchers.md) · [Upgrade safely](docs/migration.md) · [Settings](warpu.conf) · [Set up Sunshine](server/README.md) · [Switch via Lichii](server/switch.md) · [Credits and licenses](CREDITS.md)
 
 ![Choose a Sunshine computer in WarpU](docs/computers.png)
 
-The SD package and server kit include **WarpU-Server-Guide-RC3.5.html**. Open it in your browser and choose **Get configs** to fill in the two LAN addresses locally. You can also [build and test the guide](docs/candidates.md#warpu-rc35).
+The separate RC3.5 host kit still applies. It includes **WarpU-Server-Guide-RC3.5.html**. Open it in your browser and choose **Get configs** to fill in the two LAN addresses locally. You can also [build and test the guide](docs/candidates.md#warpu-rc35).
 
 ## First game tonight?
 
 Run [WarpU Setup](helper/README.md) on your gaming PC or Apple silicon Mac. Pick **EN** or **RU**. The local wizard checks the host, offers verified Sunshine downloads, walks through controller setup, previews changes and shows private IPv4 addresses for manual pairing. The final page lets you try a button, both axes and stereo sound. System prompts and license activation stay with you. If the OS blocks the unsigned test helper, use the [manual setup guide](server/README.md).
 
-Install one WarpU WUHB and open it from the Wii U Menu under Aroma. If the computer never appears, tap **Help** or click the **right stick** on Home or Computers. WarpU checks the local socket and the console address before suggesting a next step. See [all fourteen topics](docs/help.md).
+Open the WUHB from the Wii U Menu under Aroma. Already using Homebrew Launcher? Install the [RPX package](docs/launchers.md) instead. If the computer never appears, tap **Help** or click the **right stick** on Home or Computers. WarpU checks the local socket and the console address before suggesting a next step. See [all fourteen topics](docs/help.md).
 
 ![WarpU help for a blocked local socket on a simulated Wii U](docs/help-launch.png)
 
@@ -36,7 +36,7 @@ Follow the [test procedure](server/trial.md) to compare runs. The [offline viewe
 
 ## From a cold start to a game
 
-1. Back up your old app folder. Copy the SD package’s **wiiu** folder to the card root, or place the WUHB in `sd:/wiiu/apps/warpu/`. Leave `warpu.conf.example` as it is. When upgrading, let WarpU create `keys/`. It can import a complete Sunshine identity, the previous NG configuration and wake records without changing the old installation. Steam records and artwork need a [separate copy](docs/migration.md).
+1. Back up your old app folder. On a new card copy the chosen package’s **wiiu** folder to the root. For upgrades merge individual files in `sd:/wiiu/apps/warpu/` and move old WarpU binaries off the card. Leave `warpu.conf.example` as it is. When upgrading, let WarpU create `keys/`. It can import a complete Sunshine identity, the previous NG configuration and wake records without changing the old installation. Steam records and artwork need a [separate copy](docs/migration.md).
 2. Start [Sunshine](https://github.com/LizardByte/Sunshine) on a trusted LAN. Connect the Wii U over Ethernet if possible. With no host configured, WarpU opens **Computers**. Use **↑** on Home to return here. Tap a row or use the D-pad. Check the name and IP, then press **A**. **X** refreshes. **Y** opens manual setup.
 3. When prompted, press **A** to pair and enter the PIN in Sunshine. **X** on Home lists applications. Pick one and press **−** on Home to save the profile to `warpu.conf`. Press **A** to play or resume.
 4. During play, press **L + R + Plus**, then release. The quick panel can hide the overlay, adjust local volume or disconnect while leaving the game running. Hold **L + R + Minus** for 750 ms for the disconnect shortcut. Exit normally before removing the SD card.
@@ -108,7 +108,7 @@ docker run --rm --platform linux/amd64 -v "$PWD:/project" -w /project \
 python3 tools/verify_wuhb.py warpu.wuhb --rpx warpu.rpx
 ```
 
-On a devkitPro machine use `make clean && make -j4 dist`. The output contains the WUHB and an example config. For host checks run `bash tests/rc.sh` with the dependencies in the [candidate guide](docs/candidates.md). This suite uses local fixtures and a loopback peer.
+On a devkitPro machine use `make clean && make -j4 dist`. The output contains the WUHB and an example config. Use `make dist-hbl` to stage the RPX card separately or `make sd-zips` for both [verified kits](docs/launchers.md#rebuild) from a clean Git checkout. For host checks run `bash tests/rc.sh` with the dependencies in the [candidate guide](docs/candidates.md). This suite uses local fixtures and a loopback peer.
 
 Run `sh tools/export-system-ui.sh` or `sh tools/export-bonjour.sh` in the Git checkout to extract the controls or the [Bonjour kit](docs/bonjour-kit.md) with their own tests.
 

@@ -55,6 +55,16 @@ Use the same 60-second moving sequence per change. Run the default, GamePad only
 | A first installation can overwrite a working host. | Offer pinned downloads, component checks, separate confirmation and a stopped-host configuration merge with a backup. | Verify native installer prompts, permissions, activation, rollback and old releases on the intended machines. |
 | A slow display holds older decoded frames or audio accumulates. | Try age-gated surface replacement and opt-in AX stereo separately. Log each queue at the beginning and end of the run. | Measure actual offset with an external recording, compare under load and check stereo after repeated reconnects. |
 
+## RC3.5.1 · one client, two launch paths
+
+| First failing case | Host check | Required console evidence |
+| --- | --- | --- |
+| A graphics startup failure skips ProcUI shutdown. | Simulate early, HOME and system exits for the HBL channel, JP/US/EU Mii Maker and ordinary titles. Check re-entry and one relaunch. | Cold boot, disconnect, HOME and two reopens per available launcher. |
+| A blocked socket sends an HBL user to Aroma. | Drive both return paths through the session loop and render the start and help screens. | Compare the last visible stage, address, manual IP and discovery on Ethernet. |
+| A stale app or pairing key slips into a second ZIP. | Verify card format, release, byte-identical RPX, exact SD contents and source snapshot. | Test a clean card and an upgrade. Pair once and retain the same profile. |
+
+Keep RC3.5 as the control. Use [the same 75-second trial](launchers.md#first-console-check) on RC3.5.1 before changing the audio backend or queue. Keep HBL experimental until its own tests pass. Collect a baseline from real hardware before advancing the release number to RC4.
+
 ## Phase 3 · RC4 · interoperability and audio
 
 1. **Steam pairing.** Test wrong code, timeout, cancellation, certificate rejection, offline host, revocation and power loss during save. Move the supported desktop PIN flow to an on-console worker only when a verified TLS store, clock and random source pass. Preserve the desktop helper. No PIN in logs. Check two PCs with different identities.

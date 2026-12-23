@@ -8,11 +8,13 @@ WarpU chooses a starting topic from the current screen, the last message, the lo
 
 ## Start the right copy
 
+For Homebrew Launcher, use the [experimental RPX package](launchers.md) and its startup checklist. For Aroma, follow these steps.
+
 1. Close the app and back up the existing app folder privately. Put the WarpU `.wuhb` in `sd:/wiiu/apps/warpu/`. Keep a single copy in the app folders. Move the old WUHB elsewhere. Keep your configuration and keys in place.
 2. Start the Wii U with Aroma and choose the WarpU icon from the Wii U Menu. If the icon is missing, check the SD folder and Aroma's [Homebrew on Menu](https://github.com/wiiu-env/homebrew_on_menu_plugin) plugin. Confirm the version under **Down → About** on Home.
 3. Start Sunshine on the computer. Choose **Find PC** on the console. Both devices should use the same home router. A working Internet connection alone cannot establish that the devices can talk to each other.
 
-The [original Moonlight port](https://github.com/GaryOderNichts/moonlight-wiiu/issues/43) recommends the Aroma menu path for its WUHB. A [historical launcher report](https://github.com/GaryOderNichts/moonlight-wiiu/issues/11) describes a freeze loading an RPX through an old Homebrew Launcher channel. Some users resolved that load failure through Mii Maker. That report leaves the network question open. WarpU checks what the current process can do and cannot identify which launcher you used.
+The [original Moonlight port](https://github.com/GaryOderNichts/moonlight-wiiu/issues/43) recommends the Aroma menu path for its WUHB. A [historical launcher report](https://github.com/GaryOderNichts/moonlight-wiiu/issues/11) describes a freeze loading an RPX through an old Homebrew Launcher channel. Some users resolved that load failure through Mii Maker. That report leaves the network question open. WarpU uses its HOME return path to choose a hint. That path cannot establish which loader is installed.
 
 ![Socket unavailable with a simulated Wii U address](help-launch.png)
 
@@ -20,7 +22,7 @@ The [original Moonlight port](https://github.com/GaryOderNichts/moonlight-wiiu/i
 
 | What you see | Next check |
 | --- | --- |
-| **Socket unavailable** | The console could not open or bind a local UDP socket. Exit and use the Aroma menu path above. If it persists, run a connection test under Wii U System Settings → Internet. |
+| **Socket unavailable** | The console could not open or bind a local UDP socket. Check the [launch route](launchers.md) for your package. If it persists, run a connection test under Wii U System Settings → Internet. |
 | **No IP address** | Check the Ethernet adapter, cable and router, or reconnect to your home Wi-Fi. Press X in Help after the router has had time to assign an address. |
 | **Link-local address** | The address begins with 169.254. Check the router and automatic IP assignment before trying a normal home LAN. |
 | **Local check passed** | A local socket opened and the Wii U has an address. This check sends no network traffic. It cannot verify the PC, Sunshine, its firewall or discovery. |
