@@ -1,10 +1,10 @@
-# Wired GamePad test plan through RC3.3
+# Wired GamePad test plan through RC3.4
 
 ## First run
 
 Connect the Wii U using the official Ethernet adapter. Wire the host if possible and keep the GamePad near the console. The console still sends video to the handheld wirelessly. Use the same game save or continuously scrolling scene for every run. A static desktop can repeat frames and distort rate comparisons.
 
-Use SDR at 1280 × 720 or 1920 × 1080 on the host. Start at 60 Hz with a game that sustains 60 FPS. Leave Sunshine's timeout and FEC at defaults. The Wii U advertises H.264 only. Keep the stream at 854 × 480, 60 FPS, 3500 kbps, 1392 bytes and stereo. Check SD OK and live counters. Disconnect after a minute, reconnect twice, then run a longer scene. Save the CSV triplet after each run. Record the OS, host encoder, game, any artifacts and approximate incident time separately.
+Use SDR at 1280 × 720 or 1920 × 1080 on the host. Start at 60 Hz with a game that sustains 60 FPS. Leave Sunshine's timeout and FEC at defaults. The Wii U advertises H.264 only. Keep the stream at 854 × 480, 60 FPS, 3500 kbps, 1392 bytes and stereo. Check SD OK and live counters. Follow the [fixed trial](../server/trial.md). Disconnect after Test complete, reconnect twice, then run a longer scene. Save the CSV triplet after each run. Record the OS, host encoder, game, any artifacts and approximate incident time separately.
 
 | Server | First test |
 |---|---|

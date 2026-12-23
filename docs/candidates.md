@@ -94,3 +94,32 @@ python3 tests/server/check_mac.py
 The guide tests verify internal navigation, address substitution and all downloadable files in offline mobile and desktop layouts. The Mac check exercises emulated browser input, release and reconnect, and channel separation in rendered Web Audio samples. These tests run without a microphone or external requests.
 
 Physical Wii U tests are pending. Test one [Mac Desktop session](../server/macos.md) on M1 and M5 separately, then test [Lichii on Windows](../server/switch.md). Verify playing and releasing controls, all four touch corners, saved progress, clean disconnect, recovery after closing Lichii, a second game and return to Desktop. Record any mismatch between subscription state and actual game input. Confirm the PowerShell helper and generated app list on the Windows host. Measure latency with a camera.
+
+## WarpU RC3.4
+
+Use the [motion pattern and fixed trial](../server/trial.md) to compare the same moving scene locally and through the Wii U. The client can calculate a minute of results with the overlay alone. Summary logging is enough for the offline viewer. The [telemetry notes](telemetry.md) specify the window and units.
+
+![Trial instructions with synthetic data](trial-first.png)
+
+![Gap counts with synthetic data](trial-detail.png)
+
+The Linux suite passed 61 scripted session paths and 400,000 frame ownership transitions. In each host menu pass the renderer exercised 654 frames and checked 18,012 labels. The coverage run executed 99.58% of 955 lines in menu.c. The substitute font and the test controller do not establish legibility or timing on the console.
+
+The fixed-window tests include 60, 60000/1001 and 30 FPS, a silent window, restart, exact boundaries, short play, dropped telemetry, and a stall at the very end. A simulated 74.5-second run with 1.5 seconds of cleanup yields 59.5 measured seconds. A full window with 3540 draws yields 59.00 FPS. The browser comparison reads a file produced by the C logger. It also checks incomplete records, Steam's unused packet-size field and the offline example. See the [donor review](donor-rc34.md) for what changed in DSU.
+
+Run the Linux suite with the same dependencies as RC3.3. Browser checks additionally use Chromium and Python Playwright. Guide generation requires Pandoc. Set CHROMIUM to the browser executable if needed.
+
+```sh
+bash tests/rc.sh ../warpu-previews
+python3 tests/server/motion.py
+python3 tests/server/compare.py
+python3 tests/server/guide.py
+python3 tests/server/check_mac.py
+python3 tools/server_guide.py WarpU-Server-Guide-RC3.4.html
+python3 tools/server_guide.py --switch WarpU-Switch-RC3.4.html
+make clean && make -j4 dist
+python3 tools/verify_wuhb.py warpu.wuhb --rpx warpu.rpx
+cmp warpu.wuhb releases/WarpU-RC3.4/warpu-rc3.4.wuhb
+```
+
+On hardware, compare three matching runs per setting, try an early exit, check both displays, verify input release after restarting the trial, confirm the SD trailer agrees with the card, and measure physical button-to-screen latency. The [wired plan](hardware.md) covers host selection and reconnects.

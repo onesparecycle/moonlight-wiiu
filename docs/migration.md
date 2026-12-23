@@ -1,15 +1,15 @@
-# Moving to WarpU RC3.3
+# Moving to WarpU RC3.4
 
 **Back up both app folders privately before launching.** A copy of the pairing files can grant access to the host. Keep the SD backup, configuration, logs and runtime files out of public reports and repositories.
 
-## Upgrade from WarpU RC3.2 or RC3.2.1
+## Upgrade from WarpU RC3.2, RC3.2.1 or RC3.3
 
-Exit the app and back up `sd:/wiiu/apps/warpu/`. Replace the previous WUHB with `warpu-rc3.3.wuhb`. Move the older WUHB outside the scanned app folders to avoid two launcher icons. Keep `warpu.conf`, `keys/`, artwork and runtime records in place. The update only ships an example configuration. All three releases use the same storage layout. A normal Sunshine profile can open the new Switch library. Leave existing Desktop and DSU profiles in place.
+Exit the app and back up `sd:/wiiu/apps/warpu/`. Replace the previous WUHB with `warpu-rc3.4.wuhb`. Move the older WUHB outside the scanned app folders to avoid two launcher icons. Keep `warpu.conf`, `keys/`, artwork and runtime records in place. The update only ships an example configuration. These releases use the same storage layout. A normal Sunshine profile can open the new Switch library. Leave existing Desktop and DSU profiles in place.
 
 ## Upgrade from Moonlight
 
 1. Close the app. Leave the original `sd:/wiiu/apps/moonlight/` folder intact.
-2. Install `warpu-rc3.3.wuhb` and `warpu.conf.example` under `sd:/wiiu/apps/warpu/`. Leave the example under its original name. If you want to keep the old Sunshine pairing, let WarpU create `keys/` on first launch.
+2. Install `warpu-rc3.4.wuhb` and `warpu.conf.example` under `sd:/wiiu/apps/warpu/`. Leave the example under its original name. If you want to keep the old Sunshine pairing, let WarpU create `keys/` on first launch.
 3. Launch WarpU on a writable card. Check the host, profile and stream settings. Try the paired host before entering a new PIN. A host that revoked the old pairing will require a new PIN.
 4. Save once and relaunch. Check that the selected profile persisted in `warpu.conf`. The previous save becomes `warpu.conf.bak`. New logs and caches stay under `warpu/`. The original installation remains available for rollback.
 

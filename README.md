@@ -8,13 +8,21 @@ WarpU streams games and applications from a PC or Mac to a Wii U running Aroma. 
 
 Our mission is **best-in-class streaming for the best console**. Yes, we mean the Wii U. The first test is simple to describe and hard to pass. Pick a computer without typing its address, play at a steady 854 × 480 at 60 FPS, then put the GamePad down and come back to the same game.
 
-**RC3.3 is a hardware test build.** The host tests pass. Sustained frame pacing and button-to-screen latency still need measurements on a real Wii U.
+**RC3.4 is a hardware test build.** The host tests pass. Sustained frame pacing and button-to-screen latency still need measurements on a real Wii U.
 
-[Install the WUHB](releases/WarpU-RC3.3/warpu-rc3.3.wuhb) · [Upgrade safely](docs/migration.md) · [Settings](warpu.conf) · [Set up Sunshine](server/README.md) · [Switch via Lichii](server/switch.md) · [Credits and licenses](CREDITS.md)
+[Install the WUHB](releases/WarpU-RC3.4/warpu-rc3.4.wuhb) · [Upgrade safely](docs/migration.md) · [Settings](warpu.conf) · [Set up Sunshine](server/README.md) · [Switch via Lichii](server/switch.md) · [Credits and licenses](CREDITS.md)
 
 ![Choose a Sunshine computer in WarpU](docs/computers.png)
 
-The SD package and server kit include **WarpU-Server-Guide-RC3.3.html**. Open it in your browser and choose **Get configs** to fill in the two LAN addresses locally. You can also [build and test the guide](docs/candidates.md#warpu-rc33).
+The SD package and server kit include **WarpU-Server-Guide-RC3.4.html**. Open it in your browser and choose **Get configs** to fill in the two LAN addresses locally. You can also [build and test the guide](docs/candidates.md#warpu-rc34).
+
+## Where did that frame go?
+
+Try the [motion pattern](server/motion.html) in a browser before you touch the SD card. Press **R** for a timed run and **M** for stereo clicks. When you have the Wii U, stream the same scene. Open Quick controls, release the buttons and press **Y**. Play for 75 seconds and disconnect. On Home press **Left** for the last minute of draws, including the awkward pauses at either end.
+
+![Host preview of the GamePad report with synthetic data](docs/trial-report.png)
+
+Follow the [test procedure](server/trial.md) to compare runs. The [offline viewer](server/compare.html) accepts the small events CSV from Summary logging. Try its sample runs without a console. Download the HTML files and open them locally.
 
 ## From a cold start to a game
 

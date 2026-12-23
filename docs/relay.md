@@ -4,11 +4,11 @@ The optional DSU route sends GamePad input directly to an emulator. The console 
 
 For Switch games, follow the [Lichii setup](../server/switch.md) to create a dedicated Handheld profile and set the touch bounds.
 
-For the dedicated library in RC3.3, use a paired Sunshine connection and press **Right** on Home. Choose an entry named `Switch - <title>` on the host. WarpU strips the prefix in its grid and enables DSU for just that launch. In the quick panel, **Waiting for DSU** indicates no active lease and **DSU subscribed** indicates a current subscription. Neither state can prove that a game used a report.
+For the dedicated library in RC3.4, use a paired Sunshine connection and press **Right** on Home. Choose an entry named `Switch - <title>` on the host. WarpU strips the prefix in its grid and enables DSU for just that launch. In the quick panel, **Waiting for DSU** indicates no active lease and **DSU subscribed** indicates a current subscription. Neither state can prove that a game used a report.
 
 ## First test with manual DSU routing
 
-1. Merge the archive's `wiiu` folder into your SD card. See the [migration guide](migration.md) before upgrading. The new executable lives at `sd:/wiiu/apps/warpu/warpu-rc3.3.wuhb`. Settings live in `warpu.conf` alongside it. The example is safe to leave alone.
+1. Merge the archive's `wiiu` folder into your SD card. See the [migration guide](migration.md) before upgrading. The new executable lives at `sd:/wiiu/apps/warpu/warpu-rc3.4.wuhb`. Settings live in `warpu.conf` alongside it. The example is safe to leave alone.
 2. Launch **WarpU** in Aroma. Press **Y** and use the Sunshine computer's numeric LAN IPv4 address. Pair with **A**. For the first run, leave the input route on Direct. Stream a moving scene at 854 × 480, 60 FPS and 3500 kbps. Hold **L + R + Minus** for 750 ms to stop.
 3. On the host, use a separate emulator profile. Enable UDP controller input and add the **Wii U console's LAN IPv4 address** on **UDP 26760** as the first DSU server. Choose pad 0. Use a handheld controller in undocked mode. Set touch bounds to X 0–853 and Y 0–479. The desktop and the emulator must run on the same host for this test.
 4. On the console, open **+ → Tuning → Input route** (last row). Choose **DSU**, then **A** to try it or **+** to save. Start streaming. The UDP endpoint runs during the streaming session. If the emulator did its initial discovery earlier, refresh its controller list while the stream is active.
