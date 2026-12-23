@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Read WarpU's temporary LAN diagnostics. Never put the session code on argv."""
 import argparse
+import contextlib
 import getpass
 import hmac
 import ipaddress
@@ -15,6 +16,8 @@ import warnings
 
 PORT = 48963
 WATCH_MISSES = 10
+FOLLOW_RENEW = 15
+FOLLOW_GAP = 3
 QA_ACTIONS = ("apply", "start", "stop", "restore", "measure", "smooth", "response",
               "quality", "inspect", "probe", "results", "testpad")
 ACTIONS = ("status", "up", "down", "left", "right", "l", "r", "x", "y", "b",
@@ -53,35 +56,101 @@ class Client:
     def __init__(self, sock, key):
         self.sock, self.key, self.seq = sock, key, 0
 
-    def request(self, name):
-        if name not in ACTIONS:
+    def _send(self, name):
+        subscription = name in ("follow", "unfollow")
+        if not subscription and name not in ACTIONS:
             raise ValueError
         self.seq = max(self.seq + 1, time.time_ns())
         token = struct.pack(">Q", self.seq)
-        msg = b"WQ1" + token + name.encode("ascii")
+        msg = (b"WF1" if subscription else b"WQ1") + token + name.encode("ascii")
         self.sock.send(msg + hmac.digest(self.key, msg, "sha256"))
+        return token
+
+    def _valid(self, packet):
+        return hmac.compare_digest(hmac.digest(self.key, packet[:-32], "sha256"), packet[-32:])
+
+    @staticmethod
+    def _snapshot(data):
+        snapshot = json.loads(data.decode("utf-8"))
+        if not isinstance(snapshot, dict):
+            raise ValueError
+        return snapshot
+
+    def request(self, name):
+        tag = b"WA1" if name in ("follow", "unfollow") else b"WR1"
+        token = self._send(name)
         deadline = time.monotonic() + 1.5
         while True:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise socket.timeout
             self.sock.settimeout(remaining)
-            reply = self.sock.recv(695)
-            if not (46 <= len(reply) <= 694 and reply[:11] == b"WR1" + token and
-                    reply[11] in (0, 1) and hmac.compare_digest(
-                        hmac.digest(self.key, reply[:-32], "sha256"), reply[-32:])):
+            reply = self.sock.recv(702)
+            if not (46 <= len(reply) <= 694 and reply[:11] == tag + token and
+                    reply[11] in (0, 1) and self._valid(reply)):
                 continue
-            snapshot = json.loads(reply[12:-32].decode("utf-8"))
-            if not isinstance(snapshot, dict):
-                raise ValueError
-            return bool(reply[11]), snapshot
+            return bool(reply[11]), self._snapshot(reply[12:-32])
 
     def execute(self, name):
         accepted, snapshot = self.request(name)
-        if name != "status" and accepted:
+        if name not in ("status", "follow", "unfollow") and accepted:
             # Don't resend an action even if its acknowledgement was lost.
             _, snapshot = self.request("status")
         return {"action": name, "accepted": accepted, "snapshot": snapshot}
+
+    def follow(self):
+        """One lease and no status polls. Pushes and acknowledgements may reorder."""
+        last = 0
+        seen = False
+        gap = False
+        last_data = last_contact = renew = time.monotonic()
+        token = None
+        try:
+            while True:
+                now = time.monotonic()
+                deadline = last_contact + (30 if seen else 4)
+                if now >= deadline:
+                    yield {"error": "timeout"}
+                    return
+                if now >= renew:
+                    token = self._send("follow")
+                    renew = now + FOLLOW_RENEW
+                if not gap and now - last_data >= FOLLOW_GAP:
+                    gap = True
+                    yield {"error": "gap"}
+                    continue
+                wake = min(renew, deadline, deadline if gap else last_data + FOLLOW_GAP)
+                self.sock.settimeout(max(0.001, wake - now))
+                try:
+                    packet = self.sock.recv(702)
+                except socket.timeout:
+                    continue
+                if (len(packet) == 46 and packet[:11] == b"WA1" + token and
+                        packet[11] in (0, 1) and self._valid(packet)):
+                    if not packet[11]:
+                        yield {"error": "push disabled"}
+                        return
+                    seen = True
+                    last_contact = time.monotonic()
+                    continue
+                if not (53 <= len(packet) <= 701 and packet[:3] == b"WP1" and
+                        packet[11:19] == token and self._valid(packet)):
+                    continue
+                seq = struct.unpack(">Q", packet[3:11])[0]
+                if seq <= last:
+                    continue
+                snapshot = self._snapshot(packet[19:-32])
+                if last and seq != last + 1 and not gap:
+                    yield {"error": "gap"}
+                last, gap, seen = seq, False, True
+                last_data = last_contact = time.monotonic()
+                yield {"action": "status", "accepted": True, "snapshot": snapshot}
+        except (ConnectionRefusedError, ConnectionResetError):
+            yield {"error": "timeout"}
+        finally:
+            if token is not None:
+                with contextlib.suppress(OSError):
+                    self._send("unfollow")
 
 
 def commands(opt):
@@ -116,6 +185,7 @@ def main():
     parser.add_argument("ip", type=private_ip)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--watch", action="store_true", help="poll twice per second")
+    modes.add_argument("--follow", action="store_true", help="subscribe to console-approved push telemetry")
     modes.add_argument("--interactive", action="store_true", help="read one command per line")
     modes.add_argument("--stdin", action="store_true", help="read JSONL actions on stdin")
     parser.add_argument("--code-fd", type=int, help="read the session code from an inherited descriptor")
@@ -134,6 +204,17 @@ def main():
             if opt.log:
                 fd = os.open(opt.log, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
                 log = os.fdopen(fd, "w", encoding="utf-8")
+            def emit(row):
+                text = json.dumps(row, separators=(",", ":"), allow_nan=False)
+                print(text, flush=True)
+                if log:
+                    print(text, file=log, flush=True)
+
+            if opt.follow:
+                with contextlib.closing(client.follow()) as rows:
+                    for row in rows:
+                        emit(row)
+                return 1  # Normal interactive exit uses Ctrl+C.
             missed = 0
             for name in commands(opt):
                 if name not in ACTIONS:
@@ -147,10 +228,7 @@ def main():
                         # menu loop. Only watch polls again, never navigation.
                         missed += 1
                         row = {"error": "timeout"}
-                text = json.dumps(row, separators=(",", ":"), allow_nan=False)
-                print(text, flush=True)
-                if log:
-                    print(text, file=log, flush=True)
+                emit(row)
                 if missed and (not opt.watch or missed >= WATCH_MISSES):
                     return 1
     except (OSError, ValueError, RecursionError):
