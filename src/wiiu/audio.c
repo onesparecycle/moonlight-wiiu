@@ -20,6 +20,8 @@
 #include "wiiu.h"
 #include "metrics.h"
 #include "quick.h"
+#include "audio_ax.h"
+#include <stdlib.h>
 
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_audio.h>
@@ -29,7 +31,7 @@
 
 static OpusMSDecoder* decoder;
 static short* pcmBuffer;
-static bool primed;
+static bool primed, using_ax;
 static int samplesPerFrame;
 static SDL_AudioDeviceID dev;
 static int channelCount;
@@ -53,6 +55,16 @@ static int sdl_renderer_init(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURA
     return -1;
   }
 
+  if (wiiu_audio_ax) {
+    enum AxAudioStatus status=audio_ax_open(opusConfig->sampleRate,channelCount,media_config.audio_queue_ms);
+    if (status==AX_AUDIO_OK) {
+      using_ax=true;
+      metrics_event("audio_backend_ax",1);
+      return 0;
+    }
+    metrics_event("audio_ax_fallback",status);
+  }
+
   SDL_AudioSpec want, have;
   SDL_zero(want);
   want.freq = opusConfig->sampleRate;
@@ -68,6 +80,7 @@ static int sdl_renderer_init(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURA
     return -1;
   }
 
+  metrics_event("audio_backend_ax",0);
   primed = false;
   bytesPerSecond = have.freq * have.channels * sizeof(short);
   queueLimit = (uint64_t)bytesPerSecond * media_config.audio_queue_ms / 1000;
@@ -84,6 +97,10 @@ static int sdl_renderer_init(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURA
 }
 
 static void sdl_renderer_cleanup(void) {
+  if (using_ax) {
+    audio_ax_close();
+    using_ax=false;
+  }
   if (decoder != NULL) {
     opus_multistream_decoder_destroy(decoder);
     decoder = NULL;
@@ -103,6 +120,10 @@ static void sdl_renderer_cleanup(void) {
 static void sdl_renderer_decode_and_play_sample(char* data, int length) {
   int decodeLen = opus_multistream_decode(decoder, (const unsigned char*)data, length, pcmBuffer, samplesPerFrame, 0);
   if (decodeLen > 0) {
+    if (using_ax) {
+      audio_ax_submit(pcmBuffer,decodeLen,quick_volume());
+      return;
+    }
     uint32_t bytes = decodeLen * channelCount * sizeof(short);
     uint32_t queued = SDL_GetQueuedAudioSize(dev);
     if (primed && !queued) metrics_event("audio_queue_empty", 1);

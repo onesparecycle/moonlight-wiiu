@@ -88,6 +88,7 @@ int LiSendMultiControllerEvent(short c, short m, int flags, unsigned char l, uns
   return 0;
 }
 #define opus_multistream_decode(d,buf,n,out,frames,fec) (frames)
+static void audio_ax_submit(const int16_t *pcm,unsigned n,unsigned gain) { assert(!"SDL default routed to AX"); }
 static uint32_t SDL_GetQueuedAudioSize(int d) { return audioBytes; }
 static int SDL_QueueAudio(int d, const void* data, uint32_t bytes)
 {
