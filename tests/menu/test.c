@@ -144,6 +144,10 @@ int main(int argc,char **argv) {
     menu_pair("0378",c.address); shot("pairing"); assert(visible("0") && visible("3") && visible("7") && visible("8"));
     state=STATE_CONNECTED; s.paired=true;
     press(0); shot("ready"); assert(visible("Play") && visible("Apps"));
+    KEY(PLUS); KEY(Y); assert(page==RECOVERY);
+    shot("39-recovery"); KEY(UP); KEY(A); assert(rescue_message && !rescue_confirm);
+    tap(300,380); KEY(A); assert(rescue_confirm); KEY(B); KEY(B);
+    assert(page==HOME && !c.recovery && state==STATE_CONNECTED);
     tap(1100,42); assert(page==ABOUT && visible("Credits"));
     assert(visible("Human-led, AI-assisted. Built with Astra 6.3."));
     assert(visible("onesparecycle   /   25 years in software"));
@@ -181,11 +185,11 @@ int main(int argc,char **argv) {
     KEY(A); assert(state==STATE_START_STREAM);
     mock_hbl=1;
     menu_startup("Starting the Wii U network");
-    assert(visible(VERSION_STRING "    /    Homebrew Launcher return"));
+    assert(visible(VERSION_STRING "    /    Homebrew Launcher return    /    Hold B for Recovery"));
     shot("boot-hbl");
     mock_hbl=0;
     menu_startup("Reading warpu.conf");
-    assert(visible(VERSION_STRING "    /    Wii U Menu return"));
+    assert(visible(VERSION_STRING "    /    Wii U Menu return    /    Hold B for Recovery"));
     menu_status("Connecting",NULL,false);
     menu_status("Connection failed","Please check your host settings and try again.\r\nMake sure Sunshine is running and both devices share a network.",true);
     shot("wrapped");

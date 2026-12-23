@@ -22,6 +22,7 @@ const TrialResult *metrics_last_trial(void) {return NULL;}
 #include <stdlib.h>
 #include <string.h>
 
+extern int autostream;
 int moonlight_main(int, char **);
 void job_reset(void) {}
 bool job_exiting(void) { return false; }
@@ -35,7 +36,7 @@ DECODER_RENDERER_CALLBACKS decoder_callbacks_wiiu;
 struct GS_CLIENT_T { int timeout; } client;
 
 enum scenario {
-  NO_IP, NO_SOCKET, LOCAL_ONLY, GRAPHICS_FAIL, CLIENT_FAIL, BUSY, PAIR_FAIL, PAIR_OK, STATUS_FAIL, MISSING,
+  SAFE_BOOT, NO_IP, NO_SOCKET, LOCAL_ONLY, GRAPHICS_FAIL, CLIENT_FAIL, BUSY, PAIR_FAIL, PAIR_OK, STATUS_FAIL, MISSING,
   LAUNCH_FAIL, START_FAIL, INPUT_FAIL, EARLY_STOP, REMOTE_STOP, RELAY_FAIL,
   RELAY_BLOCKED, RELAY, VIEW, EXIT_ACTIVE, RECONNECT, STEAM_FAIL, STEAM_OK, STEAM_EXIT, HOST_AUDIO, BAD_PAIRING, QUICK_LEAVE, QUICK_END,
   SHELF_RETURN, SHELF_BACK, SHELF_RESUME, SHELF_BUSY, SHELF_RENAMED, SHELF_NEW_ID, SHELF_DUPLICATE,
@@ -374,6 +375,7 @@ enum wiiu_link wiiu_link_check(void) {
 }
 void wiiu_net_shutdown(void) { assert(!active_search); }
 void wiiu_input_init(void) {}
+bool wiiu_boot_recovery(void) { return test==SAFE_BOOT; }
 void wiiu_rumble(unsigned short n, unsigned short low, unsigned short high) {}
 void Font_Init(void) {}
 void Font_Deinit(void) {}
@@ -466,6 +468,8 @@ static void switch_sessions(void) {
 
 int main(void) {
   owner = pthread_self();
+  run(SAFE_BOOT, "B.", "audio_ax=true\n", STATE_DISCONNECTED);
+  assert(!searches && !statuses && !starts && !autostream);
   run(NO_IP, ".", NULL, STATE_DISCONNECTED);
   assert(!searches && !statuses && is_error && strstr(message_buffer, "address"));
   run(NO_SOCKET, ".", "", STATE_DISCONNECTED);

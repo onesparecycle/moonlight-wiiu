@@ -4,7 +4,7 @@
 #define _GNU_SOURCE
 #endif
 
-#define VERSION_STRING "RC3.5.1"
+#define VERSION_STRING "RC3.5.2"
 
 enum {
   STATE_INVALID,
@@ -73,6 +73,7 @@ extern DECODER_RENDERER_CALLBACKS decoder_callbacks_wiiu;
 
 // input
 void wiiu_input_init(void);
+bool wiiu_boot_recovery(void);
 // Configure only while the input thread is stopped.
 bool wiiu_start_dsu(const char *host, bool motion);
 void wiiu_stop_dsu(void);

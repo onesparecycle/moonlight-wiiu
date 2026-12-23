@@ -90,6 +90,7 @@ typedef struct _CONFIGURATION {
   int rotate;
   bool unsupported;
   bool quitappafter;
+  bool recovery; // Changes stay in memory until explicitly confirmed.
   bool viewonly;
   bool dsu, dsu_motion;
   bool mouse_emulation;
@@ -113,3 +114,8 @@ bool config_select_host(PCONFIGURATION config, int index);
 enum host_protocol config_host_protocol(const CONFIGURATION *config);
 const char *config_host_name(const CONFIGURATION *config);
 bool config_save_ui(PCONFIGURATION config);
+enum restore_source { RESTORE_CURRENT, RESTORE_GOOD, RESTORE_BACKUP };
+void config_safe_start(PCONFIGURATION config);
+bool config_recall(PCONFIGURATION config, enum restore_source source);
+bool config_commit_recovery(PCONFIGURATION config);
+bool config_mark_good(PCONFIGURATION config);

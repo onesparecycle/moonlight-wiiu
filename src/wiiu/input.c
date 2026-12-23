@@ -264,6 +264,19 @@ void wiiu_input_init(void)
 	WPADEnableURCC(1);
 }
 
+// Do not consume a later menu press as the startup override.
+bool wiiu_boot_recovery(void)
+{
+  for (int i=0; i<5; ++i) {
+    VPADStatus pad;
+    VPADReadError error;
+    if (VPADRead(VPAD_CHAN_0,&pad,1,&error)>0 && error==VPAD_READ_SUCCESS)
+      return (pad.hold & VPAD_BUTTON_B)!=0;
+    OSSleepTicks(OSMillisecondsToTicks(8));
+  }
+  return false;
+}
+
 static sl_session *steam_owner;
 static uint64_t steam_fresh;
 static bool steam_zr_armed;

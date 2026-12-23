@@ -234,5 +234,22 @@ int main(int argc, char **argv) {
   assert(config_select_host(&c,1) && !c.audio_ax && c.display_age_ms==11);
   clear(&c);
   discovered_profiles();
+  write_config("address=good.local\napp=Saved\nfps=60\nautostream=yes\nmouse_mode=absolute\n");
+  config_parse(0,NULL,&c);
+  assert(config_mark_good(&c));
+  clear(&c);
+  write_config("address=bad.local\napp=Bad\nfps=60\naudio_ax=yes\nautostream=yes\n");
+  config_safe_start(&c);
+  assert(c.recovery && !c.address && c.stream.fps==30 && !autostream && !c.audio_ax && !c.auto_discover);
+  assert(!config_save_ui(&c));
+  assert(config_recall(&c,RESTORE_GOOD) && !strcmp(c.address,"good.local") && !strcmp(c.app,"Saved"));
+  assert(!autostream && mouse_mode==MOUSE_MODE_ABSOLUTE && c.recovery);
+  assert(config_recall(&c,RESTORE_CURRENT) && !strcmp(c.address,"bad.local") && !autostream);
+  fp=fopen("sd/warpu.conf.good","wb"); assert(fp);
+  fputs("address=invalid\nmouse_mode=absolute\nfps=0\n",fp);fclose(fp);
+  assert(!config_recall(&c,RESTORE_GOOD) && !strcmp(c.address,"bad.local") && mouse_mode==MOUSE_MODE_RELATIVE);
+  assert(!config_save_ui(&c) && config_commit_recovery(&c) && !c.recovery);
+  assert(config_recall(&c,RESTORE_BACKUP) && !strcmp(c.app,"Bad"));
+  clear(&c);
   puts("Config round trip, validation, host profiles, presets and recovery passed.");
 }

@@ -598,9 +598,7 @@ bool config_file_parse(char *filename, PCONFIGURATION c) {
   return true;
 }
 
-void config_parse(int argc, char **argv, PCONFIGURATION c) {
-  (void)argc;
-  (void)argv;
+static void defaults(PCONFIGURATION c) {
   memset(c, 0, sizeof *c);
   LiInitializeStreamConfiguration(&c->stream);
   write_options(c, option_defaults);
@@ -611,6 +609,12 @@ void config_parse(int argc, char **argv, PCONFIGURATION c) {
   c->fullscreen = true;
   c->codec = CODEC_H264;
   c->port = 47989;
+}
+
+void config_parse(int argc, char **argv, PCONFIGURATION c) {
+  (void)argc;
+  (void)argv;
+  defaults(c);
   if (!storage_prepare()) {
     ++c->warnings;
     return;
@@ -680,7 +684,7 @@ static void save_profiles(FILE *out, PCONFIGURATION c) {
 }
 
 // Keep the user's comment lines and retain the last complete file in .bak.
-bool config_save_ui(PCONFIGURATION c) {
+static bool publish_profile(PCONFIGURATION c, const char *path, const char *tmp, const char *backup) {
   if (!text_ok(c->app, 256) || c->host_index < 0 || c->host_index >= MAX_HOSTS) return false;
   if (c->address && *c->address) {
     if (!config_valid_host(c->address)) return false;
@@ -689,13 +693,13 @@ bool config_save_ui(PCONFIGURATION c) {
     strcpy(c->hosts[c->host_index], c->address);
     if (c->profiles.sectioned) capture_profile(c);
   }
-  FILE *prev = fopen(CONF, "rb");
+  FILE *prev = fopen(path, "rb");
   if (!prev && errno != ENOENT) return false;
   bool had_previous = prev != NULL;
-  FILE *out = fopen(CONF ".tmp", "wb");
+  FILE *out = fopen(tmp, "wb");
   if (!out) { if (prev) fclose(prev); return false; }
   bool ok = true;
-  FILE *comments = prev ? prev : fopen(CONF ".bak", "rb");
+  FILE *comments = prev ? prev : fopen(backup, "rb");
   if (comments) {
     char line[1024];
     bool continuation = false;
@@ -720,15 +724,69 @@ bool config_save_ui(PCONFIGURATION c) {
   }
   if (fflush(out) || ferror(out)) ok = false;
   if (fclose(out)) ok = false;
-  if (!ok) { remove(CONF ".tmp"); return false; }
+  if (!ok) { remove(tmp); return false; }
   if (had_previous) {
-    remove(CONF ".bak");
-    if (rename(CONF, CONF ".bak")) { remove(CONF ".tmp"); return false; }
+    remove(backup);
+    if (rename(path, backup)) { remove(tmp); return false; }
   }
-  if (rename(CONF ".tmp", CONF)) {
-    if (had_previous) rename(CONF ".bak", CONF);
+  if (rename(tmp, path)) {
+    if (had_previous) rename(backup, path);
     return false;
   }
   c->warnings = 0;
   return true;
+}
+
+bool config_save_ui(PCONFIGURATION c) {
+  return !c->recovery && publish_profile(c, CONF, CONF ".tmp", CONF ".bak");
+}
+
+bool config_mark_good(PCONFIGURATION c) {
+  if (c->warnings || !c->address || !*c->address || c->recovery) return false;
+  return publish_profile(c, CONF ".good", CONF ".good.tmp", CONF ".good.bak");
+}
+
+bool config_commit_recovery(PCONFIGURATION c) {
+  if (!c->recovery || !c->address || !*c->address || c->warnings) return false;
+  if (!publish_profile(c, CONF, CONF ".tmp", CONF ".bak")) return false;
+  c->recovery = false;
+  return true;
+}
+
+void config_safe_start(PCONFIGURATION c) {
+  defaults(c);
+  c->recovery = true;
+  c->stream.fps = 30;
+  c->stream.bitrate = 2500;
+  c->auto_discover = 0;
+  c->logs = 0;
+  c->overlay = 1;
+  if (storage_prepare()) strcpy(c->key_dir, WARPU_KEYS);
+}
+
+// Load into a fresh object. The parser also sets a handful of legacy globals.
+// Roll those back on any error, never combine a partial parse with a live host.
+bool config_recall(PCONFIGURATION c, enum restore_source source) {
+  char *paths[] = {CONF, CONF ".good", CONF ".bak"};
+  if ((unsigned)source >= sizeof paths / sizeof *paths) return false;
+  PCONFIGURATION candidate = calloc(1,sizeof *candidate);
+  if (!candidate) return false;
+  int previous[OPTION_COUNT];
+  read_options(c,previous);
+  defaults(candidate);
+  bool ok = config_file_parse(paths[source],candidate) && candidate->address && !candidate->warnings;
+  if (ok) {
+    strcpy(candidate->key_dir, c->key_dir);
+    candidate->recovery = true;
+    autostream = 0;
+    free(c->address);
+    free(c->app);
+    *c = *candidate;
+  } else {
+    free(candidate->address);
+    free(candidate->app);
+    write_options(c,previous);
+  }
+  free(candidate);
+  return ok;
 }

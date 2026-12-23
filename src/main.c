@@ -219,7 +219,8 @@ int main(int argc, char* argv[]) {
 
   static CONFIGURATION config;
   memset(&config, 0, sizeof config);
-  config_parse(argc, argv, &config);
+  if (wiiu_boot_recovery()) config_safe_start(&config);
+  else config_parse(argc, argv, &config);
   config.unsupported = true;
   config.sops = false;
   wiiu_stream_init(config.stream.width, config.stream.height);
@@ -238,7 +239,8 @@ int main(int argc, char* argv[]) {
       menu_status("Cannot initialize the client", "Exit, check the SD card lock switch and free space, then reopen WarpU.", true);
   } else {
     state = STATE_DISCONNECTED;
-    if (link != LINK_OK) {
+    if (config.recovery) menu_open_recovery();
+    else if (link != LINK_OK) {
       // Keep local setup and help usable. A later manual retry can succeed
       // after DHCP, even when the automatic launch was skipped.
       is_error = 1;

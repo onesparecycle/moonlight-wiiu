@@ -28,7 +28,7 @@
 #define WARNING UI_WARNING
 #define EDGE UI_EDGE
 
-static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, SWITCH_GAMES, SWITCH_SETUP, COMPUTERS, ABOUT, CREDITS, REPORT, HELP, PAD_TEST } page;
+static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, SWITCH_GAMES, SWITCH_SETUP, COMPUTERS, ABOUT, CREDITS, REPORT, HELP, PAD_TEST, RECOVERY } page;
 static Bonjour browser;
 static PcList computers;
 static bool refresh, searched, adding_host;
@@ -186,8 +186,8 @@ static void status_card(const char *title, const char *detail, bool error, const
 void menu_startup(const char *detail)
 {
     status_card("Starting WarpU",detail,false,wiiu_proc_uses_hbl_return()
-                ? VERSION_STRING "    /    Homebrew Launcher return"
-                : VERSION_STRING "    /    Wii U Menu return");
+                ? VERSION_STRING "    /    Homebrew Launcher return    /    Hold B for Recovery"
+                : VERSION_STRING "    /    Wii U Menu return    /    Hold B for Recovery");
 }
 
 void menu_status(const char *title, const char *detail, bool error)
@@ -221,10 +221,15 @@ static void notice(const char *message, bool error)
     dirty = true;
 }
 
+#include "recovery_view.h"
+
 static void save(PCONFIGURATION c)
 {
     if (!c->address || !*c->address) {
         notice("Set the host address with Y before saving.", true);
+    } else if (c->recovery) {
+        menu_open_recovery();
+        rescue_row=4;
     } else if (config_save_ui(c)) {
         unsaved = false;
         notice("Saved to the SD card.", false);
@@ -244,7 +249,7 @@ static void about(void)
     label(108,391,27,1060,MUTED,"The first target is a steady 60 FPS at 854 x 480 on the GamePad.");
     label(108,473,27,1060,INK,"Human-led, AI-assisted. Built with Astra 6.3.");
     label(108,525,25,1060,MUTED,"onesparecycle   /   25 years in software");
-    const struct key_hint keys[]={{"B","Back"},{"X","Help"},{"A","Credits"}};
+    const struct key_hint keys[]={{"B","Back"},{"X","Help"},{"Y","Recovery"},{"A","Credits"}};
     footer(keys,COUNT(keys));
 }
 
@@ -464,7 +469,8 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
         label(65, 512, 24, 1150, WARNING, "Check warpu.conf   /   %d config warning%s",
               c->warnings, c->warnings == 1 ? "" : "s");
     }
-    paragraph(65, c->warnings > 0 ? 551 : 544, 25, 888, color, feedback ? message_buffer : hint);
+    paragraph(65, c->warnings > 0 ? 551 : 544, 25, 888, color, feedback ? message_buffer :
+              c->recovery ? "Temporary mode. Open Settings, then Y for Recovery." : hint);
     ui_action(help_button(false),is_error ? UI_SELECTED : UI_NORMAL,27,"R3","Help");
     centered(965,601,21,260,MUTED,"Press right stick");
     struct key_hint keys[6];
@@ -753,6 +759,7 @@ static void draw_options(void)
         "Experimental motion over DSU. Use only on a trusted LAN. Direct input is off."
     };
     header(pages[row / 6]);
+    ui_action(ui_rect(946,17,272,54),UI_NORMAL,23,"Y","Recovery");
     for (int i = 0; i < 6; i++) {
         int n = (row / 6) * 6 + i;
         struct option *o = &options[n];
@@ -784,7 +791,8 @@ static void draw_options(void)
 
 static void options_input(PCONFIGURATION c, uint32_t buttons)
 {
-    if (buttons & VPAD_BUTTON_B) page = HOME;
+    if (buttons & VPAD_BUTTON_Y) menu_open_recovery();
+    else if (buttons & VPAD_BUTTON_B) page = HOME;
     else if (buttons & (VPAD_BUTTON_A | VPAD_BUTTON_PLUS)) {
         draft.viewonly = draft_route == 1;
         draft.dsu = draft_route >= 2;
@@ -1518,6 +1526,12 @@ static uint32_t touch_input(PCONFIGURATION c, PSERVER_DATA server, int x, int y)
     }
     if ((page==HOME || page==COMPUTERS) && ui_hit(help_button(page==COMPUTERS),x,y))
         return VPAD_BUTTON_STICK_R;
+    if (page==RECOVERY && action_touch(x,y,5,&rescue_row)) {
+        rescue_message=NULL;
+        rescue_confirm=false;
+        return 0;
+    }
+    if (page==OPTIONS && inside(x,y,946,17,272,54)) return VPAD_BUTTON_Y;
     if (page==HELP) {
         int first=help.topic/HELP_ROWS*HELP_ROWS;
         for (int i=first;i<first+HELP_ROWS;i++) if (ui_hit(help_tile(i),x,y)) {
@@ -1589,10 +1603,12 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
                 (page==COMPUTERS && (buttons & VPAD_BUTTON_ZR)) ||
                 (page==ABOUT && (buttons & VPAD_BUTTON_X))) open_help(c,server);
             else switch (page) {
+                case RECOVERY: recovery_input(c,buttons); break;
                 case HELP: help_input(c,buttons); break;
                 case PAD_TEST: pad_test_input(buttons); break;
                 case ABOUT:
                     if (buttons & VPAD_BUTTON_B) page=HOME;
+                    else if (buttons & VPAD_BUTTON_Y) menu_open_recovery();
                     else if (buttons & VPAD_BUTTON_A) page=CREDITS;
                     break;
                 case CREDITS:
@@ -1620,6 +1636,7 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
     }
     if (dirty) {
         switch (page) {
+            case RECOVERY: recovery_draw(c); break;
             case HELP: draw_help(c); break;
             case PAD_TEST: pad_test_draw(); break;
             case ABOUT: about(); break;
