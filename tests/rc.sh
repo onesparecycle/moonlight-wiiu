@@ -13,6 +13,7 @@ for lib in mbedcrypto mbedx509; do
 done
 san="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie"
 sh tests/trial/run.sh
+python3 tests/trial/inspect.py
 sh tests/system_ui/run.sh
 sh tests/ip_hints/run.sh
 sh tests/ip_wheel/run.sh
