@@ -87,6 +87,7 @@ void stop_input_thread(void);
 
 // proc
 void wiiu_proc_init(void);
+int wiiu_proc_uses_hbl_return(void);
 void wiiu_proc_shutdown(void);
 void wiiu_proc_register_home_callback(void);
 int wiiu_proc_running(void);

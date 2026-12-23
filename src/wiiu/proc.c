@@ -14,9 +14,11 @@
 #define MII_MAKER_USA_TITLE_ID (0x000500101004A100)
 #define MII_MAKER_EUR_TITLE_ID (0x000500101004A200)
 
-static int running = 0;
+// The HOME callback can run on a ProcUI worker thread.
+static _Atomic int running = 0;
+static _Atomic int homeEnabled = 1;
 static int fromHBL = 0;
-static int homeEnabled = 1;
+static bool procInitialized = false;
 
 static uint32_t procSaveCallback(void* context)
 {
@@ -36,43 +38,61 @@ static uint32_t procHomeButtonDenied(void* context)
 void wiiu_proc_init(void)
 {
     uint64_t titleID = OSGetTitleID();
-    if (titleID == HBL_TITLE_ID ||
-        titleID == MII_MAKER_JPN_TITLE_ID ||
-        titleID == MII_MAKER_USA_TITLE_ID ||
-        titleID == MII_MAKER_EUR_TITLE_ID) {
-        fromHBL = 1;
-        OSEnableHomeButtonMenu(FALSE);
-    }
+    fromHBL = titleID == HBL_TITLE_ID ||
+              titleID == MII_MAKER_JPN_TITLE_ID ||
+              titleID == MII_MAKER_USA_TITLE_ID ||
+              titleID == MII_MAKER_EUR_TITLE_ID;
+    homeEnabled = 1;
+    OSEnableHomeButtonMenu(fromHBL ? FALSE : TRUE);
 
     running = 1;
     ProcUIInitEx(&procSaveCallback, NULL);
+    procInitialized = true;
 
     wiiu_proc_register_home_callback();
+}
+
+int wiiu_proc_uses_hbl_return(void)
+{
+    return fromHBL;
+}
+
+// Both the message pump and startup failures can reach shutdown first.
+static void finishProcUI(void)
+{
+    if (procInitialized) {
+        procInitialized = false;
+        ProcUIShutdown();
+    }
 }
 
 void wiiu_proc_shutdown(void)
 {
     running = 0;
+    finishProcUI();
 
     // If we're running from Homebrew Launcher we must do a SYSRelaunchTitle to
     // correctly return to HBL.
     if (fromHBL) {
+        fromHBL = 0;
         SYSRelaunchTitle(0, NULL);
     }
 }
 
 void wiiu_proc_register_home_callback(void)
 {
-    if (fromHBL) {
+    if (procInitialized && fromHBL) {
         ProcUIRegisterCallback(PROCUI_CALLBACK_HOME_BUTTON_DENIED, &procHomeButtonDenied, NULL, 100);
     }
 }
 
 int wiiu_proc_running(void)
 {
-    ProcUIStatus status;
+    if (!procInitialized) {
+        return false;
+    }
 
-    status = ProcUIProcessMessages(TRUE);
+    ProcUIStatus status = ProcUIProcessMessages(TRUE);
     if (status == PROCUI_STATUS_EXITING) {
         running = false;
     }
@@ -81,10 +101,11 @@ int wiiu_proc_running(void)
     }
 
     if (!running) {
-        ProcUIShutdown();
+        finishProcUI();
+        return false;
     }
 
-    return running;
+    return true;
 }
 
 void wiiu_proc_stop_running(void)
