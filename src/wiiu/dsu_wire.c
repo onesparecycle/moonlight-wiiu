@@ -8,7 +8,7 @@
 _Static_assert(sizeof(float) == 4 && FLT_RADIX == 2 && FLT_MANT_DIG == 24 &&
                FLT_MAX_EXP == 128, "DSU motion requires binary32");
 
-enum { VERSION = 1001, MSG_VERSION = 0x100000, MSG_PORT, MSG_PAD };
+enum { VERSION = 1001, MSG_VERSION = 0x100000, MSG_PORT, MSG_PAD, MSG_MOTOR_INFO = 0x110001 };
 static const uint8_t pad_mac[6] = {0x02, 0x57, 0x49, 0x49, 0x55, 0x01};
 
 static uint16_t get16(const uint8_t *p)
@@ -77,6 +77,13 @@ enum DsuRequest dsu_parse(const uint8_t *packet, size_t len)
       }
       return found ? DSU_PORT : DSU_IGNORE;
     }
+    case MSG_MOTOR_INFO:
+      // The optional extension probes every slot even on a single-pad server.
+      // Check selector syntax only. We advertise no capability and never take
+      // an action on a motor packet, including the separate 0x110002 command.
+      if (len != 28 || (packet[20] & ~3u)) return DSU_IGNORE;
+      if ((packet[20] & 1) && packet[21] > 3) return DSU_IGNORE;
+      return DSU_MOTOR_PROBE;
     case MSG_PAD:
       // No filters means all pads. If both are supplied, both must match.
       if (len != 28 || (packet[20] & ~3u)) return DSU_IGNORE;

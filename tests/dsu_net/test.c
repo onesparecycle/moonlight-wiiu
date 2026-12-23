@@ -26,9 +26,10 @@ static int bind_local(int fd, const struct sockaddr *address, socklen_t len)
 #include "dsu_server.c"
 #undef bind
 
-static int rejected, reports, leases, expired, stale;
+static int rejected, reports, leases, expired, stale, motor_probes = -1;
 void metrics_event(const char *event, int value)
 {
+  if (!strcmp(event, "dsu_motor_probes")) motor_probes = value;
   if (!strcmp(event, "dsu_rejected")) rejected = value;
   if (!strcmp(event, "dsu_reports")) reports = value;
   if (!strcmp(event, "dsu_subscribed")) leases += value;
@@ -47,6 +48,14 @@ static const uint8_t port[25] = {
 static const uint8_t request[28] = {
   'D','S','U','C',233,3,12,0,52,107,238,146,123,0,0,0,2,0,16,0,0,0,0,0,0,0,0,0
 };
+
+static const uint8_t probes[4][28] = {
+  {68,83,85,67,233,3,12,0,100,210,24,198,123,0,0,0,1,0,17,0,1,0,0,0,0,0,0,0},
+  {68,83,85,67,233,3,12,0,208,217,111,96,123,0,0,0,1,0,17,0,1,1,0,0,0,0,0,0},
+  {68,83,85,67,233,3,12,0,77,195,135,81,123,0,0,0,1,0,17,0,1,2,0,0,0,0,0,0},
+  {68,83,85,67,233,3,12,0,249,200,240,247,123,0,0,0,1,0,17,0,1,3,0,0,0,0,0,0},
+};
+static const uint8_t motor_command[30] = {68,83,85,67,233,3,14,0,229,207,205,160,123,0,0,0,2,0,17,0,1,0,0,0,0,0,0,0,0,255};
 
 static void send_request(int fd, const void *buf, size_t n)
 {
@@ -170,8 +179,35 @@ int main(void)
   assert(dsu_status() == DSU_INACTIVE);
   expect(b, 0, 0, false);
   expect(a, 0, 0, false);   // Don't contact an expired client
+  // An emulator may ask about all motor slots. Ignore the queries without
+  // sending capability replies, opening/renewing a lease, or hiding bad input.
+  assert(dsu_open("10.2.3.4"));
+  send_request(a, probes[0], sizeof probes[0]);
+  dsu_tick(NULL, 0); // Wrong source
+  session.peer.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  for (int i=0; i<4; ++i) send_request(a, probes[i], sizeof probes[i]);
+  dsu_tick(NULL, 1000);
+  assert(dsu_status() == DSU_WAITING);
+  expect(a, 0, 0, false);
+  send_request(a, request, sizeof request);
+  dsu_tick(NULL, 2000);
+  expect(a, 100, 1, false);
+  send_request(a, probes[0], sizeof probes[0]);
+  send_request(b, motor_command, sizeof motor_command);
+  send_request(b, probes[0], sizeof probes[0]-1);
+  dsu_tick(NULL, 4000000);
+  expect(a, 100, 2, false); // Only the ordinary keepalive
+  expect(a, 0, 0, false);
+  expect(b, 0, 0, false);
+  dsu_tick(NULL, 5002000);
+  assert(dsu_status() == DSU_WAITING);
+  dsu_close(5003000);
+  assert(motor_probes == 5 && rejected == 3 && reports == 2);
+  assert(dsu_open("10.2.3.4"));
+  dsu_close(0);
+  assert(motor_probes == 0 && rejected == 0);
   close(a);
   close(b);
-  puts("PASS DSU UDP loopback, RFC1918 gate, bounded work, single port, expiry, stale release, reconnect");
+  puts("PASS DSU UDP loopback, RFC1918 gate, bounded work, single port, expiry, stale release, reconnect, motor probe isolation");
   return 0;
 }

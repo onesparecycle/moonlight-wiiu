@@ -37,6 +37,7 @@ The DSU packets use a synthetic device ID and MAC address. Logs contain numeric 
 | dsu_open | The local socket opened. |
 | dsu_subscribed | The host requested pad reports. |
 | dsu_reports | This many reports were sent. Receipt at the host is unconfirmed. |
+| dsu_motor_probes | Valid optional motor-count queries from the selected host, summed across slots. WarpU never replies to them. They do not register or renew pad input. |
 | dsu_rejected | Packets failed validation, address filtering or the single-client rule. |
 | dsu_expired | The host stopped renewing its subscription. |
 | dsu_stale | The console sent neutral state after a gap in fresh samples. |

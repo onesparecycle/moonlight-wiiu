@@ -30,7 +30,7 @@ typedef struct {
   DsuSample last;
   bool fresh;
   uint32_t sequence;
-  unsigned rejected, failed, sent;
+  unsigned rejected, failed, sent, motor_probes;
 } DsuSession;
 
 static DsuSession session = { .fd = -1 };
@@ -171,7 +171,10 @@ void dsu_tick(const DsuSample *sample, uint64_t us)
         from.sin_addr.s_addr == session.peer.sin_addr.s_addr && n < (ssize_t)sizeof(bytes))
       kind = dsu_parse(bytes, (size_t)n);
 
-    if (kind == DSU_VERSION || kind == DSU_PORT) {
+    if (kind == DSU_MOTOR_PROBE) {
+      // Count only valid probes from the selected host. No reply or lease.
+      if (session.motor_probes < INT_MAX) ++session.motor_probes;
+    } else if (kind == DSU_VERSION || kind == DSU_PORT) {
       // A metadata query may use another socket. It never leases pad reports.
       reply(&from, kind, NULL, us);
     } else if (kind == DSU_SUBSCRIBE &&
@@ -204,6 +207,7 @@ void dsu_close(uint64_t us)
   close(session.fd);
   atomic_store_explicit(&published_status, DSU_INACTIVE, memory_order_relaxed);
   metrics_event("dsu_reports", (int)session.sent);
+  metrics_event("dsu_motor_probes", (int)session.motor_probes);
   metrics_event("dsu_rejected", (int)session.rejected);
   metrics_event("dsu_io_errors", (int)session.failed);
   session = (DsuSession){ .fd = -1 };

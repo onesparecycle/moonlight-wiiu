@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import zlib
 
-IGNORE, VERSION, PORT, PAD = range(4)
+IGNORE, VERSION, PORT, PAD, MOTOR_PROBE = range(5)
 MAC = bytes.fromhex("02 57 49 49 55 01")
 
 
@@ -72,6 +72,19 @@ def exercise(lib):
             bad = bytearray(wire)
             bad[i] ^= 0x10
             assert parse(bytes(bad)) == IGNORE
+    # Unofficial MotorInfo sends the eight-byte controller ID, not motor data.
+    # An emulator may probe all four slots even when only slot 0 exists.
+    for slot in range(4):
+        probe = request(0x10001, bytes((1, slot)) + bytes(6))
+        assert parse(probe) == MOTOR_PROBE
+        assert parse(probe[:-1]) == IGNORE
+        assert parse(probe[:-1] + b"\x80") == IGNORE
+    assert parse(request(0x10001, bytes(8))) == MOTOR_PROBE
+    assert parse(request(0x10001, bytes((2, 0)) + MAC)) == MOTOR_PROBE
+    for bad in (bytes(7), bytes(9), bytes((4, 0)) + bytes(6), bytes((1, 4)) + bytes(6)):
+        assert parse(request(0x10001, bad)) == IGNORE
+    assert parse(request(0x10002, bytes(9) + b"\xff")) == IGNORE
+    assert not reply(MOTOR_PROBE)
     assert lib.dsu_parse(None, 28) == IGNORE
     assert lib.dsu_parse(None, -1) == IGNORE
     for bad in (request(0, version=1000), request(0, magic=b"DSUS"),
