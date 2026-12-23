@@ -109,6 +109,11 @@ class Driver:
     def ask(self, action):
         # request() returns a snapshot taken BEFORE dispatch. Never replay a
         # mutating command if the acknowledgement is lost or printing fails.
+        # Mark an in-flight Start before sending. A timeout or Ctrl+C can
+        # arrive after the console accepted it. Only a verified matching
+        # stream can be stopped by cleanup, even with no acknowledgement.
+        if action == "start":
+            self.started = True
         try:
             ok, raw = self.client.request(action)
         except (socket.timeout, ConnectionRefusedError, ConnectionResetError):
@@ -116,8 +121,8 @@ class Driver:
             if action == "status":
                 return None
             raise Failure("Action timed out. Check the console before doing anything else.")
-        if action == "start" and ok:
-            self.started = True
+        if action == "start" and not ok:
+            self.started = False
         s = filter_snapshot(raw)
         self.row(action=action, accepted=bool(ok), snapshot=s)
         if not ok:
@@ -216,7 +221,8 @@ class Driver:
                 def resolved(s):
                     return s["screen"] != "home" or s.get("run") != self.run
                 s = self.wait(10, resolved, "Cannot confirm ownership. Check the GamePad.")
-                if s["screen"] == "stream" and s.get("owned") == 1 and s.get("run") == self.run:
+                if (s["screen"] == "stream" and s.get("owned") == 1 and s.get("run") == self.run
+                        and s.get("target_fps") == 60 and s.get("kbps") == PROFILES[self.profile]):
                     self.stop()
         finally:
             self.ask("restore")

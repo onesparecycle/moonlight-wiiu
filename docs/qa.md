@@ -61,7 +61,7 @@ Exit codes are 0 for all trials passing, 3 for completed trials with a performan
 
 ## If it stops early
 
-- Exceptions and Ctrl+C trigger best-effort cleanup. The client requests a stop only after its own start was acknowledged and ownership can be confirmed. It never retries an action. A lost acknowledgement can mean the console acted anyway. Check the console before restarting.
+- Exceptions and Ctrl+C trigger best-effort cleanup. If the Start reply is lost, the client checks status for up to ten seconds before cleanup. It only requests a stop when the test owns a stream with the expected run number, frame rate and bitrate. It never retries an action. A lost acknowledgement can mean the console acted anyway. Check the console before restarting.
 - A launch or disconnect may temporarily block replies. Status polling tolerates missed packets. After 100 seconds without a complete trial, a changed session, an early return to Home, or an unconfirmed stop, the client does not start another stream.
 - To disconnect locally, use **L + R + Plus → Disconnect**. Avoid **Quit host app**. Return to Home, close Live with **Down → ZR → Y** and check settings. Reconnect and authorize a fresh code if needed.
 - Log files are exclusive new files with mode 0600 on POSIX. Use a private folder on Windows. The driver keeps numeric metrics and fixed labels, discarding arbitrary text, addresses, application names and the code. Review logs before sharing. For automation, `--code-fd N` reads an inherited private descriptor.

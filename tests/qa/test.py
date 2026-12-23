@@ -120,6 +120,24 @@ class TestQA(unittest.TestCase):
             if command != "restore":
                 self.assertNotIn("response", self.console.calls)
 
+    def test_missing_start_ack_confirms_owner_before_stopping(self):
+        for changed in ({}, {"owned": 0}, {"run": 1}, {"kbps": 5000}):
+            self.setUpConsole({})
+            def after(name, data, ok):
+                if name == "start":
+                    raise socket.timeout
+                if data["screen"] == "stream":
+                    data.update(changed)
+                return ok
+            self.console.after = after
+            with self.assertRaises(qa.Failure):
+                self.exercise()
+            self.assertEqual(self.console.calls.count("start"), 1)
+            self.assertEqual(self.console.calls.count("stop"), int(not changed))
+            self.assertEqual(self.console.calls[-1], "restore")
+            if not changed:
+                self.assertIsNone(self.console.started)
+
     def test_interrupt_stops_only_confirmed_script_stream(self):
         for owned in (1, 0):
             self.setUpConsole({})
