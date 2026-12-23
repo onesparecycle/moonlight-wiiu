@@ -30,7 +30,7 @@ static inline void switch_draw_tile(int slot, const char *name, int id,
     pc_text(r.x+120,r.y+62,26,232,focus ? UI_ACCENT : UI_INK,name);
     if (running) {
         Font_Box(r.x+122,r.y+91,14,14,7,0x18896F);
-        Font_Label(r.x+146,r.y+106,23,200,UI_ACCENT,"Running");
+        Font_Label(r.x+146,r.y+106,23,200,UI_ACCENT,UI_TXT("Running"));
     } else {
         char number[35];
         snprintf(number,sizeof number,"ID  %d",id);
@@ -50,8 +50,8 @@ static inline void switch_steps(const char *endpoint)
         Font_Box(98,y+12,55,55,27,UI_ACCENT);
         char number[2]={(char)('1'+i),0};
         ui_center(ui_rect(98,y+12,55,55),28,UI_WHITE,number);
-        Font_Label(180,y+32,29,970,UI_INK,steps[i]);
-        Font_Label(180,y+71,24,990,UI_MUTED,notes[i]);
+        Font_Label(180,y+32,29,970,UI_INK,UI_TXT(steps[i]));
+        Font_Label(180,y+71,24,990,UI_MUTED,UI_TXT(notes[i]));
     }
     pc_text(650,314,26,506,UI_ACCENT,endpoint);
 }

@@ -14,6 +14,8 @@
 #include <vpad/input.h>
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
+#include "locale_ui.h"
+#define UI_TXT(s) tr(s)
 #include "system_ui.h"
 #include "ip_editor.h"
 #include "ip_platform.h"
@@ -22,13 +24,13 @@
 #include "switch_view.h"
 #include "host_key.h"
 #include "pair_history.h"
-#define TAG UI_ACCENT
-#define INK UI_INK
-#define MUTED UI_MUTED
-#define WARNING UI_WARNING
-#define EDGE UI_EDGE
+#define TAG (ui_prefs.contrast ? 0x00394A : UI_ACCENT)
+#define INK (ui_prefs.contrast ? 0x091923 : UI_INK)
+#define MUTED (ui_prefs.contrast ? 0x193946 : UI_MUTED)
+#define WARNING (ui_prefs.contrast ? 0x801F00 : UI_WARNING)
+#define EDGE (ui_prefs.contrast ? 0x567984 : UI_EDGE)
 
-static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, GAME_SHELF, SWITCH_GAMES, SWITCH_SETUP, COMPUTERS, ABOUT, CREDITS, REPORT, HELP, PAD_TEST, RECOVERY, DOCTOR, LAB } page;
+static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, GAME_SHELF, SWITCH_GAMES, SWITCH_SETUP, COMPUTERS, ABOUT, APPEARANCE, CREDITS, REPORT, HELP, PAD_TEST, RECOVERY, DOCTOR, LAB } page;
 static Bonjour browser;
 static PcList computers;
 static bool refresh, searched, adding_host;
@@ -57,20 +59,25 @@ static void label(int x, int y, int size, int width, unsigned color,
     char text[512];
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(text, sizeof(text), fmt, ap);
+    vsnprintf(text, sizeof(text), strchr(fmt, '%') ? fmt : tr(fmt), ap);
     va_end(ap);
     Font_Label(x, y, size, width, color, text);
 }
 
-static void centered(int x, int y, int size, int width, unsigned color, const char *text)
+static void raw_centered(int x, int y, int size, int width, unsigned color, const char *text)
 {
     int spare = width - Font_TextWidth(size, text);
     Font_Label(x + (spare > 0 ? spare / 2 : 0), y, size, width, color, text);
 }
 
+static void centered(int x, int y, int size, int width, unsigned color, const char *text)
+{
+    raw_centered(x,y,size,width,color,tr(text));
+}
+
 // Keep the actionable part of a diagnostic visible on the GamePad. The
 // connection callbacks sometimes use a newline between problem and remedy.
-static void paragraph(int x, int y, int size, int width, unsigned color, const char *text)
+static void raw_paragraph(int x, int y, int size, int width, unsigned color, const char *text)
 {
     char line[sizeof(message_buffer)];
     snprintf(line, sizeof(line), "%s", text);
@@ -92,9 +99,19 @@ static void paragraph(int x, int y, int size, int width, unsigned color, const c
     Font_Label(x, y + size + 8, size, width, color, line + split);
 }
 
+static void paragraph(int x, int y, int size, int width, unsigned color, const char *text)
+{
+    raw_paragraph(x,y,size,width,color,tr(text));
+}
+
 static void header(const char *section)
 {
-    ui_screen(section);
+    ui_screen(tr(section));
+}
+
+static void menu_action(UiRect r, UiFace face, int size, const char *key, const char *action)
+{
+    ui_action(r,face,size,key,tr(action));
 }
 
 struct key_hint { const char *key, *action; };
@@ -123,7 +140,7 @@ static void footer(const struct key_hint *hints, int count)
         for (int i=0; i<footer_count; ++i) {
             int k = Font_TextWidth(size,hints[i].key)+15;
             if (k < size+11) k = size+11;
-            widths[i] = k + 32 + Font_TextWidth(size,hints[i].action);
+            widths[i] = k + 32 + Font_TextWidth(size,tr(hints[i].action));
             total += widths[i];
         }
         total += (footer_count-1)*12;
@@ -140,10 +157,10 @@ static void footer(const struct key_hint *hints, int count)
         UiRect r = ui_rect(x,633,w,65);
         if (!footer_targets[i].button) {
             char text[80];
-            snprintf(text,sizeof text,"%s  %s",hints[i].key,hints[i].action);
+            snprintf(text,sizeof text,"%s  %s",hints[i].key,tr(hints[i].action));
             ui_center(r,size,MUTED,text);
         } else {
-            ui_action(r,!strcmp(hints[i].key,"A") ? UI_SELECTED : UI_NORMAL,
+            menu_action(r,!strcmp(hints[i].key,"A") ? UI_SELECTED : UI_NORMAL,
                       size,hints[i].key,hints[i].action);
         }
         x += w+12;
@@ -174,10 +191,10 @@ static void status_card(const char *title, const char *detail, bool error, const
     header("Connection");
     ui_face(ui_rect(62,137,1156,422),36,UI_NORMAL);
     monitor(1030,286,error ? WARNING : TAG);
-    label(111,210,30,710,error ? WARNING : TAG,"%s",error ? "Needs attention" : "In progress");
+    label(111,210,30,710,error ? WARNING : TAG,"%s",tr(error ? "Needs attention" : "In progress"));
     paragraph(109,285,45,767,INK,title);
     Font_Box(105,393,1070,2,0,EDGE);
-    paragraph(109,456,30,1062,error ? WARNING : MUTED,detail ? detail : "");
+    (error ? paragraph : raw_paragraph)(109,456,30,1062,error ? WARNING : MUTED,detail ? detail : "");
     caption(hint);
     Font_Draw_TVDRC();
     dirty = true;
@@ -201,7 +218,7 @@ void menu_pair(const char *pin, const char *host)
 {
     header("Pair host");
     centered(62, 194, 40, 1156, INK, "Enter this PIN in Sunshine");
-    centered(62, 243, 29, 1156, TAG, host ? host : "");
+    raw_centered(62, 243, 29, 1156, TAG, host ? host : "");
     for (int i = 0; i < 4; i++) {
         int x = 301 + 174*i;
         ui_face(ui_rect(x,286,156,179),26,UI_INSET);
@@ -240,7 +257,7 @@ static void save(PCONFIGURATION c)
 
 static void about(void)
 {
-    header("About WarpU    " VERSION_STRING);
+    header(ui_prefs.ru ? "О WarpU    " VERSION_STRING : "About WarpU    " VERSION_STRING);
     ui_face(ui_rect(62,121,1156,465),30,UI_NORMAL);
     label(108,192,42,1060,TAG,"The GamePad was ahead of its time.");
     label(108,250,32,1060,INK,"Your PC can finally catch up.");
@@ -249,7 +266,7 @@ static void about(void)
     label(108,391,27,1060,MUTED,"The first target is a steady 60 FPS at 854 x 480 on the GamePad.");
     label(108,473,27,1060,INK,"Human-led, AI-assisted. Built with Astra 6.3.");
     label(108,525,25,1060,MUTED,"onesparecycle   /   25 years in software");
-    const struct key_hint keys[]={{"B","Back"},{"X","Help"},{"Y","Recovery"},{"A","Credits"}};
+    const struct key_hint keys[]={{"B","Back"},{"X","Help"},{"Y","Recovery"},{"+","Language"},{"A","Credits"}};
     footer(keys,COUNT(keys));
 }
 
@@ -268,7 +285,7 @@ static void credits(void)
     for (int i=0; i<COUNT(rows); ++i) {
         if (i) Font_Box(103,141+i*55,1072,2,0,EDGE);
         label(105,177+i*55,26,430,TAG,"%s",rows[i][0]);
-        label(549,177+i*55,26,632,INK,"%s",rows[i][1]);
+        label(549,177+i*55,26,632,INK,"%s",tr(rows[i][1]));
     }
     centered(62,552,26,1156,MUTED,"GPLv3   /   See CREDITS.md and notices/ for authors and licenses.");
     const struct key_hint keys[]={{"B","Back"},{"A","Home"}};
@@ -309,8 +326,8 @@ static void report_help(void)
         ui_face(ui_rect(62,y,1156,128),25,UI_NORMAL);
         Font_Box(94,y+27,74,74,37,0xDBF2F4);
         label(119,y+77,38,46,TAG,"%d",i+1);
-        label(202,y+52,34,975,INK,"%s",titles[i]);
-        label(202,y+97,27,975,MUTED,"%s",steps[i]);
+        label(202,y+52,34,975,INK,"%s",tr(titles[i]));
+        label(202,y+97,27,975,MUTED,"%s",tr(steps[i]));
     }
     centered(62,593,26,1156,TAG,metrics_last_trial() && !report_ready() ?
              "Last stream ended during warmup." : "The first test starts automatically. Y starts a fresh test.");
@@ -370,7 +387,7 @@ static void report_detail(const TrialResult *r)
     for (int i=0;i<8;i++) {
         int x=105+(i/4)*580, y=255+(i%4)*72;
         Font_Box(x,y-48,466,2,1,EDGE);
-        label(x,y,28,270,INK,"%s",names[i]);
+        label(x,y,28,270,INK,"%s",tr(names[i]));
         label(x+285,y,27,198,i==7 && r->lost ? WARNING : TAG,"%u",(unsigned)values[i]);
     }
 }
@@ -417,35 +434,35 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
                        unsaved ? "* " : "",name);
     else if (c->host_count > 1)
         snprintf(title,sizeof title,"WarpU    %d / %d%s",c->host_index+1,c->host_count,unsaved ? "   *" : "");
-    else snprintf(title,sizeof title,"WarpU%s",unsaved ? "    (Unsaved)" : "");
+    else snprintf(title,sizeof title,"WarpU%s",unsaved ? tr("    (Unsaved)") : "");
     if (Font_TextWidth(41,title)>660) {
         size_t fit=Font_Fit(41,660-Font_TextWidth(41,"..."),title);
         if (fit>sizeof title-4) fit=sizeof title-4;
         strcpy(title+fit,"...");
     }
-    header(title);
-    ui_action(ui_rect(62,17,195,54),UI_NORMAL,23,"Left","Report");
-    ui_action(ui_rect(1008,17,210,54),UI_NORMAL,23,"Down","About");
+    ui_screen(title);
+    menu_action(ui_rect(62,17,195,54),UI_NORMAL,23,"Left","Report");
+    menu_action(ui_rect(1008,17,210,54),UI_NORMAL,23,"Down","About");
     ui_face(ui_rect(62,117,1156,257),27,UI_NORMAL);
     if (host) {
-        ui_action(ui_rect(868,129,308,55),UI_NORMAL,25,"L3","Games");
-        ui_action(ui_rect(868,195,308,59),UI_NORMAL,25,"Up","Computers");
+        menu_action(ui_rect(868,129,308,55),UI_NORMAL,25,"L3","Games");
+        menu_action(ui_rect(868,195,308,59),UI_NORMAL,25,"Up","Computers");
     }
     else monitor(1029,211,0x4C8FAB);
     Font_Box(106,159,18,18,9,paired ? 0x37B18B : tint);
     char description[320];
-    snprintf(description,sizeof description,"%s    /    %s",status,host ? c->address : "Set up Sunshine");
+    snprintf(description,sizeof description,"%s    /    %s",tr(status),host ? c->address : tr("Set up Sunshine"));
     pc_text(144,178,28,708,tint,description);
-    const char *app = steam ? "Steam Remote Play" : running ? "Active session" : !host ? "Add your host" : c->app;
+    const char *app = steam ? "Steam Remote Play" : running ? tr("Active session") : !host ? tr("Add your host") : c->app;
     int size = Font_TextWidth(52,app) > 745 ? 39 : 52;
     pc_text(101,245,size,745,INK,app);
-    ui_action(ui_rect(96,279,276,65),UI_SELECTED,29,"A",action);
+    menu_action(ui_rect(96,279,276,65),UI_SELECTED,29,"A",action);
     if (host) {
         if (paired) {
-            ui_action(ui_rect(397,279,210,65),UI_NORMAL,25,"ZR","Steam");
-            ui_action(switch_home_button(),UI_NORMAL,25,"Right","Switch");
-        } else ui_action(ui_rect(402,279,400,65),UI_NORMAL,25,"ZR",steam ? "Sunshine" : "Steam (experimental)");
-        ui_action(ui_rect(926,295,208,55),UI_NORMAL,25,"ZL","Wake");
+            menu_action(ui_rect(397,279,210,65),UI_NORMAL,25,"ZR","Steam");
+            menu_action(switch_home_button(),UI_NORMAL,25,"Right","Switch");
+        } else menu_action(ui_rect(402,279,400,65),UI_NORMAL,25,"ZR",steam ? "Sunshine" : "Steam (experimental)");
+        menu_action(ui_rect(926,295,208,55),UI_NORMAL,25,"ZL","Wake");
     }
     const int edges[] = {62,412,677,965,1218};
     const char *fields[] = {"Video", "H.264 bitrate", "Input route", "SD logging"};
@@ -474,7 +491,7 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
     }
     paragraph(65, c->warnings > 0 ? 551 : 544, 25, 888, color, feedback ? message_buffer :
               c->recovery ? "Temporary mode. Open Settings, then Y for Recovery." : hint);
-    ui_action(help_button(false),is_error ? UI_SELECTED : UI_NORMAL,27,"R3","Help");
+    menu_action(help_button(false),is_error ? UI_SELECTED : UI_NORMAL,27,"R3","Help");
     centered(965,601,21,260,MUTED,"Press right stick");
     struct key_hint keys[6];
     int n = 0;
@@ -578,11 +595,11 @@ static void draw_keyboard(void)
     ui_face(ui_rect(64,117,960,62),15,UI_INSET);
     const char *shown = host_text;
     while (*shown && Font_TextWidth(30,shown)>916) ++shown;
-    label(84,158,30,916,*shown ? INK : MUTED,"%s",*shown ? shown : "Host name or IP address");
+    label(84,158,30,916,*shown ? INK : MUTED,"%s",*shown ? shown : tr("Host name or IP address"));
     ui_button(ui_rect(1050,117,168,62),UI_NORMAL,25,"Clear");
     const char *name=saved_name();
     if (name) {
-        ui_action(ui_rect(64,190,222,54),UI_NORMAL,24,"+","Complete");
+        menu_action(ui_rect(64,190,222,54),UI_NORMAL,24,"+","Complete");
         pc_text(304,226,26,906,TAG,name);
     } else {
         label(68,225,25,1140,MUTED,"Name lookup starts when you connect.");
@@ -764,15 +781,15 @@ static void draw_options(void)
         "Experimental motion over DSU. Use only on a trusted LAN. Direct input is off."
     };
     header(pages[row / 6]);
-    ui_action(ui_rect(62,17,260,54),UI_NORMAL,23,"X","Feature lab");
-    ui_action(ui_rect(946,17,272,54),UI_NORMAL,23,"Y","Recovery");
+    menu_action(ui_rect(62,17,260,54),UI_NORMAL,23,"X","Feature lab");
+    menu_action(ui_rect(946,17,272,54),UI_NORMAL,23,"Y","Recovery");
     for (int i = 0; i < 6; i++) {
         int n = (row / 6) * 6 + i;
         struct option *o = &options[n];
         int value = *o->value;
         int y = 116 + i*68;
         focus_row(y, row == n);
-        label(95, y+42, 31, 660, row == n ? TAG : INK, "%s", o->name);
+        label(95, y+42, 31, 660, row == n ? TAG : INK, "%s", tr(o->name));
         char setting[64];
         if (!n)
             snprintf(setting, sizeof(setting), "%d x %d", value, draft.stream.height);
@@ -803,12 +820,15 @@ static void options_input(PCONFIGURATION c, uint32_t buttons)
     else if (buttons & (VPAD_BUTTON_A | VPAD_BUTTON_PLUS)) {
         int blocker=lab_blocker();
         if (blocker>=0) { lab=blocker; page=LAB; return; }
-        if (!config_set_protocol(&draft,draft_protocol)) {
+        // Seed shared defaults before applying any per-computer draft edits.
+        bool changed=config_host_protocol(c)!=(enum host_protocol)draft_protocol;
+        if (!config_set_protocol(c,draft_protocol)) {
             page=HOME;
             notice("Cannot change protocol. Check the selected computer.",true);
             return;
         }
-        if (config_host_protocol(c)!=draft_protocol) state=STATE_DISCONNECTED;
+        draft.profiles=c->profiles;
+        if (changed) state=STATE_DISCONNECTED;
         draft.stream.audioConfiguration=channels[draft_channels];
         draft.quitappafter=draft_quit;
         disable_gamepad=draft_disabled;
@@ -889,7 +909,7 @@ static void draw_apps(PCONFIGURATION c,PSERVER_DATA server)
 {
     char title[80];
     snprintf(title, sizeof(title), "App %d of %d", app_index+1, app_count);
-    header(title);
+    ui_screen(title);
     int i = 0;
     for (PAPP_LIST p = apps; p; p = p->next, i++) {
         if (i/6 < app_index/6) continue;
@@ -924,13 +944,13 @@ static void draw_apps(PCONFIGURATION c,PSERVER_DATA server)
         label(x+120, y+62, 25, 235, active ? TAG : INK, "%s", short_name);
         bool pin=shelf_pinned(c,server,p);
         if (current || pin)
-            label(x+120,y+102,22,235,TAG,"%s",current && pin ? "Selected / Pinned" : current ? "Selected" : "Pinned");
+            label(x+120,y+102,22,235,TAG,"%s",tr(current && pin ? "Selected / Pinned" : current ? "Selected" : "Pinned"));
         if (active) {
             const char *help = current ? "Already selected. Return home and press A to start streaming." :
                                          "Select an app, then press A on the home screen to stream it.";
             if (Font_TextWidth(25, name) > 235) help = name;
             if (shelf_pin_hint) help=shelf_pin_hint;
-            paragraph(65, 558, 26, 1150, MUTED, help);
+            (help==name ? raw_paragraph : paragraph)(65, 558, 26, 1150, MUTED, help);
         }
     }
     const struct key_hint keys[] = {
@@ -1172,7 +1192,7 @@ static void draw_computers(PCONFIGURATION c,PSERVER_DATA server)
 {
     int n=computers.count,first=computers.selected/PC_PAGE*PC_PAGE;
     header("WarpU    Computers");
-    ui_action(help_button(true),browser.failed || (!browser.active && !n) || is_error ?
+    menu_action(help_button(true),browser.failed || (!browser.active && !n) || is_error ?
               UI_SELECTED : UI_NORMAL,23,"R3","Help");
     const char *status=browser.active ? "Looking for Sunshine on this network..." :
                        browser.failed ? "Bonjour unavailable. Try X again or enter an address with Y." :
@@ -1181,7 +1201,7 @@ static void draw_computers(PCONFIGURATION c,PSERVER_DATA server)
                        "No nearby computers found. Try X again or use Y for manual setup.";
     bool feedback=message_buffer[0]!=0;
     pc_text(68,138,25,960,(feedback ? is_error : browser.failed) ? WARNING : MUTED,
-            feedback ? message_buffer : status);
+            tr(feedback ? message_buffer : status));
     if (n) {
         label(1082,138,24,130,TAG,"%d / %d",computers.selected+1,n);
         for (int i=first; i<first+PC_PAGE && i<n; ++i) {
@@ -1300,23 +1320,23 @@ static void draw_help(PCONFIGURATION c)
                        help.link==LINK_NO_SOCKET ? "Socket unavailable" :
                        help.link==LINK_LOCAL_ONLY ? "Link-local address" : "No IP address";
     centered(910,55,23,308,help.link==LINK_OK ? TAG : WARNING,status);
-    label(79,140,24,300,MUTED,"%s",base ? "2 / 2   Devices" : "1 / 2   First checks");
+    label(79,140,24,300,MUTED,"%s",tr(base ? "2 / 2   Devices" : "1 / 2   First checks"));
     for (int i=base;i<base+HELP_ROWS;i++) {
         UiRect tile=help_tile(i);
         bool active=(int)help.topic==i;
         ui_face(tile,17,active ? UI_SELECTED : UI_NORMAL);
-        label(tile.x+23,tile.y+37,25,247,active ? TAG : INK,"%s",help_cards[i].name);
+        label(tile.x+23,tile.y+37,25,247,active ? TAG : INK,"%s",tr(help_cards[i].name));
         if (active) ui_chevron(tile.x+280,tile.y+27,1,0,TAG);
     }
     ui_face(ui_rect(393,116,825,480),26,UI_NORMAL);
-    label(432,180,34,746,TAG,"%s",steps->heading);
+    label(432,180,34,746,TAG,"%s",tr(steps->heading));
     Font_Box(432,208,742,2,1,EDGE);
     for (int i=0;i<3;i++) {
         int y=239+i*118;
         Font_Box(430,y+6,53,53,26,0xDBF2F4);
         label(447,y+43,29,39,TAG,"%d",i+1);
         for (int k=0;k<2;k++)
-            label(503,y+24+38*k,25,690,INK,"%s",steps->step[i][k]);
+            label(503,y+24+38*k,25,690,INK,"%s",tr(steps->step[i][k]));
     }
     const char *action=help_cards[help.topic].action;
     if (steps==&help_disabled) action="Enable pad";
@@ -1340,6 +1360,7 @@ static void open_settings(PCONFIGURATION c,int start_row)
 }
 
 #include "doctor_view.h"
+#include "locale_view.h"
 
 static void help_input(PCONFIGURATION c,uint32_t buttons)
 {
@@ -1568,6 +1589,7 @@ static uint32_t touch_input(PCONFIGURATION c, PSERVER_DATA server, int x, int y)
         return VPAD_BUTTON_STICK_R;
     if (page==LAB) return lab_tap(x,y);
     if (page==OPTIONS && inside(x,y,62,17,260,54)) return VPAD_BUTTON_X;
+    if (page==APPEARANCE) return appearance_tap(x,y);
     if (page==DOCTOR && action_touch(x,y,5,&doctor_row)) return 0;
     if (page==RECOVERY && action_touch(x,y,5,&rescue_row)) {
         rescue_message=NULL;
@@ -1637,6 +1659,7 @@ static uint32_t touch_input(PCONFIGURATION c, PSERVER_DATA server, int x, int y)
 
 void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
 {
+    locale_load();
     uint32_t buttons = wiiu_input_buttons_triggered();
     int x=0, y=0;
     bool tap = menu_touch_take(&x,&y);
@@ -1655,8 +1678,10 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
                 case RECOVERY: recovery_input(c,buttons); break;
                 case HELP: help_input(c,buttons); break;
                 case PAD_TEST: pad_test_input(buttons); break;
+                case APPEARANCE: appearance_input(buttons); break;
                 case ABOUT:
-                    if (buttons & VPAD_BUTTON_B) page=HOME;
+                    if (buttons & VPAD_BUTTON_PLUS) appearance_open();
+                    else if (buttons & VPAD_BUTTON_B) page=HOME;
                     else if (buttons & VPAD_BUTTON_Y) menu_open_recovery();
                     else if (buttons & VPAD_BUTTON_A) page=CREDITS;
                     break;
@@ -1693,6 +1718,7 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
             case HELP: draw_help(c); break;
             case PAD_TEST: pad_test_draw(); break;
             case ABOUT: about(); break;
+            case APPEARANCE: appearance_draw(); break;
             case CREDITS: credits(); break;
             case COMPUTERS: draw_computers(c,server); break;
             case REPORT: draw_report(); break;

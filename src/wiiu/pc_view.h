@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#ifndef UI_TXT
+#define UI_TXT(s) (s)
+#endif
 #include "pc_list.h"
 #include "system_ui.h"
 #include <stdio.h>
@@ -55,7 +58,7 @@ static inline void pc_draw_row(int row,const PcRow *pc,bool selected,bool connec
                        pc->slot>=0 ? "Saved" : "New";
     char port[32];
     snprintf(port,sizeof port,"Port %u",(unsigned)pc->port);
-    ui_center(ui_rect(944,y+12,251,40),25,tint,status);
+    ui_center(ui_rect(944,y+12,251,40),25,tint,UI_TXT(status));
     ui_center(ui_rect(944,y+49,251,32),21,UI_MUTED,
-              unsupported ? port : live ? "Nearby" : pc->steam ? "Experimental" : "Manual connect");
+              unsupported ? port : UI_TXT(live ? "Nearby" : pc->steam ? "Experimental" : "Manual connect"));
 }

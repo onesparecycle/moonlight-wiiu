@@ -126,6 +126,7 @@ static void tap_footer(uint32_t button) {
 #include "shelf_flows.h"
 #include "report_flows.h"
 #include "help_flows.h"
+#include "locale_flows.h"
 #include "lab_flows.h"
 
 int main(int argc,char **argv) {
@@ -146,6 +147,7 @@ int main(int argc,char **argv) {
     menu_pair("0378",c.address); shot("pairing"); assert(visible("0") && visible("3") && visible("7") && visible("8"));
     state=STATE_CONNECTED; s.paired=true;
     press(0); shot("ready"); assert(visible("Play") && visible("Apps"));
+    locale_flows();
     KEY(PLUS); KEY(Y); assert(page==RECOVERY);
     shot("39-recovery"); KEY(UP); KEY(A); assert(rescue_message && !rescue_confirm);
     tap(300,380); KEY(A); assert(rescue_confirm); KEY(B); KEY(B);

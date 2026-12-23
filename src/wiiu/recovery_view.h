@@ -19,7 +19,7 @@ static void action_line(int i,int current,const char *name,const char *value)
 {
     UiRect r=action_rect(i);
     ui_face(r,19,i==current ? UI_SELECTED : UI_NORMAL);
-    label(96,r.y+43,28,638,i==current ? TAG : INK,"%s",name);
+    label(96,r.y+43,28,638,i==current ? TAG : INK,"%s",tr(name));
     centered(753,r.y+42,25,390,TAG,value);
     ui_chevron(1174,r.y+33,1,0,TAG);
 }

@@ -325,7 +325,7 @@ static void shelf_draw(PCONFIGURATION c,const SERVER_DATA *s)
     header("Games");
     const char *tabs[]={"All games","Pinned","Recent"};
     for (int i=0;i<3;++i)
-        ui_button(shelf_tab(i),i==games.filter ? UI_SELECTED : UI_NORMAL,23,tabs[i]);
+        ui_button(shelf_tab(i),i==games.filter ? UI_SELECTED : UI_NORMAL,23,tr(tabs[i]));
     ShelfGame *active=shelf_selection();
     if (!active) {
         ui_face(ui_rect(63,195,1154,265),30,UI_NORMAL);
@@ -333,14 +333,14 @@ static void shelf_draw(PCONFIGURATION c,const SERVER_DATA *s)
                  games.filter==2 ? "No recent games" : "Your games go here");
         centered(95,356,28,1090,INK,"Connect to Sunshine. On Home press X, then Y to pin an app.");
         centered(95,408,25,1090,MUTED,"Games you play also appear here after disconnecting.");
-        if (games.hint) pc_text(65,548,25,1140,TAG,games.hint);
+        if (games.hint) pc_text(65,548,25,1140,TAG,tr(games.hint));
         const struct key_hint keys[]={{"X","Filter"},{"B","Back"}};
         footer(keys,COUNT(keys));
         return;
     }
     if (!games.waiting && !games.forget)
-        ui_action(ui_rect(733,106,210,48),UI_NORMAL,22,"-","Remove");
-    label(985,140,24,230,MUTED,"Game %d of %d",games.cursor+1,games.count);
+        menu_action(ui_rect(733,106,210,48),UI_NORMAL,22,"-","Remove");
+    label(985,140,24,230,MUTED,ui_prefs.ru ? "Игра %d из %d" : "Game %d of %d",games.cursor+1,games.count);
     shelf_artwork();
     bool resume=false;
     for (int i=0;i<SHELF_PAGE;++i) {
@@ -375,11 +375,11 @@ static void shelf_draw(PCONFIGURATION c,const SERVER_DATA *s)
         pc_text(r.x+118,r.y+83,22,237,MUTED,host);
         const char *status=slot<0 ? "Missing host" : running ? "Running" : paired ? "Paired" :
                            g->is_switch ? "Switch" : g->played ? "Recent" : "Saved";
-        label(r.x+118,r.y+117,20,238,slot<0 ? WARNING : TAG,"%s%s",g->pinned ? "Pinned  /  " : "",status);
+        label(r.x+118,r.y+117,20,238,slot<0 ? WARNING : TAG,"%s%s",g->pinned ? tr("Pinned  /  ") : "",tr(status));
     }
     pc_text(65,536,30,1140,INK,active->name);
     if (games.forget) {
-        pc_text(65,583,24,1144,WARNING,"Remove this game from the shelf and history? The host app will stay installed.");
+        pc_text(65,583,24,1144,WARNING,tr("Remove this game from the shelf and history? The host app will stay installed."));
         const struct key_hint keys[]={{"B","Cancel"},{"X","Remove"}};
         footer(keys,COUNT(keys));
         return;
@@ -389,7 +389,7 @@ static void shelf_draw(PCONFIGURATION c,const SERVER_DATA *s)
                      library.changed ? "SD unavailable. Game history is in memory only." :
                      active->is_switch ? (active->motion ? "Switch game with DSU and motion." : "Switch game with DSU.") :
                      "Checks the saved computer and app before starting. ZL sends Wake first.";
-    pc_text(65,583,24,1144,MUTED,note);
+    pc_text(65,583,24,1144,MUTED,tr(note));
     if (games.waiting) {
         const struct key_hint keys[]={{"B","Cancel"}};
         footer(keys,COUNT(keys));

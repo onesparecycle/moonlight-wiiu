@@ -22,6 +22,8 @@
 static WHBGfxShaderGroup fontShader = {};
 static GX2Texture fontTexture = {};
 static GX2Sampler fontSampler = {};
+#include "locale_font.h"
+static FT_Face ft_fallback;
 static FT_Library ft_lib = NULL;
 static FT_Face ft_face   = NULL;
 // ASCII dominates wheel readouts and static legends. Cache advances only,
@@ -45,9 +47,13 @@ void Font_Init(void)
     uint32_t size = 0;
     OSGetSharedData(OS_SHAREDDATATYPE_FONT_STANDARD, 0, &font, &size);
 
-    if (font && size) {
-        FT_Init_FreeType(&ft_lib);
-        FT_New_Memory_Face(ft_lib, (FT_Byte *) font, size, 0, &ft_face);
+    if (!FT_Init_FreeType(&ft_lib)) {
+        if (font && size)
+            FT_New_Memory_Face(ft_lib, (FT_Byte *) font, size, 0, &ft_face);
+        if (!ft_face || !FT_Get_Char_Index(ft_face,0x0410) || !FT_Get_Char_Index(ft_face,0x0451)) {
+            FT_New_Memory_Face(ft_lib,fallback_sans,sizeof fallback_sans,0,&ft_fallback);
+            if (!ft_face) { ft_face=ft_fallback; ft_fallback=NULL; }
+        }
     }
 
     // Load the shader
@@ -85,8 +91,10 @@ void Font_Init(void)
 
 void Font_Deinit(void)
 {
+    if (ft_fallback) FT_Done_Face(ft_fallback);
     if (ft_face) FT_Done_Face(ft_face);
     if (ft_lib) FT_Done_FreeType(ft_lib);
+    ft_lib=NULL; ft_face=NULL; ft_fallback=NULL;
 
     WHBGfxFreeShaderGroup(&fontShader);
     GX2RDestroySurfaceEx(&fontTexture.surface, GX2R_RESOURCE_BIND_NONE);
@@ -225,6 +233,11 @@ static uint32_t read_char(const char **cursor) {
     return c < 32 || c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff) ? '?' : c;
 }
 
+static FT_Face glyph_face(uint32_t c)
+{
+    return ft_fallback && c>=128 && !FT_Get_Char_Index(ft_face,c) ? ft_fallback : ft_face;
+}
+
 // Use advances for both measurement and drawing. In particular, reserve an
 // ellipsis only when the complete string actually overflows.
 static int measure(int size, int width, const char *text, size_t *bytes)
@@ -232,15 +245,17 @@ static int measure(int size, int width, const char *text, size_t *bytes)
     if (bytes) *bytes = 0;
     if (!ft_face || !text || size <= 0 || width <= 0 ||
         FT_Set_Pixel_Sizes(ft_face, 0, size)) return 0;
+    if (ft_fallback) FT_Set_Pixel_Sizes(ft_fallback,0,size);
     int used = 0;
     const char *start = text;
     while (*text) {
         uint32_t c = read_char(&text);
+        FT_Face face=glyph_face(c);
         uint16_t *cached = size<80 && c>=32 && c<128 ? &advances[size][c-32] : NULL;
         int advance=0;
         if (cached && *cached) advance=*cached;
-        else if (!FT_Load_Char(ft_face,c,FT_LOAD_DEFAULT)) {
-            advance=ft_face->glyph->advance.x >> 6;
+        else if (!FT_Load_Char(face,c,FT_LOAD_DEFAULT)) {
+            advance=face->glyph->advance.x >> 6;
             if (cached && advance>0 && advance<=UINT16_MAX) *cached=(uint16_t)advance;
         }
         if (advance > width-used) break;
@@ -278,8 +293,9 @@ void Font_Label(int x, int y, int size, int width, uint32_t rgb, const char *tex
         uint32_t c;
         if (text < end) c = read_char(&text);
         else { c = 0x2026; shortened = false; }
-        if (FT_Load_Char(ft_face, c, FT_LOAD_RENDER)) continue;
-        FT_GlyphSlot slot = ft_face->glyph;
+        FT_Face face=glyph_face(c);
+        if (FT_Load_Char(face, c, FT_LOAD_RENDER)) continue;
+        FT_GlyphSlot slot = face->glyph;
         int left=x+slot->bitmap_left, top=y-slot->bitmap_top;
         if (rgb & FONT_LABEL_OUTLINE) {
             Font_SetColor(255,255,255,216);

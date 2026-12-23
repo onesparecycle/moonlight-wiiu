@@ -14,6 +14,13 @@ static void lab_flows(void)
     disable_gamepad=0;pointer_slop=0;mouse_mode=MOUSE_MODE_RELATIVE;
     KEY(PLUS); tap(120,49); assert(page==LAB && lab==F_LATEST);
     CONFIGURATION original=c;
+    ui_prefs.ru=true;KEY(DOWN);KEY(UP);
+    assert(visible("Все настройки"));
+    for (int i=0;i<F_COUNT;i++) {
+        assert(visible(tr(lab_fields[i].title)));
+        KEY(DOWN);
+    }
+    ui_prefs.ru=false;KEY(DOWN);KEY(UP);
     for(int i=0;i<F_COUNT;i++) {
         assert(lab==i && visible(lab_fields[i].title));
         int before=*lab_fields[i].value;
@@ -35,7 +42,7 @@ static void lab_flows(void)
     KEY(Y);KEY(X);assert(draft.input_poll_ms==8);
     draft_route=3;draft_disabled=1;
     KEY(A); assert(page==LAB && lab==F_ROUTE && lab_note(lab).blocked);
-    shot("39-block");KEY(Y);KEY(X); assert(!draft_disabled);
+    shot("39-block");ui_prefs.ru=true; KEY(UP);KEY(DOWN);shot("39-block-ru");ui_prefs.ru=false;KEY(Y);KEY(X); assert(!draft_disabled);
     draft.stream.streamingRemotely=STREAM_CFG_REMOTE;
     KEY(PLUS); assert(page==LAB && lab==F_ROUTE);
     KEY(Y); KEY(X); assert(!draft_route);
@@ -44,9 +51,13 @@ static void lab_flows(void)
     KEY(Y);KEY(X);assert(draft_touch==MOUSE_MODE_ABSOLUTE);
     KEY(A); assert(page==HOME && c.audio_ax && !c.dsu && pointer_slop==1 && c.adaptive_poll);
     KEY(PLUS);KEY(X);draft_protocol=HOST_STEAM;
+    c.host_count=draft.host_count=2;
+    strcpy(c.hosts[1],"192.168.1.26");strcpy(draft.hosts[1],c.hosts[1]);
+    c.stream.bitrate=3000;draft.stream.bitrate=5000;
     for(int i=0;i<F_COUNT;i++){ assert(lab==i); KEY(DOWN); }
     KEY(A);assert(page==LAB && lab==F_NET);
     KEY(Y);KEY(X);KEY(A);assert(config_host_protocol(&c)==HOST_STEAM && state==STATE_DISCONNECTED);
+    assert(c.stream.bitrate==5000 && config_select_host(&c,1) && c.stream.bitrate==3000);
     free(c.address);free(c.app);c=old;disable_gamepad=pad;pointer_slop=radius;
     swap_buttons=old_swap;autostream=old_auto;mouse_mode=old_mouse;
     unsaved=was_dirty;menu_close();

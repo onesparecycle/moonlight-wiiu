@@ -31,6 +31,6 @@ By the time we arrived, Moonlight Wii U could already put a PC game on the GameP
 
 ## Building blocks and licenses
 
-Thanks to **devkitPro, the WUT authors, the Aroma team** and the Wii U homebrew community. WarpU is based in part on the work of the [FreeType Team](https://freetype.org/). The renderer reads the system font from the console at runtime. The linked-screen artwork and wordmark are in [brand.svg](res/brand.svg).
+Thanks to **devkitPro, the WUT authors, the Aroma team** and the Wii U homebrew community. WarpU is based in part on the work of the [FreeType Team](https://freetype.org/). The renderer reads the system font from the console at runtime. A [DejaVu Sans subset](notices/DejaVu.txt) provides missing Cyrillic glyphs. The linked-screen artwork and wordmark are in [brand.svg](res/brand.svg).
 
 The combined client is distributed under [GNU GPL v3](LICENSE). New files marked GPL-3.0-or-later allow later versions. The [notice index](notices/README.md) lists the separate licenses and attributions for bundled code, the SDK and linked libraries. Source headers retain their original terms. The SD distribution includes source, test fixtures and build scripts under Desktop. No warranty is offered. WarpU is an independent homebrew project. No endorsement by upstream contributors, Nintendo or Valve is implied.

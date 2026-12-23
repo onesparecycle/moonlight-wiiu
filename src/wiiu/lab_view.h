@@ -157,9 +157,9 @@ static void lab_value(int id,char *out,size_t cap)
     const LabField *f=&lab_fields[id];
     int v=*f->value;
     if (id==F_SIZE) snprintf(out,cap,"%d x %d",v,draft.stream.height);
-    else if (f->labels && v>=0 && v<f->n) snprintf(out,cap,"%s",f->labels[v]);
-    else if (!v && !f->labels) snprintf(out,cap,"%s",id==F_BUFFER ? "Default" : "Off");
-    else snprintf(out,cap,"%d %s",v,f->unit);
+    else if (f->labels && v>=0 && v<f->n) snprintf(out,cap,"%s",tr(f->labels[v]));
+    else if (!v && !f->labels) snprintf(out,cap,"%s",tr(id==F_BUFFER ? "Default" : "Off"));
+    else snprintf(out,cap,"%d %s",v,tr(f->unit));
 }
 
 static UiRect lab_rect(int i) { return ui_rect(62,157+89*i,433,78); }
@@ -171,15 +171,15 @@ static void lab_draw(void)
     LabNote note=lab_note(lab);
     int group=lab/LAB_ROWS,blocked=lab_blocker();
     header("Feature lab");
-    label(64,55,24,370,TAG,"%d / %d    %s",group+1,F_COUNT/LAB_ROWS,lab_groups[group]);
+    label(64,55,24,370,TAG,"%d / %d    %s",group+1,F_COUNT/LAB_ROWS,tr(lab_groups[group]));
     centered(881,55,23,350,blocked>=0 ? WARNING : TAG,blocked>=0 ? "Conflict" : "Editing a draft");
-    label(79,132,22,406,MUTED,"%s",draft.profiles.sectioned ? "Selected computer" : "Shared profile");
+    label(79,132,22,406,MUTED,"%s",tr(draft.profiles.sectioned ? "Selected computer" : "Shared profile"));
     for(int i=0;i<LAB_ROWS;i++) {
         int id=group*LAB_ROWS+i;
         UiRect r=lab_rect(i);
         ui_face(r,21,id==lab ? UI_SELECTED : UI_NORMAL);
         char value[48]; lab_value(id,value,sizeof value);
-        label(r.x+24,r.y+35,26,380,id==lab ? TAG : INK,"%s",lab_fields[id].title);
+        label(r.x+24,r.y+35,26,380,id==lab ? TAG : INK,"%s",tr(lab_fields[id].title));
         label(r.x+24,r.y+62,21,380,lab_note(id).blocked ? WARNING : MUTED,"%s%s",
             lab_note(id).blocked ? "!  " : "",value);
     }
@@ -195,12 +195,12 @@ static void lab_draw(void)
     paragraph(556,311,24,620,INK,f->description);
     Font_Box(554,370,621,2,1,EDGE);
     label(556,413,25,617,note.why ? WARNING : TAG,"%s",
-        note.blocked ? "Resolve before applying" : note.why ? "Interaction" : "Ready");
+        tr(note.blocked ? "Resolve before applying" : note.why ? "Interaction" : "Ready"));
     paragraph(556,459,24,620,MUTED,note.why ? note.why : "Changes take effect on the next stream. B discards your edits.");
     if (note.fix)
-        label(556,550,24,618,TAG,"%s    %s",lab_confirm ? "X  Confirm" : "Y",note.fix);
+        label(556,550,24,618,TAG,"%s    %s",lab_confirm ? tr("X  Confirm") : "Y",tr(note.fix));
     else if (blocked>=0)
-        label(556,550,24,618,WARNING,"!    %s",lab_fields[blocked].title);
+        label(556,550,24,618,WARNING,"!    %s",tr(lab_fields[blocked].title));
     if (lab_confirm) {
         const struct key_hint keys[]={{"B","Back"},{"X","Confirm change"}};
         footer(keys,COUNT(keys));
