@@ -47,5 +47,35 @@ int main(void)
   metrics_draw(true);
   metrics_stop();
   metrics_stop();
+  assert(metrics_last_trial() && !metrics_last_trial()->frames);
+  metrics_start(0,0,854,480,60,3500,1392);
+  assert(metrics_trial_progress()==TRIAL_OFF && !metrics_last_trial());
+  // A virtual 60 Hz session. Reset after an initial presentation, then
+  // suppress the final second. Stopping must count all 60 seconds.
+  const uint64_t clock=5000000000ULL;
+  atomic_store(&fake_us,clock);
+  metrics_start(2,1,854,480,60,3500,1392);
+  assert(metrics_trial_progress()==TRIAL_WAITING);
+  metrics_present(0,0,0);
+  atomic_store(&fake_us,clock+20000000);
+  metrics_restart_trial();
+  metrics_present(1,20000000,20000000);
+  for (int i=0;i<3540;++i) {
+    uint64_t t=35000000+(uint64_t)i*1000000/60;
+    atomic_store(&fake_us,clock+t);
+    metrics_present(i+2,t,t);
+    if (i%900==899)
+      while (atomic_load(&session.read)!=atomic_load(&session.write)) usleep(1000);
+  }
+  metrics_audio(90,true);
+  metrics_drop(3);
+  atomic_store(&fake_us,clock+95000000);
+  metrics_drop(54); // exactly at the exclusive right boundary
+  metrics_stop();
+  const TrialResult *r=metrics_last_trial();
+  assert(r && r->frames==3540 && r->duration_us==60000000 && r->p99_us==16667);
+  assert(r->worst_us==1016667 && r->trims==1 && r->drops==3 && !r->lost);
+  assert(r->logged && !r->sd_error && !r->limited && !r->bins[59]);
+  assert(metrics_trial_progress()==TRIAL_OFF);
   return 0;
 }

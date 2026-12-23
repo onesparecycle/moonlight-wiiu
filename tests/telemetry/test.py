@@ -30,13 +30,20 @@ with tempfile.TemporaryDirectory() as folder:
                     '-DLOG_DIR="logs"', "-DDETAIL_LIMIT=8192", "tests/telemetry/test.c",
                     "-o", str(tmp / "test")], cwd=root, check=True)
     subprocess.run([str(tmp / "test")], cwd=tmp, check=True, timeout=30)
-    first, stress, capped = sorted((tmp / "logs").glob("*-summary.csv"))
+    first, stress, capped, trial = sorted((tmp / "logs").glob("*-summary.csv"))
     assert sum(int(r["presented"]) for r in records(first)) == 65
     frames = records(sorted((tmp / "logs").glob("*-frames.csv"))[0])
     assert len(frames) == 130
     assert [r["frame"] for r in frames[::2]] == [r["frame"] for r in frames[1::2]]
     events = [records(p) for p in sorted((tmp / "logs").glob("*-events.csv"))]
     assert any(r["event"] == "disconnect" and r["value"] == "-1" for r in events[0])
+    measured = {r["event"]: int(r["value"]) for r in events[3]}
+    assert measured["trial_version"] == measured["trial_done"] == measured["meter_reset"] == 1
+    assert measured["trial_frames"] == 3540 and measured["trial_worst_us"] == 1016667
+    assert measured["trial_lost"] == 0 and measured["trial_duration_us"] == 60_000_000
+    assert measured["trial_trims"] == 1 and measured["trial_drops"] == 3
+    assert int(events[3][-1]["elapsed_us"]) == 95_000_000
+    assert events[3][-1]["event"] == "stop"
     saved = [r["value"] for r in events[1] if r["event"] == "stress"]
     assert len(saved) == len(set(saved))
     assert len(saved) + sum(int(r["telemetry_lost"]) for r in records(stress)) == 240000

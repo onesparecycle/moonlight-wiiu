@@ -1,6 +1,7 @@
 // One producer per media callback, one low-priority SD writer. No printf,
 // file I/O, allocation, or waits for SD in the video/audio/input callbacks.
 #include "metrics.h"
+#include "trial_meter.h"
 #include <coreinit/fastmutex.h>
 #include <coreinit/thread.h>
 #include <coreinit/time.h>
@@ -29,7 +30,7 @@
 
 typedef struct {
   uint64_t us;
-  enum { DECODE, PRESENT, DROP, AUDIO, EVENT } kind;
+  enum { DECODE, PRESENT, DROP, AUDIO, EVENT, RESTART } kind;
   uint32_t frame;
   uint32_t bytes, assembly, queue, depth, decode;
   uint32_t host_tenth_ms, wait, render;
@@ -52,6 +53,11 @@ static struct {
   atomic_bool stop;
   int overlay, logs;
   bool steam;
+  uint64_t stop_us;
+  uint32_t total_lost;
+  TrialMeter trial;
+  atomic_int progress;
+  bool restarted;
   unsigned pending;
   Panel panel;
 } session;
@@ -60,6 +66,18 @@ static OSThread writer;
 static uint8_t writer_stack[128 * 1024] __attribute__((aligned(32)));
 static atomic_bool active;
 static OSTime origin;
+static TrialResult last_trial;
+static bool have_trial;
+
+const TrialResult *metrics_last_trial(void)
+{
+  return have_trial ? &last_trial : NULL;
+}
+
+int metrics_trial_progress(void)
+{
+  return atomic_load(&active) ? atomic_load(&session.progress) : TRIAL_OFF;
+}
 
 uint64_t metrics_us(void)
 {
@@ -89,6 +107,11 @@ static void record(Sample sample)
   sample.us = metrics_us();
   session.ring[write % RING_SIZE] = sample;
   atomic_store(&session.ready[write % RING_SIZE], true);
+}
+
+void metrics_restart_trial(void)
+{
+  record((Sample){.kind=RESTART});
 }
 
 void metrics_event(const char *event, int value)
@@ -259,7 +282,18 @@ typedef struct {
 
 static void consume(Logs *log, Window *w, const Sample *s)
 {
+  TrialMeter *m=&session.trial;
+  if (trial_inside(m,s->us)) {
+    if (s->kind==DECODE && (s->status==1 || s->status==2)) ++m->result.errors;
+    if (s->kind==DROP) m->result.drops+=(uint32_t)s->status;
+    if (s->kind==AUDIO && s->status) ++m->result.trims;
+  }
   switch (s->kind) {
+    case RESTART:
+      trial_reset(m);
+      session.restarted=true;
+      event(log,s->us,"meter_reset",1);
+      break;
     case DECODE:
       w->submitted++;
       w->bytes += s->bytes;
@@ -284,6 +318,8 @@ static void consume(Logs *log, Window *w, const Sample *s)
       detail(log, s);
       break;
     case PRESENT:
+      if (!m->start_us) event(log,s->us,"meter_origin",1);
+      trial_present(m,s->us);
       measure(&w->wait, s->wait);
       measure(&w->render, s->render);
       detail(log, s);
@@ -307,11 +343,31 @@ static unsigned average(const Distribution *d)
   return d->n ? d->sum / d->n : 0;
 }
 
+// Only after all producers have stopped. Keep aggregate events available
+// with summary logs as well as when the frame CSV has reached its cap.
+static void finish_trial(Logs *log, uint64_t now)
+{
+  TrialResult r=trial_finish(&session.trial,now);
+  r.lost+=session.total_lost;
+  r.width=last_trial.width; r.height=last_trial.height;
+  r.fps=last_trial.fps; r.bitrate=last_trial.bitrate;
+  last_trial=r;
+  event(log,now,"trial_version",1);
+#define RESULT(name) event(log,now,"trial_" #name,(int)r.name)
+  RESULT(duration_us); RESULT(frames);
+  RESULT(p50_us); RESULT(p95_us); RESULT(p99_us); RESULT(worst_us);
+  RESULT(gap33); RESULT(gap50); RESULT(gap100);
+  RESULT(drops); RESULT(errors); RESULT(trims); RESULT(lost);
+#undef RESULT
+  event(log,now,"trial_done",1);
+}
+
 static void summarize(Logs *log, Window *w, uint64_t now, uint64_t span, bool done)
 {
   uint32_t polls = atomic_exchange(&session.polls, 0);
   uint32_t fresh = atomic_exchange(&session.fresh, 0);
   uint32_t lost = atomic_exchange(&session.lost, 0);
+  session.total_lost+=lost;
   uint32_t dec = average(&w->decode), wait = average(&w->wait), draw = average(&w->render);
   uint32_t dec95 = p95(&w->decode), wait95 = p95(&w->wait), draw95 = p95(&w->render);
   uint32_t frames = w->submitted ? w->submitted : 1;
@@ -325,11 +381,20 @@ static void summarize(Logs *log, Window *w, uint64_t now, uint64_t span, bool do
       dec, dec95, wait, wait95, draw, draw95, w->dropped, w->oversized, w->errors,
       w->audio_peak, w->trims, polls, fresh, lost);
   }
-  if (done) event(log, now, "stop", 0);
+  if (done) {
+    finish_trial(log,now);
+    event(log, now, "stop", 0);
+  }
   uint64_t before_flush = metrics_us();
   flush_log(log, &log->summary, done);
   flush_log(log, &log->events, done);
   flush_log(log, &log->frames, done);
+  if (done) {
+    last_trial.logged=session.logs && !log->failed;
+    last_trial.sd_error=log->failed;
+    last_trial.limited=log->limited;
+    have_trial=true;
+  }
   if (!done && log->events)
     event(log, now, "sd_flush_us", (int)(metrics_us() - before_flush));
   if (done || !session.overlay || !span) return;
@@ -347,6 +412,13 @@ static void summarize(Logs *log, Window *w, uint64_t now, uint64_t span, bool do
       draw / 1000, draw / 100 % 10);
   ROW(4, "AUDIO %uMS  PAD %u/%u", w->audio_peak, fresh, polls);
   ROW(5, "LARGE %u  ERR %u  LOG LOSS %u", w->oversized, w->errors, lost);
+  if (session.restarted && !lost && !w->errors && !w->oversized) {
+    int t=atomic_load(&session.progress);
+    if (t==TRIAL_WAITING) ROW(5,"TEST WAITING FOR VIDEO");
+    else if (t<TRIAL_WARMUP) ROW(5,"WARMUP %d/15 S",t);
+    else if (t<TRIAL_TOTAL) ROW(5,"TEST %d/60 S",t-TRIAL_WARMUP);
+    else ROW(5,"TEST DONE  LEFT ON HOME");
+  }
 #undef ROW
   OSFastMutex_Lock(&session.lock);
   p.generation = session.panel.generation + 1;
@@ -365,7 +437,7 @@ static int writer_main(int argc, const char **argv)
   for (;;) {
     bool done = atomic_load(&session.stop);
     uint32_t end = atomic_load(&session.write), cursor = atomic_load(&session.read);
-    uint64_t now = metrics_us();
+    uint64_t now = done ? session.stop_us : metrics_us();
     // Drain in reservation order. Stop is requested only after all producers join.
     while (cursor != end && atomic_load(&session.ready[cursor % RING_SIZE])) {
       Sample s = session.ring[cursor % RING_SIZE];
@@ -373,6 +445,7 @@ static int writer_main(int argc, const char **argv)
       atomic_store(&session.read, ++cursor);
       consume(&log, &window, &s);
     }
+    atomic_store(&session.progress,trial_elapsed(&session.trial,now));
     if (done || now - last >= 1000000) {
       summarize(&log, &window, now, now - last, done);
       if (done) return 0;
@@ -473,6 +546,7 @@ void metrics_draw(bool drc)
 void metrics_stop(void)
 {
   if (atomic_exchange(&active, false)) {
+    session.stop_us=metrics_us();
     atomic_store(&session.stop, true);
     OSJoinThread(&writer, NULL);
   }
@@ -486,10 +560,13 @@ void metrics_start(int overlay, int logs, int width, int height, int fps,
                    int bitrate, int packet_size)
 {
   metrics_stop();
+  have_trial=false;
+  last_trial=(TrialResult){.width=width,.height=height,.fps=fps,.bitrate=bitrate};
   origin = OSGetSystemTime();
   if (!overlay && !logs) return;
   memset(&session, 0, sizeof(session));
   OSFastMutex_Init(&session.lock, "Telemetry");
+  atomic_store(&session.progress,TRIAL_WAITING);
   session.overlay = overlay;
   session.logs = logs;
   session.panel.generation = 1;

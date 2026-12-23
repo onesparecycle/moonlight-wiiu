@@ -3,6 +3,7 @@
 #include <pthread.h>
 #include <stdlib.h>
 #include <sys/time.h>
+#include <stdatomic.h>
 #include <unistd.h>
 #include "metrics.h"
 
@@ -24,7 +25,10 @@ static void *thread_enter(void *arg) { proc(0, NULL); return NULL; }
 #define OSSleepTicks usleep
 #define OSTicksToMicroseconds(n) (n)
 #define OSMillisecondsToTicks(n) ((n)*1000)
+static atomic_uint_fast64_t fake_us;
 static OSTime OSGetSystemTime(void) {
+  uint64_t us=atomic_load(&fake_us);
+  if (us) return us;
   struct timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
   return ts.tv_sec * 1000000ULL + ts.tv_nsec / 1000;
