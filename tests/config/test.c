@@ -251,6 +251,20 @@ int main(int argc, char **argv) {
   assert(!config_save_ui(&c) && config_commit_recovery(&c) && !c.recovery);
   assert(config_recall(&c,RESTORE_BACKUP) && !strcmp(c.app,"Bad"));
   clear(&c);
+  // Recovery may change the default host through Computers or Games.
+  // Neither shared nor explicit auto-start should silently follow that switch.
+  write_config("[general]\nautostream=yes\n[host.first]\naddress=first.local\n"
+               "[host.second]\naddress=second.local\nautostream=yes\n"
+               "[host.third]\naddress=third.local\n[host.other]\naddress=other.local\n");
+  config_safe_start(&c);
+  assert(config_recall(&c,RESTORE_CURRENT) && !autostream);
+  assert(config_select_host(&c,1) && !autostream);
+  assert(config_select_host(&c,2) && !autostream);
+  assert(config_commit_recovery(&c)); clear(&c);
+  config_parse(0,NULL,&c);
+  assert(!c.warnings && c.host_index==2 && !autostream);
+  assert(config_select_host(&c,3) && autostream); // untouched outside recovery
+  clear(&c);
   write_config("address=192.168.9.4\naddress=192.168.9.8\napp=Custom\nbitrate=4200\n");
   config_parse(0,NULL,&c);
   assert(config_set_protocol(&c,HOST_STEAM) && c.profiles.sectioned);

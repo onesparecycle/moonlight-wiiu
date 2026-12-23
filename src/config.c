@@ -322,6 +322,9 @@ bool config_select_host(PCONFIGURATION c, int index) {
     int values[OPTION_COUNT];
     resolve_profile(&c->profiles, index, values);
     write_options(c, values);
+    // Keep recovery's auto-start override when a different saved host
+    // becomes the default. The user can still opt back in from Settings.
+    if (c->recovery) autostream = 0;
   }
   free(c->address);
   c->address = address;
