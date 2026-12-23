@@ -29,6 +29,7 @@ wiiu_media_config_t media_config;
 static atomic_int entered, starts, stops, requests, submits, audio_init, audio_end, decoder_end;
 static atomic_int audio_plays, submit_entered, allow_submit;
 static int mode, input_starts, input_stops, attached, dsu_stops, metrics_stops, home, draws;
+static bool playback_ended;
 enum { CANCEL, REQUEST_FAIL, START_FAIL, PLAY, DECODE_FAIL, SECURE, AUDIO_STALL, AUDIO_THREAD_FAIL };
 struct sl_session { sl_callbacks cb; int step; };
 static struct sl_session fake;
@@ -79,13 +80,14 @@ void wiiu_stop_dsu(void) { ++dsu_stops; }
 uint32_t wiiu_input_buttons_triggered(void) { return mode == CANCEL ? 0x4000 : 0; }
 void wiiu_steam_input(sl_session *s) { attached = s != NULL; }
 void start_input_thread(void) { assert(attached); ++input_starts; }
-void stop_input_thread(void) { assert(attached); ++input_stops; }
+void stop_input_thread(void) { assert(attached && playback_ended); ++input_stops; }
 void wiiu_proc_set_home_enabled(int enabled) { home = enabled; }
 void wiiu_stream_draw(void) { ++draws; }
-void metrics_start(int a,int b,int c,int d,int e,int f,int g) { (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;(void)g; }
+void metrics_start(int a,int b,int c,int d,int e,int f,int g) { (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;(void)g; playback_ended=false; }
+void metrics_end_playback(void) { assert(!playback_ended); playback_ended=true; }
 void metrics_event(const char *name, int v) { (void)name;(void)v; }
 void metrics_steam_pending(unsigned depth) { assert(depth < 2); }
-void metrics_stop(void) { ++metrics_stops; }
+void metrics_stop(void) { assert(playback_ended); ++metrics_stops; }
 static void wait_for(atomic_int *v, int n) { for (int i=0; i<3000 && atomic_load(v)<n; ++i) SDL_Delay(1); assert(atomic_load(v)>=n); }
 static void wait_done(void) { for (int i=0; i<3000; ++i) { if (!steam_tick()) return; SDL_Delay(1); } assert(!"session did not end"); }
 static void reset(int scenario) { mode=scenario; fail_audio_thread=scenario==AUDIO_THREAD_FAIL; atomic_store(&entered,0); atomic_store(&starts,0); atomic_store(&stops,0); atomic_store(&requests,0); atomic_store(&submits,0); atomic_store(&audio_init,0); atomic_store(&audio_end,0); atomic_store(&decoder_end,0); atomic_store(&audio_plays,0); atomic_store(&submit_entered,0); atomic_store(&allow_submit,0); input_starts=input_stops=attached=draws=0; }

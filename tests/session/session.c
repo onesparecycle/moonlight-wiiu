@@ -52,7 +52,7 @@ static int lists, launches, sessions;
 static bool shelf_test(void) {
   return (test >= SHELF_RETURN && test <= SHELF_BLOCKED) || test == LOCAL_SHELF;
 }
-static bool home, metrics, streaming, worker, relay, shutdown_done;
+static bool home, metrics, playback_ended, streaming, worker, relay, shutdown_done;
 static pthread_t owner;
 static PCONNECTION_LISTENER_CALLBACKS listener;
 
@@ -341,10 +341,15 @@ void start_input_thread(void) {
   if (test == INPUT_FAIL) state = STATE_STOP_STREAM;
   else worker = true;
 }
-void stop_input_thread(void) { assert(streaming); worker = false; }
+void stop_input_thread(void) { assert(streaming && playback_ended); worker = false; }
 void metrics_start(int overlay, int logs, int w, int h, int fps, int bitrate, int packet) {
   assert(!metrics && !worker && !relay);
+  playback_ended = false;
   metrics = true;
+}
+void metrics_end_playback(void) {
+  assert(metrics && streaming && !playback_ended && pthread_equal(owner, pthread_self()));
+  playback_ended = true;
 }
 void metrics_stop(void) { assert(metrics && !worker && !streaming && !relay); metrics = false; }
 void metrics_event(const char *event, int value) { assert(metrics && pthread_equal(owner, pthread_self())); }

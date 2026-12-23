@@ -222,6 +222,7 @@ bool steam_tick(void) {
 }
 
 void steam_end(void) {
+    metrics_end_playback();
     atomic_store(&s.stop, 1);
     if (s.input) {
         stop_input_thread();

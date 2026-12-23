@@ -50,10 +50,12 @@ static struct {
   atomic_uint read, write;
   atomic_bool ready[RING_SIZE];
   atomic_uint lost, polls, fresh;
-  atomic_bool stop;
+  // The main thread and writer snapshot both clocks under lock. Never hold
+  // it over queue processing, SD operations or a worker join.
+  bool stop;
+  uint64_t playback_end_us, stop_us;
   int overlay, logs;
   bool steam;
-  uint64_t stop_us;
   uint32_t total_lost;
   TrialMeter trial;
   atomic_int progress;
@@ -280,16 +282,18 @@ typedef struct {
   Distribution decode, wait, render;
 } Window;
 
-static void consume(Logs *log, Window *w, const Sample *s)
+static void consume(Logs *log, Window *w, const Sample *s, uint64_t playback_end)
 {
   TrialMeter *m=&session.trial;
-  if (trial_inside(m,s->us)) {
+  bool playing = s->us < playback_end;
+  if (playing && trial_inside(m,s->us)) {
     if (s->kind==DECODE && (s->status==1 || s->status==2)) ++m->result.errors;
     if (s->kind==DROP) m->result.drops+=(uint32_t)s->status;
     if (s->kind==AUDIO && s->status) ++m->result.trims;
   }
   switch (s->kind) {
     case RESTART:
+      if (!playing) break;
       trial_reset(m);
       session.restarted=true;
       event(log,s->us,"meter_reset",1);
@@ -318,8 +322,10 @@ static void consume(Logs *log, Window *w, const Sample *s)
       detail(log, s);
       break;
     case PRESENT:
-      if (!m->start_us) event(log,s->us,"meter_origin",1);
-      trial_present(m,s->us);
+      if (playing) {
+        if (!m->start_us) event(log,s->us,"meter_origin",1);
+        trial_present(m,s->us);
+      }
       measure(&w->wait, s->wait);
       measure(&w->render, s->render);
       detail(log, s);
@@ -347,7 +353,7 @@ static unsigned average(const Distribution *d)
 // with summary logs as well as when the frame CSV has reached its cap.
 static void finish_trial(Logs *log, uint64_t now)
 {
-  TrialResult r=trial_finish(&session.trial,now);
+  TrialResult r=trial_finish(&session.trial,session.playback_end_us);
   r.lost+=session.total_lost;
   r.width=last_trial.width; r.height=last_trial.height;
   r.fps=last_trial.fps; r.bitrate=last_trial.bitrate;
@@ -435,17 +441,26 @@ static int writer_main(int argc, const char **argv)
   uint64_t last = 0;
   logs_open(&log);
   for (;;) {
-    bool done = atomic_load(&session.stop);
-    uint32_t end = atomic_load(&session.write), cursor = atomic_load(&session.read);
+    // Take only the published prefix before reading the playback cutoff.
+    // A producer can be preempted between reserving a slot and timestamping it.
+    uint32_t cursor = atomic_load(&session.read), end = cursor;
+    uint32_t reserved = atomic_load(&session.write);
+    while (end != reserved && atomic_load(&session.ready[end % RING_SIZE])) ++end;
+    OSFastMutex_Lock(&session.lock);
+    bool done = session.stop;
     uint64_t now = done ? session.stop_us : metrics_us();
-    // Drain in reservation order. Stop is requested only after all producers join.
-    while (cursor != end && atomic_load(&session.ready[cursor % RING_SIZE])) {
+    uint64_t playback_end = session.playback_end_us;
+    OSFastMutex_Unlock(&session.lock);
+    // A stop can race the scan above. All producers have now joined, so the
+    // final published prefix extends all the way to the last reservation.
+    if (done) end = atomic_load(&session.write);
+    while (cursor != end) {
       Sample s = session.ring[cursor % RING_SIZE];
       atomic_store(&session.ready[cursor % RING_SIZE], false);
       atomic_store(&session.read, ++cursor);
-      consume(&log, &window, &s);
+      consume(&log, &window, &s, playback_end);
     }
-    atomic_store(&session.progress,trial_elapsed(&session.trial,now));
+    atomic_store(&session.progress,trial_elapsed(&session.trial,now < playback_end ? now : playback_end));
     if (done || now - last >= 1000000) {
       summarize(&log, &window, now, now - last, done);
       if (done) return 0;
@@ -543,11 +558,22 @@ void metrics_draw(bool drc)
   if (displayed) Font_DrawQuad(&hud, vertices);
 }
 
+void metrics_end_playback(void)
+{
+  if (!atomic_load(&active)) return;
+  OSFastMutex_Lock(&session.lock);
+  if (session.playback_end_us == UINT64_MAX) session.playback_end_us = metrics_us();
+  OSFastMutex_Unlock(&session.lock);
+}
+
 void metrics_stop(void)
 {
   if (atomic_exchange(&active, false)) {
-    session.stop_us=metrics_us();
-    atomic_store(&session.stop, true);
+    OSFastMutex_Lock(&session.lock);
+    session.stop_us = metrics_us();
+    if (session.playback_end_us == UINT64_MAX) session.playback_end_us = session.stop_us;
+    session.stop = true;
+    OSFastMutex_Unlock(&session.lock);
     OSJoinThread(&writer, NULL);
   }
   if (hud_ready) {
@@ -566,6 +592,7 @@ void metrics_start(int overlay, int logs, int width, int height, int fps,
   if (!overlay && !logs) return;
   memset(&session, 0, sizeof(session));
   OSFastMutex_Init(&session.lock, "Telemetry");
+  session.playback_end_us = UINT64_MAX;
   atomic_store(&session.progress,TRIAL_WAITING);
   session.overlay = overlay;
   session.logs = logs;

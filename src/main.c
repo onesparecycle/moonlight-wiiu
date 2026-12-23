@@ -190,6 +190,7 @@ static void pair(GS_CLIENT client, PSERVER_DATA server) {
 }
 
 static void stop_session(void) {
+  metrics_end_playback();
   stop_input_thread();
   wiiu_stop_dsu();
   LiStopConnection();

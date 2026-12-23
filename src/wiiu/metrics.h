@@ -8,6 +8,9 @@
 // overlay = off/compact/detailed, logs = off/summary/per-frame (0/1/2).
 void metrics_start(int overlay, int logs, int width, int height, int fps,
                    int bitrate, int packet_size);
+// Main thread, before joining workers. Freeze the trial but keep logging
+// diagnostics during shutdown. Repeated calls keep the first cutoff.
+void metrics_end_playback(void);
 void metrics_stop(void);
 void metrics_draw(bool drc);
 

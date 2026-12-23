@@ -47,6 +47,7 @@ int main(void)
   metrics_draw(true);
   metrics_stop();
   metrics_stop();
+  metrics_end_playback();
   assert(metrics_last_trial() && !metrics_last_trial()->frames);
   metrics_start(0,0,854,480,60,3500,1392);
   assert(metrics_trial_progress()==TRIAL_OFF && !metrics_last_trial());
@@ -77,5 +78,35 @@ int main(void)
   assert(r->worst_us==1016667 && r->trims==1 && r->drops==3 && !r->lost);
   assert(r->logged && !r->sd_error && !r->limited && !r->bins[59]);
   assert(metrics_trial_progress()==TRIAL_OFF);
+
+  // A slow teardown must never turn a short trial into a complete minute.
+  // Earlier samples still in the ring count; later diagnostics still reach SD.
+  const uint64_t base=clock+100000000;
+  atomic_store(&fake_us,base);
+  metrics_start(0,1,854,480,60,3500,1392);
+  metrics_present(0,0,0);
+  atomic_store(&fake_us,base+15000000);
+  metrics_present(1,15000000,15000000);
+  metrics_drop(2);
+  metrics_audio(80,true);
+  atomic_store(&fake_us,base+74490000);
+  metrics_present(2,74490000,74490000);
+  atomic_store(&fake_us,base+74500000);
+  metrics_end_playback();
+  metrics_drop(4); // exactly at cutoff
+  atomic_store(&fake_us,base+74700000);
+  metrics_audio(70,true);
+  metrics_drop(8);
+  DECODE_UNIT du={.frameNumber=3};
+  metrics_decode(&du,0,74700000,2);
+  metrics_restart_trial(); // a late input callback must not erase the trial
+  atomic_store(&fake_us,base+76000000);
+  metrics_end_playback();
+  metrics_event("dsu_reports",42);
+  metrics_stop();
+  r=metrics_last_trial();
+  assert(r && r->logged && !r->lost && r->duration_us==59500000);
+  assert(r->frames==2 && r->p50_us==59490000 && r->worst_us==59490000);
+  assert(r->trims==1 && r->drops==2 && !r->errors);
   return 0;
 }
