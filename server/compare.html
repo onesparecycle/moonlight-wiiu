@@ -87,7 +87,7 @@ footer{padding:1.25rem 0 .3rem}
 <main>
 <header>
 <div class="logo"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="#087d93"/><path d="M9 29h7l5-16 7 22 4-12h7" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>WarpU</div>
-<span class="tag">RC3.4 · Offline analysis</span>
+<span class="tag">RC3.5 · Offline analysis</span>
 </header>
 <h1>Compare stream tests</h1>
 <p>Find the pauses an average FPS can hide. Open the <code>*-events.csv</code> from each Wii U session, or try two simulated runs before you play.</p>
@@ -119,6 +119,7 @@ footer{padding:1.25rem 0 .3rem}
 <thead></thead><tbody></tbody>
 </table>
 <p class="explain" id="scale"></p>
+<p class="explain" id="queueHelp" hidden>Video measures time from decoded output through the GX2 flip wait before texture selection. Audio samples the software queue in whole milliseconds, excluding output. Within a full trial, growth compares the last 10 seconds with the first 10. Measure physical A/V sync with an external recording. AX counters span the entire session. A dash means unavailable.</p>
 <p class="explain">Counts over 33.333, 50 and 100 ms overlap. The longest pause and gap counts include silence at both edges. Percentiles use only intervals between draws inside the window.</p>
 </section>
 </div>
@@ -149,9 +150,31 @@ const fields=['duration_us','frames','p50_us','p95_us','p99_us','worst_us','gap3
 const required=['width','height','fps','bitrate_kbps','packet_bytes'];
 const options={width:'width',height:'height',fps:'target FPS',bitrate_kbps:'bitrate (kbps)',packet_bytes:'packet bytes',
   gamepad_only:'GamePad only',latest_frame:'latest frame',input_poll_ms:'input polling (ms)',
+  audio_backend_ax:'audio renderer',display_age_ms:'display age limit (ms)',audio_ax_initial_ms:'initial AX limit (ms)',
   audio_period_samples:'audio samples',audio_limit_ms:'audio queue (ms)',backlog_ms:'backlog (ms)',
   adaptive_poll:'adaptive polling',overlay:'overlay',logs:'log level'};
-const metaKeys=new Set([...Object.keys(options),'switch_mode','steam','dsu','viewonly']);
+const diagnostics=[
+  ['av_video_mean_us','Mean video queue · ms'],['av_video_first_us','Video first 10 s · ms'],
+  ['av_video_last_us','Video last 10 s · ms'],['av_video_change_us','Video growth · ms'],
+  ['av_audio_mean_us','Mean audio queue · ms'],['av_audio_first_us','Audio first 10 s · ms'],
+  ['av_audio_last_us','Audio last 10 s · ms'],['av_audio_change_us','Audio growth · ms'],
+  ['av_stale','Age evictions'],['audio_ax_underruns','AX underruns'],
+  ['audio_ax_silent_frames','AX silence · ms'],['audio_ax_resyncs','AX resyncs']];
+function diagnostic(r,key){
+  const m=r.m;
+  if(key.endsWith('_change_us')){
+    const prefix=key.slice(0,-9);
+    const a=m[prefix+'first_us'], b=m[prefix+'last_us'];
+    return r.t.duration_us===windowUs && a!==undefined && b!==undefined ? (b-a)/1000 : null;
+  }
+  if(!(key in m))return null;
+  if(key.endsWith('_us')){
+    if(!key.endsWith('_mean_us')&&r.t.duration_us!==windowUs)return null;
+    return m[key]/1000;
+  }
+  return key==='audio_ax_silent_frames'?m[key]/48:m[key];
+}
+const metaKeys=new Set([...Object.keys(options),...diagnostics.map(([k])=>k).filter(k=>!k.endsWith('_change_us')),'audio_ax_fallback','switch_mode','steam','dsu','viewonly']);
 const badRow='Unexpected row. Use an unedited WarpU events CSV with numeric values.';
 function reject(reason){throw new Error(reason)}
 function parse(text){
@@ -208,7 +231,12 @@ function sample(second){
   const data=second?[60000000,3586,16666,17420,19150,46800,3,0,0,1,0,0,0]:
                     [60000000,3480,16667,18900,29410,126800,19,6,2,7,0,2,0];
   const meta=[854,480,60,second?3000:3500,1392];
-  return parse(['elapsed_us,event,value',...required.map((k,i)=>'0,'+k+','+meta[i]),'75100000,trial_version,1',
+  const queues={audio_backend_ax:1,display_age_ms:20,audio_ax_initial_ms:60,audio_limit_ms:60,
+    av_video_mean_us:second?5700:8600,av_video_first_us:5200,av_video_last_us:second?5900:11300,
+    av_audio_mean_us:second?13100:19500,av_audio_first_us:12000,av_audio_last_us:second?13200:24500,
+    av_stale:second?0:2,audio_ax_underruns:second?0:1,audio_ax_silent_frames:second?0:432,audio_ax_resyncs:0};
+  return parse(['elapsed_us,event,value',...required.map((k,i)=>'0,'+k+','+meta[i]),
+    ...Object.entries(queues).map(([k,v])=>'75100000,'+k+','+v),'75100000,trial_version,1',
     ...fields.map((k,i)=>'75100000,trial_'+k+','+data[i]),'75100000,trial_done,1','75100000,stop,0',''].join('\n'));
 }
 function node(tag,text='',cls=''){
@@ -225,6 +253,7 @@ function route(m){
 }
 function fixed(n,d){return n===null?'—':n.toFixed(d)}
 function setting(m,key){
+  if(key==='audio_backend_ax')return ['SDL','AX'][m[key]]??'?';
   if(key==='packet_bytes'&&m.steam===1&&m[key]===0)return 'N/A';
   return m[key]??'?';
 }
@@ -243,6 +272,12 @@ function renderRuns(){
     a.append(line,rate,node('p',(r.flags.join(' · ')||'Full window')+' · '+fmtTime(r.t.duration_us),'quality'+(r.flags.length?'':' full')),
       node('p',route(m)+' · '+(m.width||'?')+' × '+(m.height||'?')+' / '+(m.fps||'?')+' fps'),
       node('small',(m.bitrate_kbps||'?')+' kbps · '+(m.steam===1&&m.packet_bytes===0?'Packet size N/A':(m.packet_bytes||'?')+' B')));
+    if('audio_backend_ax' in m || 'display_age_ms' in m){
+      const setup=[];
+      if('audio_backend_ax' in m)setup.push('Audio '+setting(m,'audio_backend_ax'));
+      if('display_age_ms' in m)setup.push('Age limit '+(m.display_age_ms?m.display_age_ms+' ms':'off'));
+      a.append(node('p',setup.join(' · ')));
+    }
     target.append(a);
   }
 }
@@ -290,6 +325,13 @@ function render(){
     if(t.lost)problems.push('repeat with summary logging and check the SD card');
     if(!t.frames&&t.duration_us)problems.push('no draws in the window, check for a frozen picture');
     if(t.errors)problems.push('inspect the decoder errors before tuning the bitrate');
+    if(r.m.audio_ax_fallback){
+      const reason=['','format','renderer','voice pair','routing','callback'][r.m.audio_ax_fallback]||'setup';
+      problems.push('AX fallback ('+reason+'), check which audio renderer started');
+    }
+    if(r.m.audio_ax_underruns)problems.push('AX underruns occurred during the session, listen for gaps and compare with SDL');
+    if(r.m.audio_ax_resyncs)problems.push('AX restarted its voices, repeat with SDL');
+    if(r.m.av_stale)problems.push('older decoded frames were skipped, compare with the age limit off');
     if(t.trims)problems.push('listen for audio breaks and check the audio queue');
     if(t.gap100)problems.push('look for pauses over 100 ms in the same scene');
     if(problems.length)hints.push(label(r)+' · '+problems.join(' · ')+'.');
@@ -329,6 +371,22 @@ function render(){
     }
     body.append(tr);
   }
+  let hasQueue=false;
+  for(const [key,name] of diagnostics){
+    const values=pair.map(r=>diagnostic(r,key));
+    if(values.every(v=>v===null))continue;
+    hasQueue=true;
+    const tr=node('tr');tr.dataset.metric=key;tr.append(node('th',name));
+    const d=key.endsWith('_us')||key==='audio_ax_silent_frames'?2:0;
+    values.forEach((v,i)=>tr.append(node('td',(key.endsWith('_change_us')&&v>0?'+':'')+fixed(v,d),i?'b':'a')));
+    if(diff){
+      // Whole-session AX counters can include different amounts of play.
+      const delta=values.includes(null)||key.startsWith('audio_ax_')?null:Number((values[1]-values[0]).toFixed(d));
+      tr.append(node('td',(delta>0?'+':'')+fixed(delta,d)));
+    }
+    body.append(tr);
+  }
+  byId('queueHelp').hidden=!hasQueue;
   byId('scale').textContent='The bars share a scale from 0 to '+maxMs.toFixed(2)+' ms. Each dark tick marks one requested frame interval when in range. ¹ Lost records cover the entire session.';
 }
 function swap(){[first,second]=[second,first];render()}

@@ -58,6 +58,17 @@ with tempfile.TemporaryDirectory() as tmp:
     trace(3600)
     check(events(), "Fixed 60 s trial", "Trial FPS 60.00", "p99 16.67 ms",
           "Worst gap 16.67 ms (edges included)", "Frame trace matches", "Motor probes 4")
+    av = ("0,steam,1\n0,audio_backend_ax,1\n0,audio_ax_initial_ms,40\n0,audio_limit_ms,60\n"
+          "0,display_age_ms,20\n0,av_stale,1\n0,av_video_mean_us,6789\n0,av_video_first_us,4000\n"
+          "0,av_video_last_us,8000\n0,av_audio_mean_us,15000\n0,av_audio_first_us,5000\n"
+          "0,av_audio_last_us,27000\n0,audio_ax_underruns,2\n0,audio_ax_silent_frames,960\n0,audio_ax_resyncs,0\n")
+    check(events().replace(prefix, prefix+av), "Video queue mean 6.79 ms", "Audio queue mean 15.00 ms",
+          "change +22.00 ms", "change +4.00 ms", "Age limit 20 ms", "Age evictions 1",
+          "Audio renderer AX", "underruns 2", "inserted silence 20.00 ms", "resyncs 0")
+    check(events().replace(prefix, prefix+"0,av_video_mean_us,0\n0,av_stale,0\n0,audio_backend_ax,0\n0,audio_ax_fallback,3\n"),
+          "Video queue mean 0.00 ms", "Age evictions 0", "Audio renderer SDL", "AX fallback 3",
+          absent=("Audio queue mean", "change +"))
+    check(events(), absent=("Video queue mean", "Audio renderer", "Age evictions"))
     trace(3540, skip=60)
     check(events(frames=3540, worst_us=second, gap33=1, gap50=1, gap100=1),
           "Trial FPS 59.00", "Worst gap 1000.00 ms", "Frame trace matches")

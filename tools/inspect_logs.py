@@ -106,6 +106,54 @@ def trial_lines(t):
     return lines
 
 
+def queue_lines(r):
+    """Report each queue independently. Absent event values stay unknown."""
+    e, t = r["events"], r["trial"]
+    lines = []
+    if t and "error" not in t and t["duration_us"]:
+        for stream in ("video", "audio"):
+            key = "av_" + stream + "_"
+            if key + "mean_us" not in e:
+                continue
+            line = f"{stream.title()} queue mean {e[key+'mean_us']/1000:.2f} ms"
+            first, last = e.get(key+"first_us"), e.get(key+"last_us")
+            if t["duration_us"] == TRIAL_US:
+                if first is not None:
+                    line += f" · first 10 s {first/1000:.2f} ms"
+                if last is not None:
+                    line += f" · last 10 s {last/1000:.2f} ms"
+                if first is not None and last is not None:
+                    line += f" · change {(last-first)/1000:+.2f} ms"
+            lines.append(line)
+        if lines:
+            lines.append("Video waits from decode output through the GX2 flip wait. Audio samples the software queue in whole milliseconds. Physical A/V sync requires an external measurement.")
+        if "av_stale" in e:
+            lines.append(f"Age evictions {e['av_stale']} during the trial")
+    if "display_age_ms" in e:
+        lines.append(f"Age limit {e['display_age_ms']} ms (0 disables age eviction)")
+    if "audio_backend_ax" in e:
+        lines.append("Audio renderer " + {0:"SDL", 1:"AX"}.get(e["audio_backend_ax"], "unknown"))
+    if "audio_ax_fallback" in e:
+        code = e["audio_ax_fallback"]
+        why = {1:"format", 2:"renderer", 3:"voice pair", 4:"routing", 5:"callback"}.get(code, "unknown")
+        lines.append(f"AX fallback {code} ({why}). Check the selected renderer.")
+    if "audio_ax_initial_ms" in e:
+        cap = f"AX initial queue limit {e['audio_ax_initial_ms']} ms"
+        if "audio_limit_ms" in e:
+            cap += f" · final {e['audio_limit_ms']} ms"
+        lines.append(cap)
+    details = []
+    if "audio_ax_underruns" in e:
+        details.append(f"underruns {e['audio_ax_underruns']}")
+    if "audio_ax_silent_frames" in e:
+        details.append(f"inserted silence {e['audio_ax_silent_frames']/48:.2f} ms")
+    if "audio_ax_resyncs" in e:
+        details.append(f"resyncs {e['audio_ax_resyncs']}")
+    if details:
+        lines.append("AX (whole session) · " + " · ".join(details))
+    return lines
+
+
 def analyze(summary, seconds=None):
     base = summary.name[:-len("-summary.csv")]
     events_path = summary.with_name(base + "-events.csv")
@@ -277,7 +325,7 @@ def report(r):
     e, c = r["events"], r["counts"]
     if "relay" in r:
         print("  " + r["relay"])
-    for line in trial_lines(r["trial"]):
+    for line in trial_lines(r["trial"]) + queue_lines(r):
         print("  " + line)
     if r["summary_missing_events"]: print("  No matching events CSV; session settings and diagnostic events unavailable.")
     else:
@@ -321,6 +369,9 @@ def write_html(results, target):
             bars.append(f'<rect x="{i*8}" y="{150-h:.1f}" width="6" height="{h:.1f}" fill="#3569a8"><title>{label}</title></rect>')
         relay = "<p>" + html.escape(r["relay"]) + "</p>" if "relay" in r else ""
         lines = trial_lines(r["trial"])
+        queues = queue_lines(r)
+        if queues:
+            lines.extend(queues if lines else ["Audio and video queues"] + queues)
         trial = ""
         if lines:
             trial = ("<h3>" + html.escape(lines[0]) + "</h3><p>" +
