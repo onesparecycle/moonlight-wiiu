@@ -1,0 +1,484 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>WarpU · Live</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#14354b;--sub:#476277;--rule:#d1e2e8;--blue:#006e8c;--green:#00675f;--orange:#8f4300}
+body{margin:0;background:linear-gradient(154deg,#cdf2f5,#eef5f9 27em);color:var(--ink);font:15px/1.45 system-ui,sans-serif;min-height:100vh}
+main{width:min(1110px,96%);margin:auto;padding:20px 10px 40px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(23px,3vw,34px);letter-spacing:-.04em}
+h2{font-size:19px;letter-spacing:-.025em}
+p,small,dt,footer{color:var(--sub)}
+p{margin:8px 0}
+.row,.line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.line{justify-content:space-between}
+button{color:var(--ink);font:inherit;font-weight:650;cursor:pointer;background:white;border:1px solid #a9c5d0;border-radius:14px;min-height:40px;padding:7px 15px}
+button:hover{background:#e2f8fb;border-color:var(--blue)}
+button:focus-visible,input:focus-visible{outline:3px solid #b96909;outline-offset:3px}
+button:disabled{opacity:.5;cursor:default}
+.primary{color:white;background:var(--blue);border-color:var(--blue)}
+.primary:hover{background:#025670}
+.card{margin-top:14px;padding:clamp(13px,1.8vw,22px);background:white;border:1px solid var(--rule);border-radius:20px;box-shadow:0 6px 24px #0a405b08}
+.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.summary>div{border-left:3px solid #87ced7;padding-left:12px}
+.summary b{display:block;font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums}
+#conflicts{color:var(--orange)}
+#status{font-weight:650;color:var(--green);margin:8px 0 0}
+#status.warn,.warn{color:var(--orange)}
+nav{margin-top:18px}
+input[type=range]{width:100%;margin:12px 0 0;height:26px;cursor:pointer;accent-color:var(--blue)}
+#position{font-variant-numeric:tabular-nums}
+.split{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.7fr);gap:14px;align-items:start}
+#timeline{margin-top:12px;display:grid;gap:4px}
+#timeline button{text-align:left;display:grid;align-items:center;background:#f5f9fc;padding:7px 10px;grid-template-columns:3em 1fr auto;gap:5px;border:1px solid transparent;font-size:14px;font-weight:580;border-radius:11px;width:100%;overflow-wrap:anywhere}
+#timeline button[aria-current=true],#timeline button:hover{background:#ddf6f7;border-color:#1d938d}
+#timeline button.warn{background:#fff2df}
+#timeline button.warn[aria-current=true]{border-color:#b86b10;box-shadow:inset 4px 0 #b86b10}
+#timeline small{font-variant-numeric:tabular-nums}
+dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 0}
+dd,dt{margin:0;overflow-wrap:anywhere}
+dt{font-size:13px}
+dd{font-weight:680}
+#details,#results{overflow-wrap:anywhere}
+#results .line{margin:8px 0}
+#runBar{font-size:17px;font-weight:650}
+.mock{display:inline-block;background:#fff0d9;color:#803d00;border-radius:8px;padding:3px 7px;font-size:14px;font-weight:740}
+.ok{color:var(--green)}
+#details p{background:#eff7fa;padding:10px;border-radius:10px;color:var(--ink)}
+#details .warn{background:#fff0d9;color:var(--orange)}
+#graphs{margin-top:18px;border-top:1px solid var(--rule);padding-top:12px}
+.chart{margin-top:10px}
+.plot{display:block;width:100%;height:72px;margin:4px 0 8px;cursor:pointer;background:#f3f8fa;border-bottom:1px solid #9db8c2}
+footer{padding:16px 3px 0;font-size:13px}
+[hidden]{display:none!important}
+@media(max-width:780px){
+ .split{display:flex;flex-direction:column-reverse;gap:0;align-items:stretch}
+ .summary{grid-template-columns:repeat(2,1fr)}
+ .summary b{font-size:23px}
+ button{padding:7px 11px;font-size:14px}
+ main{padding:13px 4px 25px}
+ dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #timeline button{grid-template-columns:2.8em 1fr auto}
+}
+</style>
+</head>
+<body>
+<main>
+<header class="line"><h1>WarpU · <span data-i="title"></span></h1><button id="lang" aria-label="English / Русский"></button></header>
+<p data-i="intro"></p>
+<section class="card">
+<div class="row">
+<input type="file" id="file" accept=".jsonl,.ndjson,.txt" hidden>
+<button class="primary" data-i="choose" id="choose"></button>
+<button id="demo" data-i="demo"></button>
+<button id="clear" data-i="clear"></button>
+</div>
+<p id="status" role="status"></p>
+<small data-i="limits"></small>
+</section>
+<div id="viewer" hidden>
+<section class="card">
+<div class="summary">
+<div><b id="count"></b><small data-i="events"></small></div>
+<div><b id="windows"></b><small data-i="windows"></small></div>
+<div><b id="conflicts"></b><small data-i="conflicts"></small></div>
+<div><b id="failed"></b><small data-i="failed"></small></div>
+</div>
+<nav class="line">
+<div class="row"><button id="prev" data-i="prev"></button><button id="next" data-i="next"></button><button id="conflict" data-i="conflict"></button></div>
+<b id="position"></b>
+</nav>
+<input type="range" min="0" value="0" id="seek">
+<small data-i="keys"></small>
+</section>
+<section id="results" class="card" hidden>
+<div class="line"><h2 data-i="results"></h2><strong id="runCount"></strong></div>
+<small data-i="rule"></small>
+<div class="line">
+<div id="runBar"></div>
+<div class="row"><button id="older" data-i="older"></button><button id="newer" data-i="newer"></button>
+<button id="goRun" data-i="goRun"></button></div>
+</div>
+<dl id="runStats"></dl>
+</section>
+<div class="split">
+<section class="card"><h2 data-i="timeline"></h2><div id="timeline"></div></section>
+<section class="card">
+<div id="details" aria-live="polite"></div>
+<div id="graphs">
+<div class="line"><h2 data-i="charts"></h2><small id="range"></small></div>
+<div id="plots"></div>
+<small id="legend"></small>
+</div>
+</section>
+</div>
+</div>
+<footer data-i="footer"></footer>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+let lang=navigator.language.startsWith("ru")?1:0;
+const copy={
+ title:["Live review","Разбор Live"],
+ intro:["Replay a WarpU Live JSONL export. Everything stays in this tab. The viewer never connects to a console.",
+        "Изучите запись WarpU Live в формате JSONL. Файл остаётся в этой вкладке. Просмотрщик не подключается к консоли."],
+ choose:["Open JSONL","Открыть JSONL"],demo:["Try sample","Показать пример"],clear:["Clear","Очистить"],
+ limits:["Up to 2 MiB and 8,192 records. Unknown text is hidden. Only Live v1 exports are supported.",
+         "До 2 МиБ и 8192 записей. Посторонний текст скрыт. Поддерживаются файлы Live v1."],
+ empty:["Choose a file or explore the sample.","Выберите файл или откройте пример."],
+ example:["Simulated session · sample data","Пример с вымышленными данными"],
+ loaded:["Local export","Запись из файла"],bad:["No valid Live v1 events found.","Событий Live v1 не найдено."],
+ size:["File exceeds 2 MiB or 8,192 records.","Размер больше 2 МиБ или 8192 записей."],
+ failedRead:["Unable to read this file.","Не удалось прочитать файл."],
+ skipped:["Skipped invalid lines","Пропущено строк"],
+ events:["Events","События"],windows:["Media windows","Окна замеров"],conflicts:["Events with conflicts","События с конфликтом"],
+ failed:["Failed requests","Ошибки запросов"],prev:["← Back","← Назад"],next:["Next →","Вперёд →"],
+ conflict:["Next conflict","К конфликту"],keys:["Use ← and → to step, Home and End to jump. Select a chart bar to inspect its event.",
+        "Стрелки ← и → переключают события. Home и End ведут к началу и концу. Нажмите столбец, чтобы открыть событие."],
+ timeline:["Nearby events","Соседние события"],charts:["Stream history","История стрима"],
+ noMedia:["This recording has no media windows.","В записи нет замеров потока."],
+ legend:["Each bar represents one recorded window, in capture order. Repeated polls share a bar. Missing seconds are omitted. Each chart has its own scale.",
+         "Столбцы идут в порядке записи. Повторные запросы одного окна объединены. Пропущенные секунды не показаны. У графиков разные шкалы."],
+ footer:["Decoder p95 is the time within which 95% of observed frames decoded. Audio is the peak queued duration. Neither is an end-to-end latency measurement.",
+         "За время p95 декодер успел обработать 95% кадров. Для звука показан пик очереди. Эти значения не измеряют полную задержку от нажатия до экрана."],
+ request:["Request failed","Ошибка запроса"],denied:["Action declined","Действие отклонено"],
+ conflictLabel:["Conflict","Конфликт"],advice:["Check interaction","Проверьте совместимость"],blocked:["Blocked setting","Конфликт настройки"],
+ focus:["Focus index","Индекс выбора"],window:["Window","Окно"],rate:["Target","Цель"],kbps:["kbps","кбит/с"],
+ paired:["Paired","Сопряжение"],control:["Live navigation","Навигация Live"],warnings:["Warnings","Предупреждения"],
+ yes:["Yes","Да"],no:["No","Нет"],ms:["ms","мс"],fps:["Frame rate","Частота кадров"],
+ decode:["Decode","Декодирование"],p95:["Decoder p95","Декодер p95"],audio:["Peak audio queue","Пик очереди звука"],
+ draw:["Draw","Отрисовка"],queue:["Receive queue","Очередь приёма"],drops:["Drops","Пропуски"],
+ errors:["Errors","Ошибки"],loss:["Lost samples","Пропуски телеметрии"],trial:["Trial","Тест"],s:["s","с"],
+ wan:["Steam needs a local connection. Set Network mode to Auto and review the draft on the GamePad.",
+      "Для Steam нужна локальная сеть. Выберите автоматический режим сети и проверьте настройки на GamePad."],
+ route:["DSU needs a local network and GamePad as player one. Check both settings or choose Direct.",
+        "Для DSU нужна локальная сеть, а первым игроком должен быть GamePad. Проверьте оба параметра или выберите прямой ввод."],
+ simulated:["Simulated","Симуляция"],
+ simulatedFile:["Simulated data · no hardware measurements","Симуляция · данные без замеров на консоли"],
+ mixed:["This export includes simulated events","Запись содержит события симуляции"],
+ qa:["QA approved","Доступ QA"],owned:["QA owns stream","Стрим под управлением QA"],
+ sd:["SD card","SD-карта"],link:["Local network","Локальная сеть"],
+ unknown:["Unknown","Нет данных"],issue:["Check","Проверить"],
+ results:["QA results","Результаты QA"],older:["← Previous run","← Назад"],newer:["Next run →","Вперёд →"],
+ goRun:["Open event","К событию"],run:["Run","Прогон"],cycle:["Cycle","Цикл"],
+ rule:["Last report per run. Pass is the client’s verdict for a full 60-second trial. A short run can have a result without passing.",
+       "Показан последний отчёт каждого прогона. Клиент проверяет полные 60 секунд. Прерванный тест тоже может попасть в список."],
+ pass:["Passed","Пройдено"],fail:["Did not pass","Не пройдено"],
+ last_ms:["Sample duration","Длительность замера"],frames:["Frames","Кадры"],average:["Mean FPS","Средний FPS"],
+ p95_gap_us:["Frame gap p95","Интервал кадров p95"],gap50:["Gaps over 50 ms","Интервалы более 50 мс"],
+ trims:["Audio trims","Сокращения очереди звука"],
+ other:["Other","Прочее"]
+};
+const tr=key=>copy[key][lang];
+const screens={
+ home:["Home","Главная"],settings:["Settings","Настройки"],address:["IP editor","Ввод IP"],keyboard:["Keyboard","Клавиатура"],
+ apps:["Apps","Программы"],games:["Games","Игры"],switch:["Switch","Switch"],switch_setup:["Switch setup","Настройка Switch"],
+ computers:["Computers","Компьютеры"],about:["About","О проекте"],appearance:["Appearance","Оформление"],
+ credits:["Credits","Благодарности"],report:["Report","Отчёт"],help:["Help","Помощь"],pad_test:["Pad test","Проверка ввода"],
+ recovery:["Recovery","Восстановление"],doctor:["Doctor","Диагностика"],calibration:["Calibration","Калибровка"],
+ lab:["Feature lab","Все настройки"],live:["Live","Live"],stream:["Stream","Стрим"],steam:["Steam","Steam"],other:copy.other
+};
+const actions=new Set("status up down left right l r x y b settings report help doctor lab games apply start stop restore measure smooth response quality inspect probe results testpad".split(" "));
+const keys=[
+ "latest_frame","display_age_ms","backlog_ms","gamepad_only","fps","audio_ax","surround","audio_samples","audio_queue_ms",
+ "localaudio","adaptive_poll","input_poll_ms","disable_gamepad","rumble","viewonly / dsu / dsu_motion","mouse_mode",
+ "pointer_slop","swap_buttons","overlay","logs","remote","packetsize","video_buffer_kib","bitrate","color_range",
+ "autostream","quitappafter","auto_discover","width / height","protocol"
+];
+const profiles=new Set(["smooth","response","quality"]);
+const optional=["qa","owned","sd","link","last_ms","frames","gap50","lost","trims","p95_gap_us","pass","run"];
+const chartDefs=[["fps","fps","FPS","#007796"],["p95","p95_us","ms","#5c58a6"],["audio","audio_ms","ms","#008474"]];
+const unsigned="ms control paired warnings note target_fps kbps window fps decode_us p95_us draw_us queue_us audio_ms drops errors loss".split(" ");
+const signed=["focus","value","blocked","trial_s"];
+let rows=[],media=[],runs=[],index=0,currentRun=0,state="empty",skipped=0,request=0;
+function simulated(obj){
+ return obj?.mock===true||obj?.simulated===true||obj?.mock===1||obj?.simulated===1;
+}
+// Keep only bounded integers, Boolean status and allowlisted UI vocabulary.
+// Never render filenames, arbitrary strings, exceptions or raw JSON.
+function parseLine(text){
+ if(text.length>4096)return null;
+ let obj;
+ try {obj=JSON.parse(text);}catch {return null;}
+ if(!obj||typeof obj!=="object"||Array.isArray(obj))return null;
+ const snap=obj.snapshot;
+ const mock=simulated(obj)||simulated(snap);
+ if(typeof obj.error==="string")return {failed:true,ref:-1,mock};
+ if(!snap||snap.v!==1||typeof snap.screen!=="string"||typeof obj.accepted!=="boolean")return null;
+ const r={mock,profile:profiles.has(obj.profile)?obj.profile:"",
+          cycle:Number.isInteger(obj.cycle)&&obj.cycle>0&&obj.cycle<=100000?obj.cycle:0,
+          screen:Object.hasOwn(screens,snap.screen)?snap.screen:"other",
+          action:actions.has(obj.action)?obj.action:"",rejected:!obj.accepted,
+          key:keys.includes(snap.key)?snap.key:"",ref:-1};
+ for(const k of unsigned.concat(signed)){
+   const n=snap[k];
+   if(!Number.isInteger(n)||n<(signed.includes(k)?-2147483648:0)||n>4294967295)return null;
+   r[k]=n;
+ }
+ for(const k of optional){
+   let n=snap[k];
+   if(n===undefined)continue;
+   if(["qa","owned","pass"].includes(k)&&typeof n==="boolean")n=Number(n);
+   if(!Number.isInteger(n)||n<(["link","sd"].includes(k)?-1:0)||n>4294967295)return null;
+   if(["qa","owned","pass","sd"].includes(k)&&n>1)return null;
+   r[k]=n;
+ }
+ if(r.note>2||r.blocked< -1||r.control>1||r.paired>1||r.warnings>1)return null;
+ r.conflict=r.note===2||r.blocked>=0;
+ return r;
+}
+function reset(kind){
+ rows=[];media=[];runs=[];currentRun=0;index=skipped=0;state=kind;render();
+}
+function load(text,kind){
+ const lines=text.replace(/^\uFEFF/,"").trim().split(/\n/,8193);
+ if(lines.length>8192){reset("size");return;}
+ rows=[];media=[];runs=[];currentRun=0;index=skipped=0;
+ let last=0,lastTime=-1,sessionRuns=new Map();
+ for(const line of lines){
+   if(!line.trim())continue;
+   const r=parseLine(line);
+   if(!r){skipped++;continue;}
+   if(!r.failed){
+     if(r.ms<lastTime){last=0;sessionRuns.clear();}
+     lastTime=r.ms;
+     if(r.run>0){
+       if(!sessionRuns.has(r.run)){
+         sessionRuns.set(r.run,runs.length);
+         runs.push({row:rows.length,mock:false});
+       }
+       r.runIndex=sessionRuns.get(r.run);
+       const run=runs[r.runIndex];
+       run.row=rows.length;
+       run.mock=run.mock||r.mock;
+       // The next profile can be selected before the previous result disappears.
+       if(r.action==="results"||!run.profile){run.profile=r.profile;run.cycle=r.cycle;}
+       if(r.action==="results")run.event=rows.length;
+     }
+     if(r.window){
+       if(r.window!==last)media.push(rows.length);
+       r.ref=media.length-1;
+     }
+     last=r.window;
+   }
+   rows.push(r);
+ }
+ currentRun=Math.max(0,runs.length-1);
+ state=rows.length?kind:"bad";
+ render();
+}
+$("choose").onclick=()=>$("file").click();
+$("file").onchange=async e=>{
+ const file=e.target.files[0];e.target.value="";
+ if(!file)return;
+ const token=++request;
+ if(file.size>2097152){document.body.removeAttribute("aria-busy");reset("size");return;}
+ document.body.setAttribute("aria-busy","true");
+ try{
+   const text=await file.text();
+   if(request===token)load(text,"loaded");
+ }catch{if(request===token)reset("failedRead");}
+ finally{if(request===token)document.body.removeAttribute("aria-busy");}
+};
+function cancelRead(){request++;document.body.removeAttribute("aria-busy");}
+$("clear").onclick=()=>{cancelRead();reset("empty");};
+$("demo").onclick=()=>{
+ cancelRead();
+ const data=[];
+ function add(action,screen,fields={}){
+   const snapshot={};
+   for(const name of unsigned.concat(signed))snapshot[name]=0;
+   Object.assign(snapshot,{v:1,ms:data.length*1000,screen,control:1,paired:1,blocked:-1,focus:-1,key:"",target_fps:60,kbps:3500},fields);
+   data.push(JSON.stringify({action,accepted:true,snapshot,mock:true}));
+ }
+ add("status","home");add("settings","settings");add("lab","lab",{focus:0,key:keys[0]});
+ add("down","lab",{focus:1,key:keys[1],value:20,note:1});
+ add("r","lab",{focus:20,key:keys[20],value:1,blocked:20,note:2});
+ add("y","lab",{focus:20,key:keys[20],value:1,blocked:20,note:2});
+ add("b","home");
+ for(let i=1;i<=38;i++){
+   const spike=i>14&&i<21;
+   add("status","stream",{window:i,fps:spike?48+i%7:59+i%2,trial_s:i,decode_us:4200+i%4*240,
+       p95_us:(spike?18800:6900)+i%3*1100,draw_us:2100,queue_us:1230,audio_ms:(spike?65:16)+i%7*2,drops:spike?2:0});
+ }
+ add("results","report",{qa:1,run:1,last_ms:38000,frames:2206,gap50:3,lost:0,trims:2,p95_gap_us:22500,pass:0});
+ load(data.join("\n"),"example");
+};
+function node(tag,text){const el=document.createElement(tag);el.textContent=text;return el;}
+function screen(r){return r.failed?tr("request"):screens[r.screen][lang];}
+function number(id,value){$(id).textContent=String(value);}
+function format(r,k){return k.endsWith("_us")?(r[k]/1000).toFixed(2):String(r[k]);}
+function unit(u){return u==="ms"?tr("ms"):u;}
+function render(){
+ document.documentElement.lang=lang?"ru":"en";
+ document.title="WarpU · "+tr("title");
+ $("lang").textContent=lang?"EN":"RU";
+ for(const el of document.querySelectorAll("[data-i]"))el.textContent=tr(el.dataset.i);
+ const fake=rows.filter(r=>r.mock).length;
+ const warning=fake?(fake===rows.length?"simulatedFile":"mixed"):state;
+ $("status").textContent=tr(warning)+(skipped?" · "+tr("skipped")+" "+skipped:"");
+ $("status").classList.toggle("warn",fake>0||skipped>0||["bad","size","failedRead"].includes(state));
+ $("viewer").hidden=!rows.length;
+ $("results").hidden=!runs.length;
+ for(const name of ["timeline","details","plots","runBar","runStats","runCount"])$(name).replaceChildren();
+ if(!rows.length)return;
+ const conflicts=rows.filter(r=>r.conflict).length;
+ number("count",rows.length);number("windows",media.length);number("conflicts",conflicts);
+ number("failed",rows.filter(r=>r.failed||r.rejected).length);
+ $("seek").max=rows.length-1;
+ $("seek").setAttribute("aria-label",tr("events"));
+ $("conflict").disabled=!conflicts;
+ step(index);
+}
+function elapsed(r){
+ const s=Math.floor(r.ms/1000);
+ return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")+"."+String(r.ms%1000).padStart(3,"0");
+}
+function mockTag(){
+ const tag=node("span",tr("simulated"));tag.className="mock";return tag;
+}
+function stat(dl,name,value){
+ const group=document.createElement("div");
+ group.append(node("dt",tr(name)),node("dd",value));dl.append(group);
+}
+function showRun(n){
+ if(!runs.length)return;
+ currentRun=Math.max(0,Math.min(n,runs.length-1));
+ const selected=runs[currentRun],r=rows[selected.row];
+ $("runCount").textContent=(currentRun+1)+" / "+runs.length;
+ $("older").disabled=currentRun===0;
+ $("newer").disabled=currentRun===runs.length-1;
+ const name=[tr("run")+" "+r.run];
+ if(selected.profile)name.push(selected.profile);
+ if(selected.cycle)name.push(tr("cycle")+" "+selected.cycle);
+ const bar=$("runBar");
+ bar.replaceChildren();
+ if(selected.mock)bar.append(mockTag()," ");
+ const verdict=node("span",tr(r.pass===1?"pass":r.pass===0?"fail":"unknown"));
+ verdict.className=r.pass===1?"ok":"warn";
+ bar.append(name.join(" · ")+" · ",verdict);
+ const list=$("runStats");list.replaceChildren();
+ if(r.last_ms!==undefined)stat(list,"last_ms",r.last_ms+" "+tr("ms"));
+ if(r.frames!==undefined){
+   stat(list,"frames",r.frames);
+   if(r.last_ms)stat(list,"average",(r.frames*1000/r.last_ms).toFixed(2));
+ }
+ if(r.p95_gap_us!==undefined)stat(list,"p95_gap_us",format(r,"p95_gap_us")+" "+tr("ms"));
+ if(r.gap50!==undefined)stat(list,"gap50",r.gap50);
+ if(r.lost!==undefined)stat(list,"loss",r.lost);
+ if(r.trims!==undefined)stat(list,"trims",r.trims);
+}
+$("older").onclick=()=>showRun(currentRun-1);
+$("newer").onclick=()=>showRun(currentRun+1);
+$("goRun").onclick=()=>step(runs[currentRun].event??runs[currentRun].row);
+function details(r){
+ const root=$("details");
+ root.replaceChildren(node("h2",screen(r)+(r.action?" · "+r.action:"")));
+ if(r.mock)root.append(mockTag()," ");
+ if(r.failed)return;
+ root.append(node("small",elapsed(r)));
+ if(r.rejected)root.append(node("strong",tr("denied")));
+ if(r.key||r.note||r.conflict){
+   const labels=[];
+   if(r.key)labels.push(r.key+" = "+r.value);
+   if(r.blocked>=0)labels.push(tr("blocked")+" · "+(keys[r.blocked]||tr("other")));
+   else if(r.note||r.conflict)labels.push(tr(r.conflict?"conflictLabel":"advice"));
+   const note=node("p",labels.join("  /  "));
+   if(r.conflict)note.className="warn";
+   if(r.blocked===20||r.blocked===14)note.append(document.createElement("br"),tr(r.blocked===20?"wan":"route"));
+   root.append(note);
+ }
+ const dl=document.createElement("dl");root.append(dl);
+ const field=(name,value)=>stat(dl,name,value);
+ for(const k of ["control","paired","warnings","qa","owned"])if(r[k]!==undefined)field(k,tr(r[k]?"yes":"no"));
+ if(r.sd!==undefined)field("sd",r.sd===1?"OK":tr(r.sd<0?"issue":"unknown"));
+ if(r.link!==undefined)field("link",r.link===0?"OK":tr(r.link>0?"issue":"unknown"));
+ if(r.focus>=0)field("focus",r.focus);
+ field("rate",r.target_fps+" FPS · "+r.kbps+" "+tr("kbps"));
+ if(!r.window)return;
+ field("window",r.window);
+ if(r.trial_s>=0)field("trial",r.trial_s+" "+tr("s"));
+ for(const [name,k,u] of chartDefs)field(name,format(r,k)+" "+unit(u));
+ for(const k of ["decode","draw","queue"])field(k,format(r,k+"_us")+" "+tr("ms"));
+ for(const k of ["drops","loss","errors"])field(k,r[k]);
+}
+function charts(){
+ $("plots").replaceChildren();
+ $("legend").textContent=tr(media.length?"legend":"noMedia");
+ if(!media.length){$("range").textContent="";return;}
+ const ref=rows[index].ref;
+ let center=ref;
+ if(ref<0){
+   center=media.findIndex(n=>n>index);
+   if(center<0)center=media.length-1;
+ }
+ const start=Math.max(0,Math.min(media.length-72,center-36));
+ const part=media.slice(start,start+72);
+ $("range").textContent=(part.some(i=>rows[i].mock)?tr("simulated")+" · ":"")+(start+1)+"–"+(start+part.length)+" / "+media.length;
+ for(const [name,k,u,color] of chartDefs){
+   const scale=Math.max(1,...part.map(i=>rows[i][k]));
+   const head=node("div","");head.className="chart line";
+   head.append(node("strong",tr(name)),node("small","0 – "+format({[k]:scale},k)+" "+unit(u)));
+   const canvas=document.createElement("canvas");
+   canvas.width=1440;canvas.height=144;canvas.className="plot";
+   canvas.setAttribute("aria-label",tr(name));
+   $("plots").append(head,canvas);
+   const ctx=canvas.getContext("2d"),dx=canvas.width/part.length;
+   part.forEach((n,j)=>{
+     if(start+j===ref){ctx.fillStyle="#ffdda5";ctx.fillRect(j*dx,0,dx,144);}
+     const h=140*rows[n][k]/scale;
+     ctx.fillStyle=start+j===ref?"#954000":color;
+     ctx.fillRect(j*dx+dx*.11,144-h,dx*.78,h);
+   });
+   canvas.onclick=ev=>step(part[Math.min(part.length-1,Math.floor(ev.offsetX/canvas.clientWidth*part.length))]);
+ }
+}
+function step(n){
+ if(!rows.length||!Number.isInteger(n))return;
+ index=Math.max(0,Math.min(rows.length-1,n));
+ $("prev").disabled=index===0;$("next").disabled=index===rows.length-1;
+ $("seek").value=index;
+ $("position").textContent=(index+1)+" / "+rows.length;
+ const list=$("timeline");
+ list.replaceChildren();
+ const from=Math.max(0,Math.min(index-5,rows.length-11));
+ for(let j=from;j<Math.min(rows.length,from+11);j++){
+   const r=rows[j],b=document.createElement("button");
+   b.setAttribute("aria-current",String(j===index));
+   b.classList.toggle("warn",!!(r.conflict||r.failed||r.rejected));
+   const label=node("span",(r.conflict?"! ":"")+screen(r));
+   if(r.mock)label.append(node("small"," · "+tr("simulated")));
+   if(r.action&&r.action!=="status")label.append(node("small"," · "+r.action));
+   b.append(node("small","#"+(j+1)),label,node("small",r.failed?"":elapsed(r)));
+   b.onclick=()=>step(j);
+   list.append(b);
+ }
+ showRun(rows[index].runIndex??currentRun);
+ details(rows[index]);charts();
+}
+$("seek").oninput=e=>step(+e.target.value);
+$("prev").onclick=()=>step(index-1);$("next").onclick=()=>step(index+1);
+$("conflict").onclick=()=>{
+ for(let j=1;j<=rows.length;j++){
+    const n=(j+index)%rows.length;
+    if(rows[n].conflict){step(n);break;}
+ }
+};
+$("lang").onclick=()=>{lang=1-lang;render();};
+window.addEventListener("keydown",ev=>{
+ if(!rows.length||ev.target===$("seek")||ev.metaKey||ev.altKey||ev.ctrlKey)return;
+ const n={ArrowLeft:index-1,ArrowRight:index+1,Home:0,End:rows.length-1}[ev.key];
+ if(Number.isInteger(n)){ev.preventDefault();step(n);}
+});
+render();
+</script>
+</body>
+</html>
