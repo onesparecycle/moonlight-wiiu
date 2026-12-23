@@ -1,0 +1,334 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>WarpU · Motion check</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--aqua:#63ead7;--fog:#b0c7d7;--sky:#66cfff;--gold:#ffdf83}
+body{margin:0;background:#03090f;color:#f9fcff;font:16px/1.2 system-ui,sans-serif;overflow:hidden}
+button{color:inherit;font:inherit;font-weight:650;cursor:pointer;background:#193345;border:1px solid #416073;border-radius:10px;height:36px;padding:0 12px;white-space:nowrap;touch-action:manipulation}
+button:hover{border-color:var(--aqua)}button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+button:disabled{opacity:.6;cursor:default}
+button[aria-pressed=true],#run{color:#052936;background:var(--aqua);border-color:var(--aqua)}
+#run[aria-pressed=true]{background:var(--gold);border-color:var(--gold)}
+kbd{font-family:inherit;font-weight:700;font-size:13px;line-height:1.1;border:1px solid currentColor;border-radius:5px;padding:0 4px;margin-right:5px}
+#display{position:absolute;left:50%;top:50%;width:854px;height:480px;background:linear-gradient(120deg,#122b40,#091923 75%);transform-origin:center;overflow:hidden;isolation:isolate}
+#display:before,#display:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:3;box-shadow:inset 0 0 0 2px #cbd9e1}
+#display:after{inset:5%;border:1px dashed #91aebc7d;box-shadow:none}
+.corner{position:absolute;width:37px;height:33px;display:grid;place-items:center;font-size:21px;font-weight:800;color:#08212f;z-index:4}
+#c1{top:0;left:0;background:var(--aqua);border-bottom-right-radius:13px}
+#c2{top:0;right:0;background:var(--gold);border-bottom-left-radius:13px}
+#c3{bottom:0;right:0;background:#ff958c;border-top-left-radius:13px}
+#c4{bottom:0;left:0;background:#b8adff;border-top-right-radius:13px}
+.crop{position:absolute;width:19px;height:24px;border:solid #d2e7ee;border-width:2px 0 0 2px;z-index:3;pointer-events:none}
+#tl{top:2.5%;left:2.5%}#tr{top:2.5%;right:2.5%;transform:rotate(90deg)}
+#br{bottom:2.5%;right:2.5%;transform:rotate(180deg)}#bl{bottom:2.5%;left:2.5%;transform:rotate(270deg)}
+.edge{position:absolute;z-index:4;background:#bdd7df;pointer-events:none}
+.edge.v{left:426px;width:2px;height:21px}.edge.h{top:239px;height:2px;width:26px}
+header,.stats,.checks,.controls,.note{position:absolute;left:55px;right:55px;display:flex;align-items:center}
+header{top:35px;height:39px;justify-content:space-between}
+.brand{font-size:26px;font-weight:760;letter-spacing:-1px}.brand b{color:var(--aqua)}.brand small{font-size:17px;font-weight:500;letter-spacing:0;margin-left:12px;color:#c5dbea}
+.rates{display:flex;align-items:center;gap:4px;margin-left:auto;margin-right:20px}
+.rates button{font-size:16px;height:34px;width:64px;padding:0}.rates button:nth-child(2){width:82px}
+.rates span{font-size:16px;color:var(--fog);margin-right:6px}
+.stats{top:88px;height:91px;justify-content:space-between;border-top:1px solid #385366;padding-top:8px}
+.metric{display:flex;flex-direction:column;justify-content:space-between;height:76px}
+.metric span,.levels h2,.pulse .label{font-size:13px;font-weight:720;letter-spacing:.085em;text-transform:uppercase;color:var(--fog);margin:0}
+.metric b{font:650 30px/1.45 ui-monospace,'DejaVu Sans Mono',monospace;letter-spacing:-1px}
+#frame{font-size:52px;line-height:1.15;color:#fff;letter-spacing:-2px}
+.metric:first-child span{color:var(--aqua)}
+#phase,#timer{color:var(--gold)}
+#phase{min-width:102px}
+#track{position:absolute;inset:191px 0 auto;height:97px;background-color:#08121c;border-block:1px solid #34546b;overflow:hidden}
+#ticks{position:absolute;inset:0;background:repeating-linear-gradient(90deg,#33566b 0 1px,transparent 1px 5%),linear-gradient(180deg,#24415388,transparent 32%,transparent 68%,#24415388)}
+#ticks:before,#ticks:after{content:"";position:absolute;left:0;width:100%;height:10px;background:repeating-linear-gradient(90deg,#91b0c5 0 1px,transparent 1px 1%)}
+#ticks:after{bottom:0}
+#zero{position:absolute;left:426px;top:0;bottom:0;width:2px;background:#95c7d5}
+#zero:before{content:"";position:absolute;left:-15px;top:47px;width:32px;height:2px;background:#95c7d5}
+#bar{position:absolute;top:0;width:16px;height:100%;background:#fff;box-shadow:0 0 0 3px #30d9db,0 0 24px #00d9ff90;will-change:transform}
+#progress{position:absolute;bottom:0;height:4px;background:var(--gold);width:100%;transform-origin:left;transform:scaleX(0)}
+.checks{top:302px;height:70px;gap:12px}
+.levels{width:464px;margin-right:auto}
+#steps{display:flex;gap:0;margin-top:8px}
+#steps span{flex:1;text-align:center;padding:11px 0;font:650 13px ui-monospace,'DejaVu Sans Mono',monospace}
+.pulse{height:67px;width:126px;border-radius:9px;display:flex;flex-direction:column;justify-content:center;align-items:center;background:#152f40;border:1px solid #416073}
+.pulse b{font-size:22px;margin-top:4px;line-height:1.05;font-variant-numeric:tabular-nums}
+.pulse.lit{background:white;color:#071526}.pulse.lit .label{color:#223744}
+#sound.lit{background:var(--gold)}
+.controls{top:383px;gap:12px}
+.controls button{height:39px;flex:1}
+.controls button:last-child{flex:1.35}
+.note{top:429px;justify-content:space-between;color:#c0d7e5;font-size:14px}
+#status{max-width:580px;white-space:nowrap}
+#portrait{display:none}
+@media (orientation:portrait){#portrait{display:block;position:absolute;bottom:8%;text-align:center;left:5%;right:5%;font-size:15px;color:#d4e5ef}}
+</style>
+</head>
+<body>
+<main id="display" aria-label="WarpU host motion check">
+<div class="corner" id="c1">1</div><div class="corner" id="c2">2</div>
+<div class="corner" id="c3">3</div><div class="corner" id="c4">4</div>
+<div class="crop" id="tl"></div><div class="crop" id="tr"></div><div class="crop" id="br"></div><div class="crop" id="bl"></div>
+<div class="edge v" style="top:0"></div><div class="edge v" style="bottom:0"></div>
+<div class="edge h" style="left:0"></div><div class="edge h" style="right:0"></div>
+<header>
+<div class="brand">Warp<b>U</b><small>Motion check</small></div>
+<div class="rates" role="group" aria-label="Target frames per second">
+<span>Target FPS</span>
+<button data-rate="60" aria-pressed="true" title="Press 1">60</button>
+<button data-rate="59.94" aria-pressed="false" title="Press 2">59.94</button>
+<button data-rate="30" aria-pressed="false" title="Press 3">30</button>
+</div>
+<button id="full"><kbd>F</kbd><span>Fullscreen</span></button>
+</header>
+<section class="stats" aria-label="Host browser measurements">
+<div class="metric"><span>Source frame</span><b id="frame">000000</b></div>
+<div class="metric" title="Browser animation callbacks per second"><span>Browser Hz</span><b id="hz">—</b></div>
+<div class="metric" title="Distinct source slots drawn each second"><span>Drawn FPS</span><b id="fps">—</b></div>
+<div class="metric" title="Estimated missed source frame slots on this host"><span>Skipped</span><b id="gaps">0</b></div>
+<div class="metric"><span id="phase">Continuous</span><b id="timer">00:00</b></div>
+</section>
+<div id="track" aria-hidden="true"><div id="ticks"></div><div id="zero"></div><div id="bar"></div><div id="progress"></div></div>
+<section class="checks" aria-label="Levels, input and sound">
+<div class="levels"><h2>Grayscale · RGB 0–255</h2><div id="steps"></div></div>
+<div class="pulse" id="input"><span class="label">Input</span><b id="inputValue">Ready</b></div>
+<div class="pulse" id="sound"><span class="label">Stereo</span><b id="channel">Off</b></div>
+</section>
+<div class="controls">
+<button id="run" aria-pressed="false"><kbd>R</kbd><span>Run 75 s</span></button>
+<button id="audio" aria-pressed="false"><kbd>M</kbd><span>Start clicks</span></button>
+<button id="flash" title="Press Space or a gamepad button"><kbd>Space</kbd> / Gamepad flash</button>
+</div>
+<div class="note"><span id="status" role="status">Host only · 15 s warm-up + 60 s sample</span><span>2.5% / 5% crop</span></div>
+</main>
+<p id="portrait">Rotate to landscape for larger controls.</p>
+<script>
+'use strict';
+const q=selector=>document.querySelector(selector);
+const rates=Array.from(document.querySelectorAll('[data-rate]'));
+const screenBox=q('#display'),frame=q('#frame'),bar=q('#bar'),timer=q('#timer');
+const run=q('#run'),audio=q('#audio'),statusText=q('#status');
+const statusDefault='Host only · 15 s warm-up + 60 s sample';
+function fit(){
+  screenBox.style.transform='translate(-50%,-50%) scale('+Math.min(innerWidth/854,innerHeight/480)+')';
+}
+fit();
+window.addEventListener('resize',fit);
+for(const value of [0,8,16,24,32,64,96,128,160,192,224,235,244,255]){
+  const cell=document.createElement('span');
+  cell.style.backgroundColor='rgb('+[value,value,value].join(',')+')';
+  cell.style.color=value<120?'#fff':'#000';
+  cell.textContent=value;
+  q('#steps').append(cell);
+}
+
+// Source slot time, the 75 second trial and audio phase use independent
+// monotonic origins. Neither dropped callbacks nor a quiet audio device
+// may pause or extend the measurement.
+let rate=60,sourceStart=null,lastSlot=-1,trialStart=null,liveStart=null;
+let stage='',stats=null,lastMetrics=-Infinity;
+function formatTime(seconds){
+  return [Math.floor(seconds/60)%100,seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
+}
+function newWindow(start){
+  stats={start,callbacks:0,drawn:0,previous:-1,previousTime:null,maxGap:0};
+  lastMetrics=-Infinity;
+}
+function showStats(end){
+  const elapsed=(end-stats.start)/1000;
+  const enough=elapsed>=0.25;
+  q('#hz').textContent=enough?(stats.callbacks/elapsed).toFixed(1):'—';
+  q('#fps').textContent=enough?(stats.drawn/elapsed).toFixed(1):'—';
+  const lost=Math.max(0,Math.floor(elapsed*rate+1e-6)-stats.drawn);
+  q('#gaps').textContent=lost>99999?'99k+':lost;
+  q('#gaps').style.color=lost?'var(--gold)':'inherit';
+  lastMetrics=end;
+}
+function phase(name,start){
+  stage=name;
+  q('#phase').textContent=name;
+  newWindow(start);
+}
+function live(message){
+  trialStart=null; liveStart=null; stage='';
+  run.setAttribute('aria-pressed','false');
+  q('#run span').textContent='Run 75 s';
+  rates.forEach(b=>b.disabled=false);
+  q('#progress').style.transform='scaleX(0)';
+  statusText.textContent=message;
+}
+function setRate(button){
+  if(button.disabled)return;
+  rate=button.dataset.rate==='59.94'?60000/1001:Number(button.dataset.rate);
+  rates.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+  sourceStart=null; lastSlot=-1;
+  live(statusDefault);
+}
+rates.forEach(b=>b.addEventListener('click',()=>setRate(b)));
+run.addEventListener('click',()=>{
+  if(trialStart!==null){live('Run stopped · continuous host measurements');return}
+  trialStart=performance.now();
+  run.setAttribute('aria-pressed','true');
+  q('#run span').textContent='Stop run';
+  rates.forEach(b=>b.disabled=true);
+  statusText.textContent='Warming up · 60 s of host measurements will follow';
+  phase('Warm-up',trialStart);
+});
+function track(t,slot){
+  if(trialStart!==null){
+    const elapsed=t-trialStart;
+    if(elapsed>=15000 && stage==='Warm-up'){
+      phase('Sample',trialStart+15000);
+      statusText.textContent='Host browser cadence only · compare with WarpU logs';
+    }
+    if(elapsed>=75000){
+      const end=trialStart+75000;
+      showStats(end);
+      stats.maxGap=Math.max(stats.maxGap,end-(stats.previousTime??stats.start));
+      live('Host sample complete · longest callback gap '+stats.maxGap.toFixed(1)+' ms');
+      stage='Result';
+      q('#phase').textContent='Result';
+      q('#run span').textContent='Run again';
+      timer.textContent='01:00';
+      return;
+    }
+    q('#progress').style.transform='scaleX('+Math.max(0,elapsed/75000)+')';
+    timer.textContent=formatTime(Math.ceil(((stage==='Warm-up'?15000:75000)-Math.max(0,elapsed))/1000));
+  } else if(stage==='Result')return;
+  else {
+    if(liveStart===null){liveStart=t;phase('Continuous',t)}
+    timer.textContent=formatTime(Math.floor((t-liveStart)/1000));
+  }
+  if(t<stats.start)return;
+  // Measure [start, t) consistently with the final sample boundary.
+  if(t-lastMetrics>=250)showStats(t);
+  stats.callbacks++;
+  if(slot!==stats.previous){stats.previous=slot;stats.drawn++}
+  stats.maxGap=Math.max(stats.maxGap,t-(stats.previousTime??stats.start));
+  stats.previousTime=t;
+}
+
+// A flash marks the browser event. End-to-end latency requires a camera.
+let lastButtonTime=-Infinity,pressed=new Set();
+function flash(label){
+  lastButtonTime=performance.now();
+  q('#inputValue').textContent=label;
+  q('#input').classList.add('lit');
+}
+q('#flash').addEventListener('click',()=>flash('Tap'));
+function pollPads(){
+  if(!navigator.getGamepads)return;
+  const down=new Set();
+  try{
+    for(const device of navigator.getGamepads()){
+      if(!device || !device.connected)continue;
+      device.buttons.forEach((b,i)=>{
+        if(!b.pressed)return;
+        const id=device.index+'/'+i;
+        if(!pressed.has(id))flash('B'+i);
+        down.add(id);
+      });
+    }
+  }catch{ /* Keyboard and pointer remain available if the browser blocks pads. */ }
+  pressed=down;
+}
+
+let context=null,beatStart=null,lastBeat=-1,toneUntil=-Infinity,left=true;
+function stopAudio(){
+  const old=context;
+  context=null; beatStart=null; lastBeat=-1; toneUntil=-Infinity;
+  if(old)old.close().catch(()=>{});
+  audio.setAttribute('aria-pressed','false');
+  q('#audio span').textContent='Start clicks';
+  q('#channel').textContent='Off'; q('#sound').classList.remove('lit');
+}
+audio.addEventListener('click',async()=>{
+  if(context){stopAudio();return}
+  try{
+    const created=new AudioContext();
+    context=created;
+    await created.resume();
+    if(context!==created)return;
+    if(created.destination.maxChannelCount===1)throw Error('mono');
+    audio.setAttribute('aria-pressed','true');
+    q('#audio span').textContent='Stop clicks';
+    left=true;
+    beatStart=performance.now();
+  }catch{
+    stopAudio();
+    statusText.textContent='Audio unavailable · check stereo output and browser permissions';
+  }
+});
+function sync(t){
+  if(!context || beatStart===null || t<beatStart)return;
+  if(t>=toneUntil)q('#sound').classList.remove('lit');
+  const beat=Math.floor((t-beatStart)/1000);
+  if(beat===lastBeat || context.state!=='running')return;
+  lastBeat=beat;
+  // Trigger the visual and sound together. Output devices have their own delays.
+  const tone=context.createOscillator(),gain=context.createGain(),mix=context.createChannelMerger(2);
+  const now=context.currentTime;
+  tone.frequency.value=left?660:880;
+  gain.gain.setValueAtTime(0,now);
+  gain.gain.linearRampToValueAtTime(.055,now+.003);
+  gain.gain.linearRampToValueAtTime(0,now+.042);
+  tone.connect(gain);gain.connect(mix,0,left?0:1);mix.connect(context.destination);
+  tone.onended=()=>{tone.disconnect();gain.disconnect();mix.disconnect()};
+  tone.start(now);tone.stop(now+.046);
+  q('#channel').textContent=left?'Left':'Right';
+  q('#sound').classList.add('lit');
+  toneUntil=t+120;
+  left=!left;
+}
+async function toggleFull(){
+  try{
+    if(document.fullscreenElement)await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  }catch{statusText.textContent='Fullscreen unavailable · use the browser’s fullscreen command'}
+}
+q('#full').addEventListener('click',toggleFull);
+document.addEventListener('fullscreenchange',()=>{
+  q('#full span').textContent=document.fullscreenElement?'Exit full':'Fullscreen';fit();
+});
+window.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
+  if(e.repeat){if(e.code==='Space')e.preventDefault();return}
+  if(e.code==='Space'){e.preventDefault();flash('Space')}
+  else if(e.code==='KeyR')run.click();
+  else if(e.code==='KeyM')audio.click();
+  else if(e.code==='KeyF')toggleFull();
+  else if(/^Digit[123]$/.test(e.code))rates[Number(e.code.slice(-1))-1].click();
+});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){
+    stopAudio(); pressed.clear();
+    if(stage!=='Result')live('Tab was hidden · restart the timed run');
+  }
+});
+function tick(t){
+  if(!document.hidden){
+    if(sourceStart===null)sourceStart=t;
+    const slot=Math.round((t-sourceStart)*rate/1000);
+    if(slot!==lastSlot){
+      frame.textContent=String(slot%1000000).padStart(6,'0');
+      const p=slot/rate%3;
+      const x=(p<1.5?p:3-p)*830/1.5+4;
+      bar.style.transform='translateX('+x.toFixed(2)+'px)';
+      lastSlot=slot;
+    }
+    track(t,slot);
+    pollPads();
+    if(t-lastButtonTime>=140)q('#input').classList.remove('lit');
+    sync(t);
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
