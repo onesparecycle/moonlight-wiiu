@@ -139,6 +139,8 @@ static void notify(int error) {
   assert(!pthread_join(t, NULL));
 }
 
+static int mock_hbl;
+int wiiu_proc_uses_hbl_return(void) { return mock_hbl; }
 void wiiu_proc_init(void) { home = true; }
 void wiiu_proc_shutdown(void) {
   assert(home && !metrics && !streaming && !worker && !relay);
@@ -364,7 +366,8 @@ void SDL_QuitSubSystem(unsigned flags) {}
 void wiiu_setup_renderstate(void) { assert(test != GRAPHICS_FAIL); }
 void wiiu_stream_init(uint32_t w, uint32_t h) {}
 void wiiu_stream_fini(void) {}
-void wiiu_net_init(void) {}
+static bool saw_network_stage;
+void wiiu_net_init(void) { assert(saw_network_stage); }
 enum wiiu_link wiiu_link_check(void) {
   return test == NO_IP ? LINK_NO_IP : test == NO_SOCKET ? LINK_NO_SOCKET :
          test == LOCAL_ONLY ? LINK_LOCAL_ONLY : LINK_OK;
@@ -380,7 +383,9 @@ void Font_EndCanvas(void) {}
 void Font_Box(int x, int y, int w, int h, int r, uint32_t color) {}
 int Font_TextWidth(int size, const char *text) { return (int)strlen(text) * size / 2; }
 size_t Font_Fit(int size, int width, const char *text) { return strlen(text); }
-void Font_Label(int x, int y, int size, int width, uint32_t color, const char *text) {}
+void Font_Label(int x, int y, int size, int width, uint32_t color, const char *text) {
+  if (!strcmp(text, "Starting the Wii U network")) saw_network_stage = true;
+}
 
 #define DSU "dsu=true\ndsu_motion=true\n"
 static void run(enum scenario which, const char *script, const char *options, int end) {
@@ -402,6 +407,7 @@ static void run(enum scenario which, const char *script, const char *options, in
   remembered = 0;
   statuses = starts = draws = stops = opens = closes = paired = quits = 0;
   lists = launches = 0;
+  saw_network_stage = false;
   shutdown_done = false;
   test = which;
   steps = script;
@@ -464,6 +470,11 @@ int main(void) {
   assert(!searches && !statuses && is_error && strstr(message_buffer, "address"));
   run(NO_SOCKET, ".", "", STATE_DISCONNECTED);
   assert(!searches && !statuses && is_error && strstr(message_buffer, "Aroma"));
+  mock_hbl=1;
+  run(NO_SOCKET, ".", "", STATE_DISCONNECTED);
+  assert(!searches && !statuses && is_error && strstr(message_buffer, "Mii Maker"));
+  assert(!strstr(message_buffer, "Aroma"));
+  mock_hbl=0;
   run(LOCAL_ONLY, ".", "", STATE_DISCONNECTED);
   assert(!starts && !statuses && is_error && strstr(message_buffer, "169.254"));
   run(GRAPHICS_FAIL, "", "", STATE_INVALID);

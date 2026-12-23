@@ -23,6 +23,8 @@ static char *duplicate(const char *text) { return fail_alloc ? NULL : strdup(tex
 #include "ip_platform.h"
 static IpPlatformInput snapshot={.fresh=true};
 static IpNetwork mock_net;
+static int mock_hbl;
+int wiiu_proc_uses_hbl_return(void) { return mock_hbl; }
 IpPlatformInput ip_platform_input(void) { return snapshot; }
 bool ip_platform_local(IpNetwork *net) { *net=mock_net; return net->local[0]!=0; }
 #include "ip_view.c"
@@ -177,6 +179,13 @@ int main(int argc,char **argv) {
     state=STATE_CONNECTED; s.currentGame=123; KEY(X); shot("resume");
     assert(is_error && !apps && visible("Resume") && !visible("Apps"));
     KEY(A); assert(state==STATE_START_STREAM);
+    mock_hbl=1;
+    menu_startup("Starting the Wii U network");
+    assert(visible(VERSION_STRING "    /    Homebrew Launcher return"));
+    shot("boot-hbl");
+    mock_hbl=0;
+    menu_startup("Reading warpu.conf");
+    assert(visible(VERSION_STRING "    /    Wii U Menu return"));
     menu_status("Connecting",NULL,false);
     menu_status("Connection failed","Please check your host settings and try again.\r\nMake sure Sunshine is running and both devices share a network.",true);
     shot("wrapped");

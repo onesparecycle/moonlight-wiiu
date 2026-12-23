@@ -169,7 +169,7 @@ static void monitor(int cx, int cy, unsigned color)
     Font_Box(cx-10,cy+39,20,4,2,UI_WHITE);
 }
 
-void menu_status(const char *title, const char *detail, bool error)
+static void status_card(const char *title, const char *detail, bool error, const char *hint)
 {
     header("Connection");
     ui_face(ui_rect(62,137,1156,422),36,UI_NORMAL);
@@ -178,10 +178,23 @@ void menu_status(const char *title, const char *detail, bool error)
     paragraph(109,285,45,767,INK,title);
     Font_Box(105,393,1070,2,0,EDGE);
     paragraph(109,456,30,1062,error ? WARNING : MUTED,detail ? detail : "");
-    caption(error ? "Press HOME to exit. Restart after correcting the problem." :
-                    "Press B to cancel a pending host request.");
+    caption(hint);
     Font_Draw_TVDRC();
     dirty = true;
+}
+
+void menu_startup(const char *detail)
+{
+    status_card("Starting WarpU",detail,false,wiiu_proc_uses_hbl_return()
+                ? VERSION_STRING "    /    Homebrew Launcher return"
+                : VERSION_STRING "    /    Wii U Menu return");
+}
+
+void menu_status(const char *title, const char *detail, bool error)
+{
+    status_card(title,detail,error,error
+                ? "Press HOME to exit. Restart after correcting the problem."
+                : "Press B to cancel a pending host request.");
 }
 
 void menu_pair(const char *pin, const char *host)
@@ -1216,9 +1229,11 @@ static void open_help(PCONFIGURATION c,PSERVER_DATA server)
 
 static const HelpSteps *current_steps(PCONFIGURATION c)
 {
+    if (help.topic==H_START && wiiu_proc_uses_hbl_return()) return &help_start_hbl;
     if (help.topic==H_NET) {
         if (help.link==LINK_NO_IP) return &help_no_ip;
-        if (help.link==LINK_NO_SOCKET) return &help_socket;
+        if (help.link==LINK_NO_SOCKET)
+            return wiiu_proc_uses_hbl_return() ? &help_socket_hbl : &help_socket;
         if (help.link==LINK_LOCAL_ONLY) return &help_linklocal;
     }
     if (help.topic==H_HOST && help.origin!=COMPUTERS && c->address &&

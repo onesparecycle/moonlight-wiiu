@@ -19,8 +19,18 @@ static void help_flows(void)
     assert(page==HELP && help.topic==H_START && visible("Help") && visible("Wii U   192.168.10.42"));
     assert(link_checks==reads+1);
     shot("help-start");
+    assert(visible("Open WarpU (.wuhb) from the Wii U Menu"));
+    KEY(B);
+    mock_hbl=1;
+    KEY(STICK_R);
+    assert(visible("Open WarpU (.rpx) in Homebrew Launcher."));
+    shot("help-start-hbl");
+    KEY(B);
+    mock_hbl=0;
+    KEY(STICK_R);
+    assert(link_checks==reads+3);
     int draws=locks;
-    press(0); assert(locks==draws && link_checks==reads+1);
+    press(0); assert(locks==draws && link_checks==reads+3);
     for (int i=0;i<H_COUNT;++i) {
         assert((int)help.topic==i && visible(help_cards[i].name));
         KEY(DOWN);
@@ -57,6 +67,13 @@ static void help_flows(void)
     shot("help-offline");
     mock_link=LINK_NO_SOCKET;
     KEY(X); assert(visible("Socket unavailable")); shot("help-launch");
+    assert(visible("Exit WarpU and boot the Wii U into Aroma."));
+    mock_hbl=1;
+    KEY(X);
+    assert(visible("Try Homebrew Launcher via Mii Maker."));
+    assert(!visible("Exit WarpU and boot the Wii U into Aroma."));
+    shot("help-launch-hbl");
+    mock_hbl=0;
     mock_link=LINK_LOCAL_ONLY;
     mock_net=(IpNetwork){{169,254,12,8},{255,255,0,0}};
     tap_footer(VPAD_BUTTON_X); assert(visible("Link-local address"));

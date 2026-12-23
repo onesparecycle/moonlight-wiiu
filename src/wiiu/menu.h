@@ -3,6 +3,7 @@
 #include "../config.h"
 #include <client.h>
 
+void menu_startup(const char *detail);
 void menu_status(const char *title, const char *detail, bool error);
 void menu_pair(const char *pin, const char *host);
 void menu_update(PCONFIGURATION config, GS_CLIENT client, PSERVER_DATA server);

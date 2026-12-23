@@ -210,10 +210,12 @@ int main(int argc, char* argv[]) {
   }
   wiiu_setup_renderstate();
   SDL_InitSubSystem(SDL_INIT_AUDIO);
+  Font_Init();
+  // Distinguish an early network wait from a hang in the launcher or SD setup.
+  menu_startup("Starting the Wii U network");
   wiiu_net_init();
   wiiu_input_init();
-  Font_Init();
-  menu_status("Starting WarpU", "Reading warpu.conf", false);
+  menu_startup("Reading warpu.conf");
 
   static CONFIGURATION config;
   memset(&config, 0, sizeof config);
@@ -233,7 +235,7 @@ int main(int argc, char* argv[]) {
     else if (!client && gs_get_error(NULL) == GS_BAD_PAIRING_FILES)
       menu_status("Check pairing files", "Back up keys/ and restore the matching client.pem, key.pem and uniqueid.dat.", true);
     else
-      menu_status("Cannot initialize the client", "Exit, check the SD card lock switch and free space, then reopen WarpU from the Wii U Menu.", true);
+      menu_status("Cannot initialize the client", "Exit, check the SD card lock switch and free space, then reopen WarpU.", true);
   } else {
     state = STATE_DISCONNECTED;
     if (link != LINK_OK) {
@@ -242,7 +244,9 @@ int main(int argc, char* argv[]) {
       is_error = 1;
       snprintf(message_buffer, sizeof message_buffer, "%s",
                link == LINK_NO_IP ? "Network has no IP address. Check the cable or Wi-Fi. Press R3 for help." :
-               link == LINK_NO_SOCKET ? "Network unavailable. Open WarpU from the Wii U Menu in Aroma. R3 for help." :
+               link == LINK_NO_SOCKET ? (wiiu_proc_uses_hbl_return()
+                 ? "Network unavailable. Try Homebrew Launcher via Mii Maker. R3 for help."
+                 : "Network unavailable. Open WarpU from the Wii U Menu in Aroma. R3 for help.") :
                "Network address is 169.254.x.x. Check the router and retry. R3 for help.");
     } else if (config.address) {
       if (config_host_protocol(&config) == HOST_SUNSHINE) state = STATE_CONNECTING;

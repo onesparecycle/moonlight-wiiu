@@ -110,10 +110,22 @@ static const HelpSteps help_steps[H_COUNT]={
     }}
 };
 
+// These title IDs select the return path. They do not prove which loader
+// the user installed, or that it caused the local socket check to fail.
+static const HelpSteps help_start_hbl={"Your first stream",{
+    {"Open WarpU (.rpx) in Homebrew Launcher.","Use the same router for both devices."},
+    {"On your PC or Mac, run WarpU Setup.","Install Sunshine and keep it running."},
+    {"Choose Find PC, pick your computer","and press A. Enter the PIN in Sunshine."}
+}};
+static const HelpSteps help_socket_hbl={"Socket unavailable",{
+    {"WarpU could not open a local connection.","Press X to check again. If it fails, exit."},
+    {"Try Homebrew Launcher via Mii Maker.","If set up, select WarpU there (.rpx)."},
+    {"Still stuck? Test Internet in System Settings.","Reopen WarpU and check here with X."}
+}};
 static const HelpSteps help_no_ip={"No IP address",{
     {"Check the Ethernet cable and USB adapter","or connect the Wii U to your home Wi-Fi."},
     {"Press X to check again. If still offline, exit","and open System Settings, then Internet."},
-    {"Run a connection test. Return to the Wii U","Menu in Aroma and open the WarpU icon."}
+    {"Run a connection test. Reopen WarpU","and press X here to check again."}
 }};
 static const HelpSteps help_socket={"Socket unavailable",{
     {"WarpU could not open a local connection.","Exit WarpU and boot the Wii U into Aroma."},
