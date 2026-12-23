@@ -39,6 +39,7 @@ enum scenario {
   SAFE_BOOT, NO_IP, NO_SOCKET, LOCAL_ONLY, GRAPHICS_FAIL, CLIENT_FAIL, BUSY, PAIR_FAIL, PAIR_OK, STATUS_FAIL, MISSING,
   LAUNCH_FAIL, START_FAIL, INPUT_FAIL, EARLY_STOP, REMOTE_STOP, RELAY_FAIL,
   RELAY_BLOCKED, RELAY, VIEW, EXIT_ACTIVE, RECONNECT, STEAM_FAIL, STEAM_OK, STEAM_EXIT, HOST_AUDIO, BAD_PAIRING, QUICK_LEAVE, QUICK_END,
+  LIB_PLAY, LIB_RENAME, LIB_MISMATCH, LIB_BUSY, LIB_CANCEL, LIB_RESUME,
   SHELF_RETURN, SHELF_BACK, SHELF_RESUME, SHELF_BUSY, SHELF_RENAMED, SHELF_NEW_ID, SHELF_DUPLICATE,
   SHELF_LIST_FAIL, SHELF_STATUS_FAIL, SHELF_UNPAIRED, SHELF_DSU_FAIL, SHELF_LAUNCH_FAIL, SHELF_BLOCKED,
   LOCAL_RELAY, LOCAL_RENEW, LOCAL_CANCEL, LOCAL_PREEMPT, LOCAL_TIMEOUT, LOCAL_ERROR, LOCAL_EXIT,
@@ -187,6 +188,7 @@ uint32_t wiiu_input_buttons_triggered(void) {
   switch (*steps++) {
     case 'r': return 0;
     case 'b': return VPAD_BUTTON_B;
+    case 'G': return VPAD_BUTTON_STICK_L;
     case 'Z': return VPAD_BUTTON_ZR;
     case 'A': return VPAD_BUTTON_A;
     case 'B': return VPAD_BUTTON_B;
@@ -234,6 +236,11 @@ int gs_get_status(GS_CLIENT h, PSERVER_DATA s, const char *address, bool unsuppo
   statuses++;
   s->serverInfo.address = address;
   s->hostname = strdup("mock");
+  if (test>=LIB_PLAY && test<=LIB_RESUME) {
+    s->uuid=strdup(test==LIB_MISMATCH && statuses==2 ? "another" : "dashboard");
+    if (test==LIB_BUSY && statuses==2) s->currentGame=808;
+    if (test==LIB_RESUME && statuses==2) s->currentGame=17;
+  }
   s->mac = strdup("02:00:00:00:00:01");
   s->modes = calloc(1, sizeof(*s->modes));
   s->paired = test != BUSY && test != PAIR_OK && test != PAIR_FAIL;
@@ -248,11 +255,11 @@ int gs_get_status(GS_CLIENT h, PSERVER_DATA s, const char *address, bool unsuppo
   return test == STATUS_FAIL && statuses == 1 ? GS_IO_ERROR : GS_OK;
 }
 int gs_applist(GS_CLIENT h, const SERVER_DATA *s, PAPP_LIST *list) {
-  assert((!s->currentGame || shelf_test()) && s->paired);
+  assert((!s->currentGame || shelf_test() || test==LIB_RESUME) && s->paired);
   ++lists;
   if (test == SHELF_LIST_FAIL && lists == 2) return GS_IO_ERROR;
   *list = calloc(1, sizeof(**list));
-  (*list)->name = strdup(test == MISSING ? "Different" : "Desktop");
+  (*list)->name = strdup(test == MISSING || (test==LIB_RENAME && lists==1) ? "Different" : "Desktop");
   (*list)->id = 17;
   if (shelf_test()) {
     // Desktop comes first. The shelf must use the prefixed app's actual id.
@@ -276,7 +283,8 @@ int gs_start_app(GS_CLIENT h, PSERVER_DATA s, PSTREAM_CONFIGURATION c, int id,
       assert(s->currentGame == (test == SHELF_RESUME ? id : 0));
       assert(relay && !mask && !media_config.rumble);
     }
-  } else assert(id == (s->currentGame ? 42 : 17));
+  } else if (test==LIB_RESUME) assert(id==17 && s->currentGame==id);
+  else assert(id == (s->currentGame ? 42 : 17));
   assert(mask == (media_config.viewonly ? 0 : 7));
   if (test == LAUNCH_FAIL || test == SHELF_LAUNCH_FAIL) return GS_FAILED;
   s->currentGame = id;
@@ -585,6 +593,19 @@ int main(void) {
   run(BROWSE_OFF, "..", "auto_discover=false\n", STATE_DISCONNECTED);
   assert(!searches && !resolutions && !statuses);
   switch_sessions();
+  // Pin across launches, then replay an active and a stopped Sunshine game.
+  run(LIB_PLAY,"cXYBGAcsdt","autostream=false\nquitappafter=true\n",STATE_DISCONNECTED);
+  assert(starts==1 && launches==1 && lists==2 && !quits);
+  run(LIB_RENAME,"cGAcs","autostream=false\n",STATE_CONNECTED);
+  assert(is_error && !starts && !launches && lists==1);
+  run(LIB_MISMATCH,"cGAc","autostream=false\n",STATE_CONNECTED);
+  assert(is_error && !lists && !launches && !paired);
+  run(LIB_BUSY,"cGAcs","autostream=false\n",STATE_CONNECTED);
+  assert(is_error && !lists && !launches && !quits);
+  run(LIB_CANCEL,"cGB","autostream=false\n",STATE_CONNECTED);
+  assert(!lists && !launches && statuses==1);
+  run(LIB_RESUME,"cGAcsdt","autostream=false\n",STATE_DISCONNECTED);
+  assert(starts==1 && launches==1 && lists==1 && !quits);
   printf("%d sessions passed including Switch shelf, local lookup, DHCP changes, discovery handoff and cleanup\n", sessions);
 }
 

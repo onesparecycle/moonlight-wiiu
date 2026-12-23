@@ -123,6 +123,7 @@ static void tap_footer(uint32_t button) {
 #include "flows.h"
 #include "computers.h"
 #include "switch.h"
+#include "shelf_flows.h"
 #include "report_flows.h"
 #include "help_flows.h"
 
@@ -179,7 +180,7 @@ int main(int argc,char **argv) {
     }
     free(c.address); free(c.app); config_parse(0,NULL,&c);
     assert(c.dsu && c.dsu_motion && !c.viewonly);
-    settings(); applications(); hosts(); touch_flows(); artwork_flows(); switch_flows();
+    settings(); applications(); hosts(); touch_flows(); artwork_flows(); switch_flows(); shelf_flows();
     state=STATE_CONNECTED; s.currentGame=123; KEY(X); shot("resume");
     assert(is_error && !apps && visible("Resume") && !visible("Apps"));
     KEY(A); assert(state==STATE_START_STREAM);

@@ -34,6 +34,7 @@ sh tests/pair_history/run.sh
 sh tests/jobs/run.sh
 sh tests/jobs/http.sh
 sh tests/wake/run.sh
+sh tests/shelf/run.sh
 sh tests/quick/run.sh
 python3 tests/quick/routes.py
 python3 tools/check_donors.py

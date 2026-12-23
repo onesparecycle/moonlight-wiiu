@@ -20,6 +20,7 @@
 #include "connection.h"
 #include "wiiu/wiiu.h"
 #include "wiiu/menu.h"
+#include "wiiu/shelf_api.h"
 #include "wiiu/jobs.h"
 #include "wiiu/quick.h"
 #include "wiiu/wake.h"
@@ -129,13 +130,14 @@ static int connect_stream(void *data) {
 }
 
 static int stream(GS_CLIENT client, PSERVER_DATA server, PCONFIGURATION config,
-                  int selected_id, bool relay) {
+                  int selected_id, bool relay, int *started_id) {
   int appId = selected_id ? selected_id : get_app_id(client, server, config->app);
   if (appId < 0) {
     snprintf(message_buffer, sizeof(message_buffer), "App unavailable. Press X to choose an app.");
     return -1;
   }
 
+  *started_id = appId;
   int gamepads = (config->viewonly || relay) ? 0 : wiiu_input_num_controllers();
   int mask = (1 << gamepads) - 1;
   config->stream.supportedVideoFormats = VIDEO_FORMAT_H264;
@@ -196,6 +198,7 @@ static void stop_session(void) {
   wiiu_stop_dsu();
   LiStopConnection();
   metrics_stop();
+  shelf_flush();
   wiiu_proc_set_home_enabled(1);
 }
 
@@ -261,7 +264,7 @@ int main(int argc, char* argv[]) {
   // gs_get_status retains this pointer. The saved name survives a DHCP change.
   char endpoint[256] = {0};
   bool active = false, using_steam = false;
-  bool local_stop_allowed = false, switch_active = false;
+  bool local_stop_allowed = false, keep_host_game = false;
   bool auto_pending = link == LINK_OK && autostream && config.address && !config.warnings && config_host_protocol(&config) == HOST_SUNSHINE;
   while (!job_exiting() && wiiu_proc_running()) {
     job_reset();
@@ -314,6 +317,7 @@ int main(int argc, char* argv[]) {
             is_error = !cancel;
             snprintf(message_buffer, sizeof message_buffer, "%s", cancel ? "Lookup canceled." :
                      "No local answer. Press Up to find computers or Y to enter the IP address.");
+            shelf_connect_result(&config,&server,cancel);
             break;
           }
           int best = 0;
@@ -332,6 +336,7 @@ int main(int argc, char* argv[]) {
           if (server.mac) wake_remember(config.address, server.mac);
           state = auto_pending && server.paired ? STATE_START_STREAM : STATE_CONNECTED;
         }
+        shelf_connect_result(&config,&server,job_cancelled());
         // Never start automatically after a failed attempt or an intentional stop.
         auto_pending = false;
         break;
@@ -358,8 +363,17 @@ int main(int argc, char* argv[]) {
       case STATE_START_STREAM: {
         SwitchLaunch game = {0};
         bool shelf = menu_take_switch(&game);
-        if (!server.paired) { state = STATE_PAIRING; break; }
-        if (shelf) {
+        ShelfGame picked = {0};
+        bool from_games = shelf_take(&picked);
+        if (from_games) {
+          menu_status("Checking game",config.address,false);
+          if (!shelf_verify(client,&server,&config,&picked)) break;
+          game.id=picked.id;
+          strcpy(game.name,picked.name);
+          game.motion=picked.motion;
+          shelf=picked.is_switch;
+        } else if (!server.paired) { state = STATE_PAIRING; break; }
+        else if (shelf) {
           menu_status("Checking Switch game", config.address, false);
           if (!confirm_switch(client, &server, endpoint, config.unsupported, &game)) break;
         }
@@ -404,9 +418,13 @@ int main(int argc, char* argv[]) {
           break;
         }
         quick_reset(false, config.overlay != 0);
-        int rc = stream(client, &server, &config, game.id, relay);
+        // Generic Resume has no trustworthy app title. Never record the
+        // profile's default title against a different, already active app.
+        const char *played_title=game.id ? game.name : server.currentGame ? NULL : config.app;
+        int started_id=0;
+        int rc = stream(client, &server, &config, game.id, relay, &started_id);
         if (!rc) {
-          switch_active = shelf;
+          keep_host_game = shelf || from_games;
           active = true;
           local_stop_allowed = false;
           wiiu_proc_set_home_enabled(0);
@@ -423,6 +441,7 @@ int main(int argc, char* argv[]) {
             is_error = 1;
           } else {
             local_stop_allowed = true;
+            shelf_note_stream(&config,&server,started_id,played_title,shelf,motion);
           }
         } else {
           wiiu_stop_dsu();
@@ -445,7 +464,7 @@ int main(int argc, char* argv[]) {
           stop_session();
           active = false;
           int request = quick_stop();
-          bool quit = request == QUICK_QUIT || (request == QUICK_CONTINUE && !switch_active && config.quitappafter);
+          bool quit = request == QUICK_QUIT || (request == QUICK_CONTINUE && !keep_host_game && config.quitappafter);
           if (local_stop_allowed && quit && !connection_poll_termination() &&
               gs_quit_app(client, &server) != GS_OK) {
             is_error = 1;

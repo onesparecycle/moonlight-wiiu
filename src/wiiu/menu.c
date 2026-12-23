@@ -28,7 +28,7 @@
 #define WARNING UI_WARNING
 #define EDGE UI_EDGE
 
-static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, SWITCH_GAMES, SWITCH_SETUP, COMPUTERS, ABOUT, CREDITS, REPORT, HELP, PAD_TEST, RECOVERY, DOCTOR } page;
+static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, GAME_SHELF, SWITCH_GAMES, SWITCH_SETUP, COMPUTERS, ABOUT, CREDITS, REPORT, HELP, PAD_TEST, RECOVERY, DOCTOR } page;
 static Bonjour browser;
 static PcList computers;
 static bool refresh, searched, adding_host;
@@ -427,7 +427,10 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
     ui_action(ui_rect(62,17,195,54),UI_NORMAL,23,"Left","Report");
     ui_action(ui_rect(1008,17,210,54),UI_NORMAL,23,"Down","About");
     ui_face(ui_rect(62,117,1156,257),27,UI_NORMAL);
-    if (host) ui_action(ui_rect(868,177,308,77),UI_NORMAL,27,"Up","Computers");
+    if (host) {
+        ui_action(ui_rect(868,129,308,55),UI_NORMAL,25,"L3","Games");
+        ui_action(ui_rect(868,195,308,59),UI_NORMAL,25,"Up","Computers");
+    }
     else monitor(1029,211,0x4C8FAB);
     Font_Box(106,159,18,18,9,paired ? 0x37B18B : tint);
     char description[320];
@@ -847,6 +850,10 @@ void menu_close(void)
     dirty = true;
 }
 
+static const char *shelf_pin_hint;
+static bool shelf_pinned(const CONFIGURATION *c,const SERVER_DATA *s,PAPP_LIST app);
+static PAPP_LIST selected_app(void);
+
 static void open_apps(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
 {
     menu_status("Fetching apps", c->address, false);
@@ -859,9 +866,10 @@ static void open_apps(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
     for (PAPP_LIST p = apps; p; p = p->next, app_count++)
         if (p->name && strcmp(p->name, c->app) == 0) app_index = app_count;
     page = APPS;
+    shelf_pin_hint=NULL;
 }
 
-static void draw_apps(PCONFIGURATION c)
+static void draw_apps(PCONFIGURATION c,PSERVER_DATA server)
 {
     char title[80];
     snprintf(title, sizeof(title), "App %d of %d", app_index+1, app_count);
@@ -898,16 +906,20 @@ static void draw_apps(PCONFIGURATION c)
             strncat(short_name, "...", sizeof(short_name)-strlen(short_name)-1);
         }
         label(x+120, y+62, 25, 235, active ? TAG : INK, "%s", short_name);
-        if (current) label(x+120, y+102, 22, 235, TAG, "Selected");
+        bool pin=shelf_pinned(c,server,p);
+        if (current || pin)
+            label(x+120,y+102,22,235,TAG,"%s",current && pin ? "Selected / Pinned" : current ? "Selected" : "Pinned");
         if (active) {
             const char *help = current ? "Already selected. Return home and press A to start streaming." :
                                          "Select an app, then press A on the home screen to stream it.";
             if (Font_TextWidth(25, name) > 235) help = name;
+            if (shelf_pin_hint) help=shelf_pin_hint;
             paragraph(65, 558, 26, 1150, MUTED, help);
         }
     }
     const struct key_hint keys[] = {
-        {"D-pad", "Browse"}, {"L/R", "Page"}, {"A", "Select"}, {"B", "Back"}
+        {"D-pad", "Browse"}, {"L/R", "Page"},
+        {"Y",shelf_pinned(c,server,selected_app()) ? "Unpin" : "Pin"}, {"A", "Select"}, {"B", "Back"}
     };
     footer(keys, COUNT(keys));
 }
@@ -1060,9 +1072,13 @@ static void switch_input(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server
     } else move_app(buttons);
 }
 
-static void apps_input(PCONFIGURATION c, uint32_t buttons)
+#include "shelf_view.h"
+
+static void apps_input(PCONFIGURATION c, PSERVER_DATA server, uint32_t buttons)
 {
+    shelf_pin_hint=NULL;
     if (buttons & VPAD_BUTTON_B) menu_close();
+    else if (buttons & VPAD_BUTTON_Y) shelf_pin_app(c,server,selected_app());
     else if (!(buttons & VPAD_BUTTON_A)) move_app(buttons);
     else {
         PAPP_LIST p = selected_app();
@@ -1472,7 +1488,8 @@ static void computers_input(PCONFIGURATION c,uint32_t buttons)
 static void home_input(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server, uint32_t buttons)
 {
     bool online = state == STATE_CONNECTED;
-    if (buttons & VPAD_BUTTON_UP) menu_open_hosts(c);
+    if ((buttons & VPAD_BUTTON_STICK_L) && c->address && *c->address) shelf_open();
+    else if (buttons & VPAD_BUTTON_UP) menu_open_hosts(c);
     else if (buttons & VPAD_BUTTON_DOWN) page=ABOUT;
     else if (buttons & VPAD_BUTTON_LEFT) {
         report_view=report_ready() ? SUMMARY_VIEW : TEST_HELP;
@@ -1555,7 +1572,8 @@ static uint32_t touch_input(PCONFIGURATION c, PSERVER_DATA server, int x, int y)
     } else if (page == HOME) {
         if (inside(x,y,62,17,195,54)) return VPAD_BUTTON_LEFT;
         if (inside(x,y,1008,17,210,54)) return VPAD_BUTTON_DOWN;
-        if (c->address && *c->address && inside(x,y,868,177,308,77)) return VPAD_BUTTON_UP;
+        if (c->address && *c->address && inside(x,y,868,129,308,55)) return VPAD_BUTTON_STICK_L;
+        if (c->address && *c->address && inside(x,y,868,195,308,59)) return VPAD_BUTTON_UP;
         if (inside(x,y,96,279,276,65)) return VPAD_BUTTON_A;
         if (c->address && *c->address && inside(x,y,926,295,208,55)) return VPAD_BUTTON_ZL;
         if (state==STATE_CONNECTED && server->paired) {
@@ -1585,7 +1603,10 @@ static uint32_t touch_input(PCONFIGURATION c, PSERVER_DATA server, int x, int y)
             if (next<app_count) { app_index=next; dirty=true; }
             break;
         }
+    } else if (page == GAME_SHELF) {
+        shelf_tap(x,y);
     } else if (page == APPS) {
+        shelf_pin_hint=NULL;
         for (int i=0; i<6; ++i) if (inside(x,y,62+(i%3)*388,116+(i/3)*194,372,178)) {
             int next=(app_index/6)*6+i;
             if (next<app_count) { app_index=next; dirty=true; }
@@ -1629,12 +1650,14 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
                 case KEYBOARD: keyboard_input(c, buttons); break;
                 case SWITCH_GAMES:
                 case SWITCH_SETUP: switch_input(c,client,server,buttons); break;
-                case APPS: apps_input(c, buttons); break;
+                case APPS: apps_input(c, server, buttons); break;
+                case GAME_SHELF: shelf_input(c,buttons); break;
                 case OPTIONS: options_input(c, buttons); break;
                 case ADDRESS: break; // Address consumes held stick and touch samples above.
             }
         }
     }
+    shelf_poll();
     if (state != STATE_DISCONNECTED && state != STATE_CONNECTED) return;
     // Dispatch to the last rendered rows before accepting network updates.
     if (page == COMPUTERS) poll_computers(c);
@@ -1657,7 +1680,8 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
             case KEYBOARD: draw_keyboard(); break;
             case SWITCH_GAMES:
             case SWITCH_SETUP: draw_switch(c,server); break;
-            case APPS: draw_apps(c); break;
+            case APPS: draw_apps(c,server); break;
+            case GAME_SHELF: shelf_draw(c,server); break;
             case OPTIONS: draw_options(); break;
         }
         dirty = false;
