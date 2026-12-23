@@ -10,13 +10,15 @@
 #define NET_MEMORY_SIZE 0x300000
 
 static OSThread memoryThread;
+static void *socketMemory;
 
 static int wiiu_net_memory_thread(int argc, const char **argv)
 {
   // This provides a bunch of memory to the net stack,
   // which we can use for buffering the videostream socket
-  void* mem = memalign(0x40, NET_MEMORY_SIZE);
-  int rc = somemopt(SOMEMOPT_REQUEST_INIT, mem, NET_MEMORY_SIZE, SOMEMOPT_FLAGS_NONE);
+  int rc = somemopt(SOMEMOPT_REQUEST_INIT, socketMemory, NET_MEMORY_SIZE, SOMEMOPT_FLAGS_NONE);
+  if (rc < 0)
+    somemopt(SOMEMOPT_REQUEST_CANCEL_WAIT, NULL, 0, SOMEMOPT_FLAGS_NONE);
   printf("SOMEMOPT_REQUEST_INIT: %d\n", rc);
 
   return 0;
@@ -35,6 +37,12 @@ void wiiu_net_init(void)
     return;
   }
 
+  // Never wait on initialization when the worker would have no buffer.
+  socketMemory = memalign(0x40, NET_MEMORY_SIZE);
+  if (!socketMemory) {
+    free(stack);
+    return;
+  }
   if (!OSCreateThread(&memoryThread,
                       wiiu_net_memory_thread,
                       0, NULL,
@@ -42,6 +50,7 @@ void wiiu_net_init(void)
                       0x10,
                       OS_THREAD_ATTRIB_AFFINITY_ANY | OS_THREAD_ATTRIB_DETACHED))
   {
+    free(socketMemory);
     free(stack);
     return;
   }

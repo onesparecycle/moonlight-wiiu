@@ -47,6 +47,7 @@ _Atomic int state = STATE_INVALID;
 int is_error;
 char message_buffer[1024];
 int autostream;
+int wiiu_audio_ax, wiiu_display_age_ms;
 extern int disable_gamepad, swap_buttons;
 extern mouse_modes mouse_mode;
 
@@ -225,16 +226,25 @@ int main(int argc, char* argv[]) {
   if (config.key_dir[0] && !client && gs_get_error(NULL) == GS_BAD_CONF && gs_conf_init(config.key_dir) == GS_OK)
     client = gs_new(config.key_dir);
 
+  enum wiiu_link link = wiiu_link_check();
   if (!client || !config.app) {
     if (!config.key_dir[0])
       menu_status("Migration incomplete", "Back up the SD card. Check the original pairing files and docs/migration.md.", true);
     else if (!client && gs_get_error(NULL) == GS_BAD_PAIRING_FILES)
       menu_status("Check pairing files", "Back up keys/ and restore the matching client.pem, key.pem and uniqueid.dat.", true);
     else
-      menu_status("Cannot initialize the client", "Check the SD card's free space and write protection.", true);
+      menu_status("Cannot initialize the client", "Exit, check the SD card lock switch and free space, then reopen WarpU from the Wii U Menu.", true);
   } else {
     state = STATE_DISCONNECTED;
-    if (config.address) {
+    if (link != LINK_OK) {
+      // Keep local setup and help usable. A later manual retry can succeed
+      // after DHCP, even when the automatic launch was skipped.
+      is_error = 1;
+      snprintf(message_buffer, sizeof message_buffer, "%s",
+               link == LINK_NO_IP ? "Network has no IP address. Check the cable or Wi-Fi. Press R3 for help." :
+               link == LINK_NO_SOCKET ? "Network unavailable. Open WarpU from the Wii U Menu in Aroma. R3 for help." :
+               "Network address is 169.254.x.x. Check the router and retry. R3 for help.");
+    } else if (config.address) {
       if (config_host_protocol(&config) == HOST_SUNSHINE) state = STATE_CONNECTING;
       else if (autostream && !config.warnings) state = STATE_START_STEAM;
     } else if (config.auto_discover) menu_open_hosts(&config);
@@ -246,7 +256,7 @@ int main(int argc, char* argv[]) {
   char endpoint[256] = {0};
   bool active = false, using_steam = false;
   bool local_stop_allowed = false, switch_active = false;
-  bool auto_pending = autostream && config.address && !config.warnings && config_host_protocol(&config) == HOST_SUNSHINE;
+  bool auto_pending = link == LINK_OK && autostream && config.address && !config.warnings && config_host_protocol(&config) == HOST_SUNSHINE;
   while (!job_exiting() && wiiu_proc_running()) {
     job_reset();
     if ((active || using_steam) && quick_stop() != QUICK_CONTINUE)
@@ -308,7 +318,7 @@ int main(int argc, char* argv[]) {
         menu_status("Connecting", config.address, false);
         int rc = gs_get_status(client, &server, endpoint, config.unsupported);
         if (rc != GS_OK) {
-          snprintf(message_buffer, sizeof(message_buffer), "Connection failed (%d). Check the address and Sunshine.", rc);
+          snprintf(message_buffer, sizeof(message_buffer), "Connection failed (%d). Check Sunshine and the host address. R3 for help.", rc);
           is_error = 1;
           state = STATE_DISCONNECTED;
         } else {
@@ -326,6 +336,8 @@ int main(int argc, char* argv[]) {
         state = server.currentGame ? STATE_DISCONNECTED : STATE_CONNECTED;
         break;
       case STATE_START_STEAM:
+        wiiu_audio_ax = config.audio_ax;
+        wiiu_display_age_ms = config.display_age_ms;
         wiiu_backlog_ms = 0;
         wiiu_adaptive_poll = config.adaptive_poll;
         clear_server(&server);
@@ -350,6 +362,8 @@ int main(int argc, char* argv[]) {
         bool motion = shelf ? game.motion : relay && config.dsu_motion;
         // Suppress every Moonlight input path in relay mode, including
         // mouse/touch and external controllers. Local exit stays available.
+        wiiu_audio_ax = config.audio_ax;
+        wiiu_display_age_ms = config.display_age_ms;
         wiiu_media_options(config.input_poll_ms, config.audio_samples, config.audio_queue_ms,
                            config.gamepad_only, config.latest_frame, config.viewonly || relay,
                            config.rumble && !config.viewonly && !relay && !disable_gamepad);
@@ -399,7 +413,7 @@ int main(int argc, char* argv[]) {
           int expected = STATE_START_STREAM;
           if (!atomic_compare_exchange_strong(&state, &expected, STATE_STREAMING) &&
               expected == STATE_STOP_STREAM) {
-            snprintf(message_buffer, sizeof(message_buffer), "Controller input could not start.");
+            snprintf(message_buffer, sizeof(message_buffer), "Controller input could not start on Wii U. Reopen WarpU. R3 for help.");
             is_error = 1;
           } else {
             local_stop_allowed = true;

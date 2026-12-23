@@ -4,7 +4,7 @@
 #define _GNU_SOURCE
 #endif
 
-#define VERSION_STRING "RC3.4"
+#define VERSION_STRING "RC3.5"
 
 enum {
   STATE_INVALID,
@@ -43,6 +43,7 @@ typedef struct {
 } wiiu_media_config_t;
 
 extern wiiu_media_config_t media_config;
+extern int wiiu_audio_ax, wiiu_display_age_ms;
 void wiiu_media_options(unsigned input_poll_ms, unsigned audio_samples,
                         unsigned audio_queue_ms, bool gamepad_only, bool latest_frame,
                         bool viewonly, bool rumble);
@@ -92,5 +93,7 @@ void wiiu_proc_stop_running(void);
 void wiiu_proc_set_home_enabled(int enabled);
 
 // net
+enum wiiu_link { LINK_OK, LINK_NO_IP, LINK_NO_SOCKET, LINK_LOCAL_ONLY };
+enum wiiu_link wiiu_link_check(void);
 void wiiu_net_init(void);
 void wiiu_net_shutdown(void);

@@ -35,7 +35,7 @@ DECODER_RENDERER_CALLBACKS decoder_callbacks_wiiu;
 struct GS_CLIENT_T { int timeout; } client;
 
 enum scenario {
-  GRAPHICS_FAIL, CLIENT_FAIL, BUSY, PAIR_FAIL, PAIR_OK, STATUS_FAIL, MISSING,
+  NO_IP, NO_SOCKET, LOCAL_ONLY, GRAPHICS_FAIL, CLIENT_FAIL, BUSY, PAIR_FAIL, PAIR_OK, STATUS_FAIL, MISSING,
   LAUNCH_FAIL, START_FAIL, INPUT_FAIL, EARLY_STOP, REMOTE_STOP, RELAY_FAIL,
   RELAY_BLOCKED, RELAY, VIEW, EXIT_ACTIVE, RECONNECT, STEAM_FAIL, STEAM_OK, STEAM_EXIT, HOST_AUDIO, BAD_PAIRING, QUICK_LEAVE, QUICK_END,
   SHELF_RETURN, SHELF_BACK, SHELF_RESUME, SHELF_BUSY, SHELF_RENAMED, SHELF_NEW_ID, SHELF_DUPLICATE,
@@ -365,6 +365,10 @@ void wiiu_setup_renderstate(void) { assert(test != GRAPHICS_FAIL); }
 void wiiu_stream_init(uint32_t w, uint32_t h) {}
 void wiiu_stream_fini(void) {}
 void wiiu_net_init(void) {}
+enum wiiu_link wiiu_link_check(void) {
+  return test == NO_IP ? LINK_NO_IP : test == NO_SOCKET ? LINK_NO_SOCKET :
+         test == LOCAL_ONLY ? LINK_LOCAL_ONLY : LINK_OK;
+}
 void wiiu_net_shutdown(void) { assert(!active_search); }
 void wiiu_input_init(void) {}
 void wiiu_rumble(unsigned short n, unsigned short low, unsigned short high) {}
@@ -456,6 +460,12 @@ static void switch_sessions(void) {
 
 int main(void) {
   owner = pthread_self();
+  run(NO_IP, ".", NULL, STATE_DISCONNECTED);
+  assert(!searches && !statuses && is_error && strstr(message_buffer, "address"));
+  run(NO_SOCKET, ".", "", STATE_DISCONNECTED);
+  assert(!searches && !statuses && is_error && strstr(message_buffer, "Aroma"));
+  run(LOCAL_ONLY, ".", "", STATE_DISCONNECTED);
+  assert(!starts && !statuses && is_error && strstr(message_buffer, "169.254"));
   run(GRAPHICS_FAIL, "", "", STATE_INVALID);
   run(CLIENT_FAIL, "i", "", STATE_INVALID);
   run(BAD_PAIRING, "i", "", STATE_INVALID);

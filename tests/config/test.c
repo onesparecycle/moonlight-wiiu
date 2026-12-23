@@ -159,6 +159,7 @@ int main(int argc, char **argv) {
   CONFIGURATION c;
   assert(argc==2);
   config_parse(0,NULL,&c);
+  assert(!c.audio_ax && !c.display_age_ms);
   assert(!c.address && c.app && !c.warnings && c.logs==2 && !c.dsu && !c.dsu_motion);
   assert(mouse_mode==MOUSE_MODE_RELATIVE && pointer_slop==0);
   assert(config_file_parse(argv[1], &c));
@@ -174,6 +175,7 @@ int main(int argc, char **argv) {
         "dsu=on\ndsu_motion=1\nviewonly=on\nviewonly=no\nrumble=YeS\ncolor_range=Full\nmouse_mode=absolute\n"
         "absolute_positioning=false\nmouse_mode=touchscreen\nabsolute_positioning=TrUe\n"
         "absolute_positioning=broken\nmouse_mode=broken\npointer_slop=24\npointer_slop=-1\npointer_slop=25\npointer_slop=6x\n"
+        "display_age_ms=25\naudio_ax=true\n"
         "latest_frame=1\nswap_buttons=true\nremote=no\nfps=61\n",fp);
   for(int i=0;i<2000;++i) fputc('x',fp);
   fputs("\ngamepad_only=true",fp);
@@ -191,6 +193,7 @@ int main(int argc, char **argv) {
   clear(&c);
   config_parse(0,NULL,&c);
   assert(!c.warnings && c.host_index==0 && c.video_buffer_kib==1024 && !strcmp(c.address,"192.168.1.11") && c.host_count==2);
+  assert(c.audio_ax && c.display_age_ms == 25);
   assert(!strcmp(c.app,"Test #1 = \"A\"") && swap_buttons && c.rumble && c.latest_frame);
   assert(mouse_mode==MOUSE_MODE_ABSOLUTE && pointer_slop==24);
   assert(config_save_ui(&c));
@@ -225,6 +228,11 @@ int main(int argc, char **argv) {
   assert(c.warnings==8 && c.host_count==3 && !strcmp(c.address, "10.12.0.1"));
   clear(&c);
   profiles();
+  write_config("[general]\naudio_ax=off\ndisplay_age_ms=11\n[host.one]\naddress=desk.local\naudio_ax=yes\ndisplay_age_ms=8\n[host.two]\naddress=other.local\ndisplay_age_ms=251\naudio_ax=unknown\n");
+  config_parse(0,NULL,&c);
+  assert(c.warnings==2 && c.audio_ax && c.display_age_ms==8);
+  assert(config_select_host(&c,1) && !c.audio_ax && c.display_age_ms==11);
+  clear(&c);
   discovered_profiles();
   puts("Config round trip, validation, host profiles, presets and recovery passed.");
 }
