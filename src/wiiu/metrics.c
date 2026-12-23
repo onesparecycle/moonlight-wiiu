@@ -58,6 +58,10 @@ static struct {
   bool steam;
   uint32_t total_lost;
   TrialMeter trial;
+  struct {
+    uint64_t sum[2][3]; // [video/audio][whole trial, first 10s, last 10s]
+    uint32_t count[2][3], stale;
+  } av;
   atomic_int progress;
   bool restarted;
   unsigned pending;
@@ -146,9 +150,9 @@ void metrics_drop(uint32_t count)
   record((Sample){.kind = DROP, .status = (int)count});
 }
 
-void metrics_present(uint32_t frame_number, uint64_t begin, uint64_t ready)
+void metrics_present(uint32_t frame_number, uint64_t begin, uint64_t ready, uint32_t held_us, unsigned stale)
 {
-  record((Sample){.kind = PRESENT, .frame = frame_number,
+  record((Sample){.kind = PRESENT, .frame = frame_number, .queue = held_us, .depth = stale,
                   .wait = ready - begin, .render = metrics_us() - ready});
 }
 
@@ -287,6 +291,19 @@ static void consume(Logs *log, Window *w, const Sample *s, uint64_t playback_end
   TrialMeter *m=&session.trial;
   bool playing = s->us < playback_end;
   if (playing && trial_inside(m,s->us)) {
+    if (s->kind==AUDIO || s->kind==PRESENT) {
+      int audio=s->kind==AUDIO;
+      uint64_t offset=s->us-m->start_us;
+      uint64_t value=audio ? (uint64_t)s->queue*1000 : s->queue;
+      int edge=offset<10000000 ? 1 : offset>=TRIAL_US-10000000 ? 2 : 0;
+      session.av.sum[audio][0]+=value;
+      ++session.av.count[audio][0];
+      if (edge) {
+        session.av.sum[audio][edge]+=value;
+        ++session.av.count[audio][edge];
+      }
+      if (!audio) session.av.stale+=s->depth;
+    }
     if (s->kind==DECODE && (s->status==1 || s->status==2)) ++m->result.errors;
     if (s->kind==DROP) m->result.drops+=(uint32_t)s->status;
     if (s->kind==AUDIO && s->status) ++m->result.trims;
@@ -295,6 +312,7 @@ static void consume(Logs *log, Window *w, const Sample *s, uint64_t playback_end
     case RESTART:
       if (!playing) break;
       trial_reset(m);
+      memset(&session.av,0,sizeof session.av);
       session.restarted=true;
       event(log,s->us,"meter_reset",1);
       break;
@@ -358,6 +376,18 @@ static void finish_trial(Logs *log, uint64_t now)
   r.width=last_trial.width; r.height=last_trial.height;
   r.fps=last_trial.fps; r.bitrate=last_trial.bitrate;
   last_trial=r;
+  // Keep the RC3.4 trial trailer intact. Missing queues stay unknown.
+  static const char *names[2][3]={
+    {"av_video_mean_us","av_video_first_us","av_video_last_us"},
+    {"av_audio_mean_us","av_audio_first_us","av_audio_last_us"}
+  };
+  if (r.duration_us) event(log,now,"av_stale",session.av.stale);
+  for (int i=0;i<2;++i) for (int j=0;j<3;++j) {
+    uint32_t count=session.av.count[i][j];
+    if (!count || (j && r.duration_us!=TRIAL_US)) continue;
+    uint64_t value=session.av.sum[i][j]/count;
+    if (value<=INT32_MAX) event(log,now,names[i][j],(int)value);
+  }
   event(log,now,"trial_version",1);
 #define RESULT(name) event(log,now,"trial_" #name,(int)r.name)
   RESULT(duration_us); RESULT(frames);

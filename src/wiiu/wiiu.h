@@ -59,6 +59,7 @@ typedef struct {
   GX2Texture yTex;
   GX2Texture uvTex;
   uint32_t frame_number;
+  uint64_t queued_us; // Publication time after decode, protected by queueMutex.
   bool in_use;  // Protected by the frame queue mutex.
 } yuv_texture_t;
 

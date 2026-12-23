@@ -55,11 +55,13 @@ static yuv_texture_t* queued[NUM_BUFFERS];
 static unsigned readyCount;
 static unsigned nextTexture;
 static unsigned tvClears;
+static uint64_t last_video;
 
 void wiiu_reset_frames(void)
 {
   // Called before the first decode of each session, when there are no users.
   readyCount = nextTexture = 0;
+  last_video = 0;
   tvClears = media_config.gamepad_only ? 3 : 0;
   OSResetEvent(&frameReady);
 }
@@ -172,6 +174,7 @@ void wiiu_queue_frame(yuv_texture_t* tex)
     take_oldest()->in_use = false;
     ++dropped;
   }
+  tex->queued_us = metrics_us();
   queued[readyCount++] = tex;
   OSFastMutex_Unlock(&queueMutex);
   OSSignalEvent(&frameReady);
@@ -199,7 +202,6 @@ void wiiu_stream_draw(void)
   OSFastMutex_Lock(&queueMutex);
   bool haveFrame = readyCount != 0;
   OSFastMutex_Unlock(&queueMutex);
-  static uint64_t last_video;
   bool panel = quick_prepare();
   // An empty queue between two normal frames is not a stall. Preserve the
   // previous scanout unless the video really stopped for over 100 ms.
@@ -229,10 +231,20 @@ void wiiu_stream_draw(void)
   uint64_t begin = metrics_us();
   WHBGfxBeginRender();
   uint64_t ready = metrics_us();
-  // Choose the texture *after* waiting for the preceding display flip.
+  // Choose only after waiting for the flip. Always retain a drawable frame.
+  // Expiry applies to decoded surfaces only and never skips H.264 references.
   OSFastMutex_Lock(&queueMutex);
+  uint64_t pick = metrics_us();
+  unsigned stale = 0;
+  while (wiiu_display_age_ms && readyCount > 1 && pick >= queued[0]->queued_us &&
+         pick - queued[0]->queued_us > (unsigned)wiiu_display_age_ms * 1000u) {
+    take_oldest()->in_use = false;
+    ++stale;
+  }
   yuv_texture_t* tex = take_oldest();
+  uint64_t held = pick >= tex->queued_us ? pick - tex->queued_us : 0;
   OSFastMutex_Unlock(&queueMutex);
+  if (stale) metrics_drop(stale);
 
   if (!media_config.gamepad_only || tvClears) {
     WHBGfxBeginRenderTV();
@@ -254,7 +266,7 @@ void wiiu_stream_draw(void)
   uint32_t number = tex->frame_number;
   wiiu_release_texture(tex);
   last_video = metrics_us();
-  metrics_present(number, begin, ready);
+  metrics_present(number, begin, ready, held > INT32_MAX ? INT32_MAX : (uint32_t)held, stale);
 }
 
 void wiiu_stream_fini(void)

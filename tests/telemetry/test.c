@@ -18,7 +18,7 @@ static void send_frame(int i)
   metrics_decode(&du, 4001, t, 0);
   metrics_input(i % 2);
   metrics_audio(12, i == 3);
-  metrics_present(i, t, t);
+  metrics_present(i, t, t,0,0);
 }
 
 int main(void)
@@ -57,14 +57,15 @@ int main(void)
   atomic_store(&fake_us,clock);
   metrics_start(2,1,854,480,60,3500,1392);
   assert(metrics_trial_progress()==TRIAL_WAITING);
-  metrics_present(0,0,0);
+  metrics_present(0,0,0,0,0);
   atomic_store(&fake_us,clock+20000000);
   metrics_restart_trial();
-  metrics_present(1,20000000,20000000);
+  metrics_present(1,20000000,20000000,0,0);
   for (int i=0;i<3540;++i) {
     uint64_t t=35000000+(uint64_t)i*1000000/60;
     atomic_store(&fake_us,clock+t);
-    metrics_present(i+2,t,t);
+    metrics_present(i+2,t,t,i<600 ? 4000 : 8000,i==1);
+    if (i%60==0) metrics_audio(i<600 ? 5 : 20,false);
     if (i%900==899)
       while (atomic_load(&session.read)!=atomic_load(&session.write)) usleep(1000);
   }
@@ -84,13 +85,13 @@ int main(void)
   const uint64_t base=clock+100000000;
   atomic_store(&fake_us,base);
   metrics_start(0,1,854,480,60,3500,1392);
-  metrics_present(0,0,0);
+  metrics_present(0,0,0,0,0);
   atomic_store(&fake_us,base+15000000);
-  metrics_present(1,15000000,15000000);
+  metrics_present(1,15000000,15000000,0,0);
   metrics_drop(2);
   metrics_audio(80,true);
   atomic_store(&fake_us,base+74490000);
-  metrics_present(2,74490000,74490000);
+  metrics_present(2,74490000,74490000,0,0);
   atomic_store(&fake_us,base+74500000);
   metrics_end_playback();
   metrics_drop(4); // exactly at cutoff

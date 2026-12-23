@@ -37,6 +37,7 @@ typedef int SDL_AudioDeviceID;
 #define H264_ERROR_INVALID_SPS 26
 
 static uint64_t now;
+static int ageCuts, heldUs;
 static int dropped, status, decoderRc, sent, motor;
 static int disable_gamepad, state, drawTV, drawDRC, lastFrame;
 static uint32_t audioBytes, audioMs, audioTrims;
@@ -57,7 +58,7 @@ static void metrics_drop(uint32_t count) { dropped += count; }
 static uint64_t metrics_us(void) { return now * 1000; }
 uint64_t LiGetMillis(void) { return now; }
 static void metrics_decode(PDECODE_UNIT du, uint64_t m, uint64_t u, int s) { status = s; }
-static void metrics_present(uint32_t frame, uint64_t start, uint64_t ready) { lastFrame = frame; }
+static void metrics_present(uint32_t frame, uint64_t start, uint64_t ready, uint32_t age, unsigned stale) { lastFrame = frame; heldUs=age; ageCuts+=stale; }
 static void metrics_audio(uint32_t ms, bool trimmed) { audioMs = ms; audioTrims += trimmed; }
 typedef struct { int status, width, height, nextLine; void *framebuffer; } H264DecodeResult;
 typedef struct { int frameCount; H264DecodeResult **decodeResults; } H264DecodeOutput;
@@ -99,6 +100,7 @@ static void WHBGfxBeginRender(void);
 void wiiu_reset_rumble(void);
 
 #include "client.inc"
+int wiiu_display_age_ms;
 
 // Simulate a newer frame decoded during the preceding display flip.
 static void WHBGfxBeginRender(void)
@@ -230,6 +232,31 @@ static void test_presentation(void)
   }
 }
 
+static void test_expiry(void)
+{
+  wiiu_media_options(8,1024,60,false,false,false,false);
+  wiiu_reset_frames();
+  int before=dropped;
+  wiiu_display_age_ms=20;
+  for (int i=0;i<2;++i) {
+    yuv_texture_t *tex=wiiu_acquire_texture(textures);
+    tex->frame_number=91+i;
+    wiiu_queue_frame(tex);
+    now+=20+i;
+    nextFrameOnWait=101+i;
+    wiiu_stream_draw();
+    if (!i) {
+      assert(lastFrame==91 && heldUs==20000 && !ageCuts);
+      now+=100;
+      wiiu_stream_draw();
+      assert(lastFrame==101 && heldUs==100000 && !ageCuts);
+    } else assert(lastFrame==102 && heldUs==0 && ageCuts==1);
+  }
+  assert(!readyCount && dropped==before+1);
+  for(unsigned i=0;i<NUM_BUFFERS;i++) assert(!textures[i].in_use);
+  wiiu_display_age_ms=0;
+}
+
 static void test_decode(void)
 {
   for (int i = 0; i < NUM_BUFFERS; ++i) {
@@ -322,6 +349,7 @@ int main(void)
   test_input();
   test_audio();
   test_presentation();
+  test_expiry();
   test_decode();
   puts("PASS 400000 frame transitions, IDR recovery, texture ownership, FIFO/latest, "
        "GamePad-only output, audio queue, input shortcuts, view-only mode and rumble.");

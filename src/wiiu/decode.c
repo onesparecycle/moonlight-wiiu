@@ -227,6 +227,7 @@ static int wiiu_decoder_setup(int videoFormat, int width, int height, int redraw
   metrics_event("decode_capacity_bytes", DECODER_BUFFER_SIZE);
   metrics_event("gamepad_only", media_config.gamepad_only);
   metrics_event("latest_frame", media_config.latest_frame);
+  metrics_event("display_age_ms", wiiu_display_age_ms);
   return 0;
 
 failed:

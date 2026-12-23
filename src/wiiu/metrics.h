@@ -21,7 +21,7 @@ void metrics_decode(PDECODE_UNIT du, uint64_t start_ms, uint64_t start_us, int s
 // Called only by the Steam decoder worker immediately before submission.
 void metrics_steam_pending(unsigned pending);
 void metrics_drop(uint32_t count);
-void metrics_present(uint32_t frame_number, uint64_t begin, uint64_t ready);
+void metrics_present(uint32_t frame_number, uint64_t begin, uint64_t ready, uint32_t held_us, unsigned stale);
 void metrics_audio(uint32_t queued_ms, bool trimmed);
 void metrics_input(bool fresh);
 // Only literal machine-readable labels; never pass user strings or credentials.

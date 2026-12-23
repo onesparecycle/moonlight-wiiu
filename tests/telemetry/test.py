@@ -38,6 +38,9 @@ with tempfile.TemporaryDirectory() as folder:
     events = [records(p) for p in sorted((tmp / "logs").glob("*-events.csv"))]
     assert any(r["event"] == "disconnect" and r["value"] == "-1" for r in events[0])
     measured = {r["event"]: int(r["value"]) for r in events[3]}
+    assert measured["av_video_first_us"]==4000 and measured["av_video_last_us"]==8000
+    assert measured["av_audio_first_us"]==5000 and measured["av_audio_last_us"]==27000
+    assert measured["av_stale"]==1
     assert measured["trial_version"] == measured["trial_done"] == measured["meter_reset"] == 1
     assert measured["trial_frames"] == 3540 and measured["trial_worst_us"] == 1016667
     assert measured["trial_lost"] == 0 and measured["trial_duration_us"] == 60_000_000
@@ -45,6 +48,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert int(events[3][-1]["elapsed_us"]) == 95_000_000
     assert events[3][-1]["event"] == "stop"
     partial = {r["event"]: int(r["value"]) for r in events[4]}
+    assert "av_video_first_us" not in partial and "av_audio_last_us" not in partial
     assert partial["trial_duration_us"] == 59_500_000 and partial["trial_frames"] == 2
     assert partial["trial_drops"] == 2 and partial["trial_trims"] == 1 and not partial["trial_errors"]
     assert partial["dsu_reports"] == 42 and "meter_reset" not in partial
