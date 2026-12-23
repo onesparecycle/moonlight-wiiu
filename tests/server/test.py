@@ -40,9 +40,13 @@ for file in [base/'README.md',base/'CREDITS.md',*server.glob('*.md')]:
         assert 'Human-led, AI-assisted.' in content and '25 years' in content
     for link in re.findall(r'\]\(([^)#]+)',content):
         if link.startswith('https://'): continue
-        if link.startswith('releases/') and not (base/link).exists():
-            # The WUHB can be packaged separately in an SD source tree.
-            assert link.endswith('.wuhb')
+        if link.startswith('releases/') and not (base/'releases').exists():
+            # The Desktop source snapshot omits all prebuilt releases.
+            # Accept exactly the two downloads for this version.
+            version = re.search(r'#define VERSION_STRING "(RC[0-9.]+)"',
+                                (base/'src/wiiu/wiiu.h').read_text())[1]
+            assert link in {f'releases/WarpU-{version}/warpu-{version.lower()}.wuhb',
+                            f'releases/WarpU-{version}/WarpU-{version}-HBL.zip'}
             continue
         assert (file.parent/link).exists(), (file,link)
 print('Four Sunshine fragments, Lichii JSON, DSU instructions and documentation links OK')
