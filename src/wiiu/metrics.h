@@ -14,6 +14,12 @@ void metrics_end_playback(void);
 void metrics_stop(void);
 void metrics_draw(bool drc);
 
+// Stable, numeric window copied on the main thread. No callback does network I/O.
+typedef struct {
+  uint32_t window,fps,decode_us,p95_us,draw_us,queue_us,audio_ms,drops,errors,loss;
+} LiveWindow;
+LiveWindow metrics_window(void);
+
 uint64_t metrics_us(void);
 // Capture start_ms via LiGetMillis(), start_us via metrics_us() on submission.
 // status = 0 decoded, 1 oversize, 2 decoder error, 3 backlog resync, 4 pending.

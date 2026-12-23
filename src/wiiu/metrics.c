@@ -67,6 +67,7 @@ static struct {
   bool restarted;
   unsigned pending;
   Panel panel;
+  LiveWindow live;
 } session;
 
 static OSThread writer;
@@ -79,6 +80,17 @@ static bool have_trial;
 const TrialResult *metrics_last_trial(void)
 {
   return have_trial ? &last_trial : NULL;
+}
+
+LiveWindow metrics_window(void)
+{
+  LiveWindow value={0};
+  if (atomic_load(&active)) {
+    OSFastMutex_Lock(&session.lock);
+    value=session.live;
+    OSFastMutex_Unlock(&session.lock);
+  }
+  return value;
 }
 
 int metrics_trial_progress(void)
@@ -442,9 +454,16 @@ static void summarize(Logs *log, Window *w, uint64_t now, uint64_t span, bool do
   }
   if (!done && log->events)
     event(log, now, "sd_flush_us", (int)(metrics_us() - before_flush));
-  if (done || !session.overlay || !span) return;
-
+  if (done || !span) return;
   unsigned fps = ((uint64_t)w->render.n * 1000000 + span / 2) / span;
+  OSFastMutex_Lock(&session.lock);
+  session.live=(LiveWindow){
+    .window=session.live.window+1,.fps=fps,.decode_us=dec,.p95_us=dec95,.draw_us=draw,
+    .queue_us=(uint64_t)w->queue*1000/frames,.audio_ms=w->audio_peak,
+    .drops=w->dropped,.errors=w->errors,.loss=lost
+  };
+  OSFastMutex_Unlock(&session.lock);
+  if (!session.overlay) return;
   unsigned kbps = (uint64_t)w->bytes * 8000 / span;
   const char *sd = !session.logs ? "OFF" : log->failed ? "ERR" : log->limited ? "CAP" : "OK";
   Panel p = {.warning = log->failed || lost || w->errors || w->oversized || w->dropped};

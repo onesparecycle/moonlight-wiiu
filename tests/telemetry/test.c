@@ -31,8 +31,12 @@ int main(void)
   metrics_draw(false);
   metrics_draw(true);
   metrics_event("disconnect", -1);
+  for (int i=0;i<50 && !metrics_window().window;i++) usleep(10000);
+  LiveWindow live=metrics_window();
+  assert(live.window && live.fps>0 && live.queue_us==1000 && live.audio_ms==12);
   metrics_stop();
 
+  assert(!metrics_window().window);
   metrics_start(0, 1, 854, 480, 60, 4000, 1392);
   pthread_t p[4];
   for (intptr_t i = 0; i < 4; i++) assert(!pthread_create(p+i, NULL, producer, (void*)i));
