@@ -57,7 +57,7 @@ func fetch(ctx context.Context, c *http.Client, dir string, a asset) (string, er
 		return "", errors.New("Invalid release path.")
 	}
 	req.Header.Set("Accept", "application/octet-stream")
-	req.Header.Set("User-Agent", "WarpU-Setup/3.5")
+	req.Header.Set("User-Agent", "WarpU-Setup/3.9")
 	resp, e := c.Do(req)
 	if e != nil {
 		return "", errors.New("Could not reach the official release. Check internet access and try again.")

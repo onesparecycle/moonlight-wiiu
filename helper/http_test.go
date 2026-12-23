@@ -44,7 +44,7 @@ func TestLocalBoundary(t *testing.T) {
 	if entered != 1 {
 		t.Fatal(entered)
 	}
-	for _, path := range []string{"/", "/ui.js", "/ui.css", "/icon.png", "/session", "/install"} {
+	for _, path := range []string{"/", "/ui.js", "/doctor.js", "/ui.css", "/icon.png", "/session", "/install"} {
 		w := httptest.NewRecorder()
 		s.ServeHTTP(w, httptest.NewRequest("GET", origin+path, nil))
 		if w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Frame-Options") != "DENY" || strings.Contains(w.Body.String(), s.token) {
@@ -76,6 +76,8 @@ func TestWizardFixture(t *testing.T) {
 		h.Config = true
 		h.Sunshine = true
 		h.Web = true
+		h.Process = "running"
+		h.Settings = Diagnostics{Readable: true, Controller: "off", Audio: "off", Driver: "virtualhid"}
 	}
 	if kind == "unsupported" {
 		h.Supported = false

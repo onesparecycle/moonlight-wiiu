@@ -29,7 +29,7 @@ async function request(action,profile=''){
 }
 function end(){
  try{sessionStorage.removeItem('WarpU')}catch{}
- cancelAnimationFrame(tick);
+ closeDoctor();closeDoctor=()=>{};
  document.querySelectorAll('button').forEach(b=>b.disabled=true);
  $('.layout').hidden=$('nav').hidden=$('footer').hidden=true;
  $('#title').textContent=t('Setup closed','Мастер закрыт');status(t('You can close this tab.','Эту вкладку можно закрыть.'));
@@ -76,6 +76,7 @@ function move(n){
  if(!state||busy)return;
  if(n===5){run('close');return}
  step=n;status();draw();$('#title').focus();window.scrollTo(0,0);
+ if(step===4&&innerHeight<=650)page.scrollIntoView({block:'start'});
 }
 $('#back').onclick=()=>move(step-1);$('#next').onclick=()=>move(step+1);
 function install(o,mac){
@@ -138,58 +139,21 @@ function pair(o,mac){
  add('output',state.ips.join('   ·   ')||t('No private IPv4 address found','Нет локального адреса IPv4'));
  if(!o.running&&o.sunshine)button(actions(),mac?t('Start Sunshine','Запустить Sunshine'):t('Open Services','Открыть службы'),()=>run('start'),true);
  if(o.web)link(t('Open local Sunshine','Открыть Sunshine'), 'https://localhost:47990');
- list(t('Launch the WarpU icon from the Wii U Menu under Aroma. Keep the WUHB in sd:/wiiu/apps/warpu/.','Запустите WarpU из меню Wii U в Aroma. Файл WUHB должен быть в sd:/wiiu/apps/warpu/.'),
+ list(t('Use the Wii U Menu icon for Aroma (WUHB), or the WarpU card in Homebrew Launcher (RPX). Install only the matching package in sd:/wiiu/apps/warpu/.','В Aroma откройте WarpU из меню Wii U (WUHB). В Homebrew Launcher выберите карточку WarpU (RPX). В sd:/wiiu/apps/warpu/ оставьте только подходящую сборку.'),
  t('Press Up on Home and choose your computer, or enter its address with Y. Press A to pair.','На главном экране нажмите вверх и выберите компьютер. Кнопка Y позволяет ввести адрес вручную. Нажмите A для сопряжения.'),
  t('Enter the shown PIN in Sunshine → PIN on this computer. Launch Desktop with Direct input.','Введите показанный код в разделе PIN в Sunshine на этом компьютере. Запустите Desktop с режимом ввода Direct.'));
  note(t('No computer listed? Check Ethernet and the private-network firewall rule for Sunshine. No router port forwarding is required.','Список пуст? Проверьте Ethernet и разрешение для Sunshine в брандмауэре частной сети. Пробрасывать порты на роутере не требуется.'));
 }
-function test(o,mac){
- h(t('Try a button during a stream','Проверка во время трансляции'));
- p(t('Stream Desktop, focus this tab and press a GamePad button. Move the left stick. A local controller can also appear here.','Запустите Desktop, выберите эту вкладку и нажмите кнопку GamePad. Подвигайте левый стик. Здесь видны и геймпады, подключённые к компьютеру.'));
- const pad=add('output','');pad.id='pad';pad.setAttribute('aria-live','off');
- let active=0,stamp=0;
- function sample(ms){
-  if(ms-stamp>=60){
-   stamp=ms;
-   let line='';
-   try{
-    const pads=Array.from(navigator.getGamepads()).filter(Boolean);
-    for(const g of pads){
-     const down=g.buttons.flatMap((b,i)=>b.pressed?[i]:[]);
-     if(down.length||Array.from(g.axes).some(a=>Math.abs(a)>.18))active=g.index;
-    }
-    const g=pads.find(g=>g.index===active)||pads[0];
-    if(g)line='Pad '+(g.index+1)+'   '+(g.buttons.flatMap((b,i)=>b.pressed?['B'+i]:[]).join(' ')||'—')+'   XY  '+Array.from(g.axes).slice(0,2).map(n=>n.toFixed(2)).join('  ');
-   }catch{line=t('Gamepad API unavailable','Браузер не видит контроллеры')}
-   pad.textContent=line||t('Waiting for a controller…','Ожидание геймпада…');
-  }
-  tick=requestAnimationFrame(sample)
- }tick=requestAnimationFrame(sample);
- const a=actions();
- button(a,t('Play left, then right','Звук слева, затем справа'),async()=>{
-  try{
-   ctx??=new AudioContext();await ctx.resume();
-   for(let i=0;i<2;i++){
-    const tone=ctx.createOscillator(),gain=ctx.createGain(),pan=ctx.createStereoPanner(),at=ctx.currentTime+.05+.72*i;
-    tone.frequency.value=440+220*i;pan.pan.value=i?1:-1;gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(.055,at+.015);gain.gain.linearRampToValueAtTime(0,at+.36);
-    tone.connect(gain).connect(pan).connect(ctx.destination);tone.start(at);tone.stop(at+.38)
-   }
-  }catch{status(t('Audio blocked. Check the browser output.','Проверьте разрешение на звук в браузере.'),'warn')}
- },true);
- if(!mac||o.broker)button(a,mac?'Virtual HID Control':'joy.cpl',()=>run('gamepad'));
- note(mac?t('No input? Check broker activation and permissions. If sounds are missing, check Screen & System Audio Recording and Audio Sink.','Нет ввода? Проверьте активацию и разрешения Broker. Нет звука? Проверьте доступ к записи экрана и системного звука и поле Audio Sink.'):
- t('No input? Try joy.cpl during the stream. If the pad works there, check the game’s player slots and Steam Input. Otherwise check the Sunshine driver and Direct mode.','Нет ввода? Откройте joy.cpl во время стрима. Если там видны нажатия, проверьте номер игрока и Steam Input. Иначе проверьте драйвер в Sunshine и режим Direct.'));
-}
 function draw(){
  if(!state)return;
- cancelAnimationFrame(tick);
+ closeDoctor();closeDoctor=()=>{};
  const o=state.host,mac=o.os==='darwin',platform=mac?'macOS':o.legacy?'Windows 10':'Windows';
  document.documentElement.lang=ru?'ru':'en';$('#lang').textContent=ru?'EN':'RU';
  $('#quit').textContent=t('Close','Закрыть');$('#refresh').textContent=t('Check again','Проверить');
  $('#machine').textContent=t('This computer','Этот компьютер');
  $('#kicker').textContent=platform+'  ·  '+o.version+'  ·  '+o.arch;
- const short=ru?['Сервер','Геймпад','Профиль','Связь','Тест']:['Host','Gamepad','Profile','Pair','Test'];
- const titles=ru?['Подготовим компьютер','Настроим управление','Картинка и звук','Связь с консолью','Проверим вместе']:['Prepare your computer','Connect a controller','Picture and sound','Pair the console','Test the connection'];
+ const short=ru?['Сервер','Геймпад','Профиль','Связь','Доктор']:['Host','Gamepad','Profile','Pair','Doctor'];
+ const titles=ru?['Подготовим компьютер','Настроим управление','Картинка и звук','Связь с консолью','WarpU Doctor']:['Prepare your computer','Connect a controller','Picture and sound','Pair the console','WarpU Doctor'];
  $('#title').textContent=titles[step];$('nav').replaceChildren();page.replaceChildren();
  short.forEach((v,i)=>{const b=button($('nav'),v,()=>move(i));b.prepend(add('b',i+1,b));if(i===step)b.setAttribute('aria-current','step')});
  const checks=$('#checks');checks.replaceChildren();
@@ -200,9 +164,13 @@ function draw(){
  row('sunshine.conf',o.config);row(mac?'Virtual HID Broker':'Virtual HID Driver',mac?o.broker:o.driver);
  if(!mac)row('ViGEmBus',o.vigem,t('Found','Найдено'),t('Optional','Необязателен'));
  $('#tip').textContent=t('Local setup only. Nothing installs until you confirm. Setup closes after 30 minutes of inactivity.','Мастер работает на этом компьютере. Установка начнётся только после подтверждения. Через 30 минут бездействия мастер закроется.');
+ if(step!==4){
+  const quick=button(checks,t('Open WarpU Doctor','Открыть WarpU Doctor'),()=>move(4));
+  quick.id='doctor-link';
+ }
  $('#back').textContent=t('Back','Назад');$('#back').disabled=step===0;
  $('#next').textContent=step===4?t('Finish','Готово'):t('Next','Далее')+'  ›';
  $('#step').textContent=t('Step ','Шаг ')+(step+1)+' / 5';
- [install,controller,configure,pair,test][step](o,mac);
+ [install,controller,configure,pair,doctor][step](o,mac);
 }
 run('inspect');

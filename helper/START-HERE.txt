@@ -1,4 +1,4 @@
-WarpU Setup · RC3.5
+WarpU Setup · RC3.9
 
 RU
 Распакуйте архив на компьютере, с которого будете играть. На Mac откройте
@@ -16,6 +16,12 @@ server/windows.md. Мастер работает с Sunshine. Для Steam ну�
 Пароль и код сопряжения вводите только в Sunshine. Для отката восстановите
 копию sunshine.conf.warpu-*.bak с остановленным сервером.
 
+Проверка управления. В WarpU Setup откройте «Доктор». На Wii U запустите
+Desktop в режиме Direct, на компьютере выберите вкладку диагностики.
+Нажмите и отпустите A. Отклоните левый стик вправо, отпустите, затем влево
+и снова отпустите. Не трогайте другие геймпады. Оцените изображение и звук
+на GamePad. Сохраните локальный отчёт до выхода из раздела.
+
 EN
 Extract the archive on your gaming computer. Open WarpU Setup.app on Apple
 silicon macOS 15+ or WarpU-Setup.exe on Windows x64 as a normal user.
@@ -25,3 +31,8 @@ use the manual instructions in server/macos.md or server/windows.md.
 Sunshine downloads require internet. Check native installer prompts and
 review driver licensing before installation. Only Sunshine needs a login or
 pairing PIN. See helper/README.md for installation and rollback details.
+
+Open Doctor in WarpU Setup. Stream Desktop with Direct, focus the Doctor tab
+and follow the button and stick prompts. Leave other controllers untouched.
+Check picture and stereo on the GamePad. Save the local report before leaving.
+See docs/doctor-host.md for the full check.

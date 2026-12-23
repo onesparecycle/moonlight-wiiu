@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-//go:embed ui.html ui.css ui.js icon.png
+//go:embed ui.html ui.css ui.js doctor.js icon.png
 var assets embed.FS
 
 type wizard struct {
@@ -53,7 +53,7 @@ func (s *wizard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == "GET" {
-		name := map[string]string{"/": "ui.html", "/ui.js": "ui.js", "/ui.css": "ui.css", "/icon.png": "icon.png"}[r.URL.Path]
+		name := map[string]string{"/": "ui.html", "/ui.js": "ui.js", "/doctor.js": "doctor.js", "/ui.css": "ui.css", "/icon.png": "icon.png"}[r.URL.Path]
 		if name == "" {
 			http.NotFound(w, r)
 			return

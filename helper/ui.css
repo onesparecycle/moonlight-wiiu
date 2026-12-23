@@ -64,3 +64,37 @@ header b{font-size:19px;line-height:1.05}header img{width:37px;height:37px}heade
 header .wrap{gap:7px}.wrap{width:94%}button{padding:9px 13px}footer button{min-width:95px}
 }
 @media(max-width:470px){nav button{font-size:11px;min-width:0;padding:7px 0}nav{gap:5px}.top{align-items:flex-start}#refresh{font-size:12px;max-width:96px}footer span{display:none}footer{gap:5px}h2{font-size:20px}}
+
+/* The main exercise stays readable when mirrored on an 854 x 480 GamePad. */
+#doctor-link{margin-top:16px;width:100%;color:var(--teal)}
+.finding p{font-size:14px;line-height:1.45;margin:-4px 0 15px}
+.check b.review{color:#8e4a12}
+.exercise{margin:18px 0 14px;padding:20px;border-radius:20px;border:1px solid #8fc1cf;background:linear-gradient(158deg,#edfafe,#d9f4f8);text-align:center;box-shadow:inset 0 0 0 3px #ffffff94}
+.exercise .step-label{font-size:14px;font-weight:650;color:#135d72;letter-spacing:.04em}
+#prompt{display:block;color:#094b60;margin:6px 0;font-size:clamp(21px,2.4vw,30px);line-height:1.17}
+#pad{margin:12px 0 0;padding:0;border:none;background:none;font:600 16px/1.35 ui-monospace,monospace}
+.progress{display:flex;gap:6px;width:75%;margin:16px auto;text-align:center}
+.progress i{display:block;flex:1;height:8px;border-radius:5px;background:#b2d8e0;box-shadow:inset 0 1px 2px #87b9c499}
+.progress i.filled{background:#008998;box-shadow:inset 0 1px 2px #005f69}
+.exercise[data-phase="6"]{background:linear-gradient(160deg,#ecfff9,#c8f5e6);border-color:#6bc5ab}
+.exercise+.actions,#video-answers{margin-top:11px}
+#pad-help{margin:16px 0}
+#stereo-question{font-weight:600;color:#13596a}
+#page button[aria-pressed=true]{border-color:#00b3bc;box-shadow:inset 0 0 0 2px white,0 0 0 2px var(--glow);color:var(--teal);background:linear-gradient(#fff,#e2fbfc)}
+.motion{display:flex;align-items:center;gap:16px;padding:14px 0;margin:6px 0;font-size:18px;color:#0d6577}
+.motion div{flex:1;background:repeating-linear-gradient(90deg,transparent 0 4%,#b1dae4 4% 4.4%),#e8f4f7;position:relative;height:12px;border-radius:9px;box-shadow:inset 0 1px 3px #5895a755}
+.motion i{position:absolute;height:24px;width:24px;top:-6px;background:radial-gradient(circle at 30% 30%,#58e2f6,#0880c2 60%,#08639b);border-radius:50%;box-shadow:0 2px 6px #286d8f4d;animation:travel 2.2s ease-in-out infinite alternate}
+@keyframes travel{from{left:0}to{left:calc(100% - 24px)}}
+@media(prefers-reduced-motion:reduce){.motion i{animation-timing-function:steps(3);animation-duration:4s}button{transition:none}}
+@media(max-width:500px){.exercise{padding:18px 9px}#pad{font-size:14px}.exercise+.actions button{font-size:14px}#prompt{font-size:21px}}
+.large-prompt main{max-width:1600px;padding-top:3vh}
+.large-prompt header,.large-prompt .top,.large-prompt nav,.large-prompt footer,.large-prompt aside,.large-prompt #demo,.large-prompt #status,.large-prompt #page>:not(.exercise):not(.exercise+.actions):not(#pad-help){display:none}
+.large-prompt .layout{display:block}
+.large-prompt #page{min-height:0;padding:clamp(12px,2.4vw,36px)}
+.large-prompt .exercise{margin:0 0 2vh;padding:clamp(14px,4.5vh,48px)}
+.large-prompt .exercise .step-label,.large-prompt #pad,.large-prompt #page button,.large-prompt #pad-help{font-size:clamp(16px,2.1vw,36px)}
+.large-prompt #prompt{font-size:clamp(26px,5.2vw,86px);margin:3vh 0}
+.large-prompt .progress i{height:clamp(9px,1vw,20px)}
+.large-prompt .exercise+.actions{justify-content:center}
+.large-prompt #pad{margin-top:3vh}
+@media(max-height:650px){.doctor-open #page{padding:16px}.doctor-open .exercise{margin-top:12px}.doctor-open.large-prompt #page{padding:12px}}

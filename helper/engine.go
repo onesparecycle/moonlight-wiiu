@@ -14,20 +14,22 @@ import (
 // All strings returned to the local UI are either constants or coarse status.
 // Do not expose paths, OS errors, command output, config bytes or credentials.
 type Host struct {
-	OS        string `json:"os"`
-	Arch      string `json:"arch"`
-	Version   string `json:"version"`
-	Supported bool   `json:"supported"`
-	Legacy    bool   `json:"legacy"`
-	Sunshine  bool   `json:"sunshine"`
-	Running   bool   `json:"running"`
-	Web       bool   `json:"web"`
-	Config    bool   `json:"config"`
-	Broker    bool   `json:"broker"`
-	Driver    bool   `json:"driver"`
-	Vigem     bool   `json:"vigem"`
-	Profile   string `json:"profile"`
-	Reason    string `json:"reason"`
+	Settings  Diagnostics `json:"settings"`
+	Process   string      `json:"process"`
+	OS        string      `json:"os"`
+	Arch      string      `json:"arch"`
+	Version   string      `json:"version"`
+	Supported bool        `json:"supported"`
+	Legacy    bool        `json:"legacy"`
+	Sunshine  bool        `json:"sunshine"`
+	Running   bool        `json:"running"`
+	Web       bool        `json:"web"`
+	Config    bool        `json:"config"`
+	Broker    bool        `json:"broker"`
+	Driver    bool        `json:"driver"`
+	Vigem     bool        `json:"vigem"`
+	Profile   string      `json:"profile"`
+	Reason    string      `json:"reason"`
 }
 
 type localHost struct {
@@ -51,6 +53,12 @@ func dirExists(path string) bool {
 func inspect() localHost {
 	h := localHost{Host: Host{OS: runtime.GOOS, Arch: runtime.GOARCH}}
 	platformInspect(&h)
+	if h.checked {
+		h.Process = "stopped"
+		if h.Running {
+			h.Process = "running"
+		}
+	}
 	if h.dir != "" {
 		h.Config = regular(filepath.Join(h.dir, "sunshine.conf"))
 	}
@@ -65,7 +73,13 @@ func inspect() localHost {
 	return h
 }
 
-func Inspect() Host { return inspect().Host }
+func Inspect() Host {
+	h := inspect()
+	if h.Config {
+		h.Settings = inspectSettings(h.dir)
+	}
+	return h.Host
+}
 
 func downloads() (string, error) {
 	home, e := os.UserHomeDir()
