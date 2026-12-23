@@ -58,6 +58,7 @@ static struct {
   bool steam;
   uint32_t total_lost;
   TrialMeter trial;
+  uint32_t video_draws, audio_blocks;
   struct {
     uint64_t sum[2][3]; // [video/audio][whole trial, first 10s, last 10s]
     uint32_t count[2][3], stale;
@@ -290,6 +291,8 @@ static void consume(Logs *log, Window *w, const Sample *s, uint64_t playback_end
 {
   TrialMeter *m=&session.trial;
   bool playing = s->us < playback_end;
+  if (playing && s->kind==PRESENT) ++session.video_draws;
+  if (playing && s->kind==AUDIO) ++session.audio_blocks;
   if (playing && trial_inside(m,s->us)) {
     if (s->kind==AUDIO || s->kind==PRESENT) {
       int audio=s->kind==AUDIO;
@@ -375,6 +378,12 @@ static void finish_trial(Logs *log, uint64_t now)
   r.lost+=session.total_lost;
   r.width=last_trial.width; r.height=last_trial.height;
   r.fps=last_trial.fps; r.bitrate=last_trial.bitrate;
+  r.video_draws=session.video_draws;
+  r.audio_blocks=session.audio_blocks;
+  r.have_display_queue=session.av.count[0][0]!=0;
+  r.have_audio_queue=session.av.count[1][0]!=0;
+  if (r.have_display_queue) r.mean_display_us=session.av.sum[0][0]/session.av.count[0][0];
+  if (r.have_audio_queue) r.mean_audio_us=session.av.sum[1][0]/session.av.count[1][0];
   last_trial=r;
   // Keep the RC3.4 trial trailer intact. Missing queues stay unknown.
   static const char *names[2][3]={

@@ -10,6 +10,9 @@ typedef struct {
   uint32_t duration_us, frames, p50_us, p95_us, p99_us, worst_us;
   uint32_t gap33, gap50, gap100, drops, errors, trims, lost;
   uint32_t bins[TRIAL_SECONDS];
+  // Local evidence for Doctor and calibration, including the pre-trial interval.
+  uint32_t video_draws, audio_blocks, mean_display_us, mean_audio_us;
+  bool have_display_queue, have_audio_queue;
   int width, height, fps, bitrate;
   bool logged, sd_error, limited;
 } TrialResult;

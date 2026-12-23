@@ -28,7 +28,7 @@
 #define WARNING UI_WARNING
 #define EDGE UI_EDGE
 
-static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, SWITCH_GAMES, SWITCH_SETUP, COMPUTERS, ABOUT, CREDITS, REPORT, HELP, PAD_TEST, RECOVERY } page;
+static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, SWITCH_GAMES, SWITCH_SETUP, COMPUTERS, ABOUT, CREDITS, REPORT, HELP, PAD_TEST, RECOVERY, DOCTOR } page;
 static Bonjour browser;
 static PcList computers;
 static bool refresh, searched, adding_host;
@@ -1290,7 +1290,7 @@ static void draw_help(PCONFIGURATION c)
     if (steps==&help_disabled) action="Enable pad";
     else if (help.topic==H_HOST && help.origin!=COMPUTERS && c->address && *c->address)
         action="Edit address";
-    const struct key_hint keys[]={{"B","Back"},{"L/R","Page"},{"X","Check network"},{"A",action}};
+    const struct key_hint keys[]={{"B","Back"},{"L/R","Page"},{"X","Check network"},{"Y","Doctor"},{"A",action}};
     footer(keys,COUNT(keys));
 }
 
@@ -1306,11 +1306,17 @@ static void open_settings(PCONFIGURATION c,int start_row)
     page = OPTIONS;
 }
 
+#include "doctor_view.h"
+
 static void help_input(PCONFIGURATION c,uint32_t buttons)
 {
     if (buttons & VPAD_BUTTON_B) {
         page=help.origin;
         if (page==COMPUTERS && help.rescan) refresh=true;
+    } else if (buttons & VPAD_BUTTON_Y) {
+        doctor_row=0;
+        doctor_sd=0;
+        page=DOCTOR;
     } else if (buttons & VPAD_BUTTON_X) {
         check_link();
         help.topic=H_NET;
@@ -1526,6 +1532,7 @@ static uint32_t touch_input(PCONFIGURATION c, PSERVER_DATA server, int x, int y)
     }
     if ((page==HOME || page==COMPUTERS) && ui_hit(help_button(page==COMPUTERS),x,y))
         return VPAD_BUTTON_STICK_R;
+    if (page==DOCTOR && action_touch(x,y,5,&doctor_row)) return 0;
     if (page==RECOVERY && action_touch(x,y,5,&rescue_row)) {
         rescue_message=NULL;
         rescue_confirm=false;
@@ -1603,6 +1610,7 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
                 (page==COMPUTERS && (buttons & VPAD_BUTTON_ZR)) ||
                 (page==ABOUT && (buttons & VPAD_BUTTON_X))) open_help(c,server);
             else switch (page) {
+                case DOCTOR: doctor_input(buttons); break;
                 case RECOVERY: recovery_input(c,buttons); break;
                 case HELP: help_input(c,buttons); break;
                 case PAD_TEST: pad_test_input(buttons); break;
@@ -1636,6 +1644,7 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
     }
     if (dirty) {
         switch (page) {
+            case DOCTOR: doctor_draw(c,server); break;
             case RECOVERY: recovery_draw(c); break;
             case HELP: draw_help(c); break;
             case PAD_TEST: pad_test_draw(); break;

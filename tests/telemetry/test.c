@@ -78,6 +78,8 @@ int main(void)
   assert(r && r->frames==3540 && r->duration_us==60000000 && r->p99_us==16667);
   assert(r->worst_us==1016667 && r->trims==1 && r->drops==3 && !r->lost);
   assert(r->logged && !r->sd_error && !r->limited && !r->bins[59]);
+  assert(r->audio_blocks==60 && r->video_draws==3542 && r->have_display_queue && r->have_audio_queue);
+  assert(r->mean_display_us>4000 && r->mean_display_us<8000 && r->mean_audio_us>5000);
   assert(metrics_trial_progress()==TRIAL_OFF);
 
   // A slow teardown must never turn a short trial into a complete minute.
