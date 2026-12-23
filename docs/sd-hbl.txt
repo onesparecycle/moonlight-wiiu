@@ -1,0 +1,32 @@
+WarpU RC3.5.1  /  Homebrew Launcher  /  RPX test
+
+Если вы обычно запускаете программы с иконок Aroma, возьмите пакет Aroma.
+Этот архив для уже работающего Homebrew Launcher с поддержкой RPX.
+Проверка на настоящей Wii U ещё впереди.
+
+1. Выйдите из WarpU. Сохраните на компьютере копию всей папки
+   wiiu/apps/warpu/. Уберите старые файлы WarpU с расширением rpx или wuhb
+   из каталогов запуска. Оставьте warpu.conf, keys/ и runtime/ на карте.
+2. При первой установке скопируйте wiiu в корень SD. При обновлении копируйте
+   пофайлово содержимое wiiu/apps/warpu/. Не заменяйте папку целиком.
+   Файл warpu.conf.example можно оставить как есть. Desktop остаётся на ПК.
+3. Откройте Homebrew Launcher привычным способом. Если он настроен через
+   Mii Maker, откройте Mii Maker. Выберите WarpU. Нажмите правый стик
+   и откройте Wii U network. X повторяет проверку. Запустите Sunshine на
+   компьютере, выберите Find PC, затем Desktop.
+4. Для выхода нажмите L + R + Plus, отпустите кнопки и выберите Disconnect.
+   Вернувшись в меню WarpU, нажмите HOME. Проверьте повторный запуск.
+   Если приложение зависло, запишите последнюю надпись и способ запуска.
+   Не публикуйте ключи, настройки, адреса и PIN.
+
+Use this package only with an existing RPX-capable Homebrew Launcher.
+For Aroma, use the separate WUHB download. Hardware testing is pending.
+Back up wiiu/apps/warpu/ and move old WarpU executables off the card.
+On a fresh card copy wiiu to the root. When upgrading, merge individual files.
+Keep warpu.conf, keys/ and runtime/. Never replace the entire folder.
+Open HBL, via Mii Maker if configured, and choose WarpU. Click the right stick,
+select Wii U network and press X. Start Sunshine on your computer. Choose
+Find PC and stream Desktop. Use L + R + Plus, release, choose Disconnect,
+then HOME at the WarpU menu. Check a second launch. Keep private data private.
+Leave Desktop on the computer. See Desktop/docs/launchers.md for test steps,
+Desktop/server/README.md for host setup and Desktop/LICENSE for the license.

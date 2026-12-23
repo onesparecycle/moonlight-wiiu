@@ -1,0 +1,25 @@
+WarpU RC3.5.1  /  Aroma  /  WUHB test
+
+Для запуска из меню Wii U в Aroma. Проверка на настоящей Wii U ещё впереди.
+
+1. Выйдите из WarpU и сделайте резервную копию wiiu/apps/warpu/ на ПК.
+   Уберите старые файлы WarpU с расширением wuhb или rpx из папок запуска.
+2. При первой установке скопируйте wiiu в корень SD. При обновлении копируйте
+   файлы из wiiu/apps/warpu/ по одному. Оставьте warpu.conf, keys/ и runtime/.
+   Не заменяйте папку целиком. Файл warpu.conf.example можно оставить как есть.
+3. Запустите Sunshine на компьютере. Откройте WarpU из меню Wii U.
+   Нажмите правый стик, выберите Wii U network и нажмите X. Затем попробуйте
+   Find PC и Desktop. Для выхода нажмите L + R + Plus, отпустите кнопки
+   и выберите Disconnect. Проверьте повторный запуск.
+4. Desktop оставьте на ПК. В Desktop/server/README.md есть инструкции
+   для Windows и macOS. Не публикуйте ключи, настройки, адреса и PIN.
+
+Use the Wii U Menu under Aroma. Hardware testing is pending.
+Back up wiiu/apps/warpu/ and move old WarpU executables off the card.
+On a fresh card copy wiiu to the root. When upgrading, merge individual files.
+Keep warpu.conf, keys/ and runtime/. Never replace the entire folder.
+Start Sunshine on your computer. Launch WarpU from its icon. Click the right
+stick, choose Wii U network, press X, then try Find PC and stream Desktop.
+Press L + R + Plus, release and choose Disconnect. Check a second launch.
+Leave Desktop on your computer. See Desktop/docs/launchers.md for test steps,
+Desktop/server/README.md for host setup and Desktop/LICENSE for the license.

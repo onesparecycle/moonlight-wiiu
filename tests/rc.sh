@@ -15,6 +15,7 @@ san="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie"
 sh tests/trial/run.sh
 sh tests/link/run.sh
 sh tests/proc/run.sh
+python3 tests/hbl/test.py
 sh tests/ax/run.sh
 python3 tests/trial/inspect.py
 sh tests/system_ui/run.sh

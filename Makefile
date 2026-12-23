@@ -13,8 +13,9 @@ TOPDIR ?= $(CURDIR)
 # APP_SHORTNAME sets the short name of the application
 # APP_AUTHOR sets the author of the application
 #-------------------------------------------------------------------------------
-APP_NAME := WarpU | RC3.5
-APP_SHORTNAME := WarpU RC3.5
+VERSION := $(shell sed -n 's/^\#define VERSION_STRING "RC\(.*\)"/\1/p' $(TOPDIR)/src/wiiu/wiiu.h)
+APP_NAME := WarpU | RC$(VERSION)
+APP_SHORTNAME := WarpU RC$(VERSION)
 APP_AUTHOR	:= onesparecycle and contributors
 
 include $(DEVKITPRO)/wut/share/wut_rules
@@ -149,7 +150,7 @@ else ifneq (,$(wildcard $(TOPDIR)/splash.png))
 	export APP_DRC_SPLASH := $(TOPDIR)/splash.png
 endif
 
-.PHONY: $(BUILD) clean all dist
+.PHONY: $(BUILD) clean all dist dist-hbl sd-zips
 
 #-------------------------------------------------------------------------------
 all: $(BUILD)
@@ -157,8 +158,17 @@ all: $(BUILD)
 dist: all
 	mkdir -p dist/wiiu/apps/warpu
 	cp warpu.conf dist/wiiu/apps/warpu/warpu.conf.example
-	cp $(TARGET).wuhb dist/wiiu/apps/warpu/warpu-rc3.5.wuhb
-#	cd dist; zip -FSr WarpU.zip wiiu
+	cp $(TARGET).wuhb dist/wiiu/apps/warpu/warpu-rc$(VERSION).wuhb
+
+# Same executable as code/root.rpx inside the WUHB. Never mix the SD layouts.
+dist-hbl: all
+	mkdir -p dist-hbl/wiiu/apps/warpu
+	cp warpu.conf dist-hbl/wiiu/apps/warpu/warpu.conf.example
+	cp res/hbl/icon.png res/hbl/meta.xml dist-hbl/wiiu/apps/warpu/
+	cp $(TARGET).rpx dist-hbl/wiiu/apps/warpu/warpu-rc$(VERSION).rpx
+
+sd-zips: dist dist-hbl
+	python3 tools/package_sd.py
 
 $(BUILD):
 	@[ -d $@ ] || mkdir -p $@

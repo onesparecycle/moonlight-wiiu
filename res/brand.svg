@@ -132,4 +132,13 @@
     <path d="M0 204 Q87 261 256 134 V256 H0Z" fill="#fff" opacity=".58"/>
     <use xlink:href="#emblem" transform="translate(-1 0) scale(.97)"/>
   </g>
+  <!-- A wide card for Homebrew Launcher. All art stays inside the card. -->
+  <g id="hbl" transform="translate(1320 290)">
+    <rect width="256" height="96" fill="url(#sky)"/>
+    <rect width="256" height="96" fill="url(#daylight)"/>
+    <path d="M0 74 Q145 109 256 50 V96 H0Z" fill="url(#tide)" opacity=".23"/>
+    <path d="M0 73 Q74 103 256 64 V96 H0Z" fill="#fff" opacity=".64"/>
+    <use xlink:href="#emblem" transform="translate(2 3) scale(.341)"/>
+    <use xlink:href="#wordmark" transform="translate(100 32) scale(.37)"/>
+  </g>
 </svg>

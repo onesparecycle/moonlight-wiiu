@@ -35,3 +35,5 @@ tools/steam-pair/steam-pair
 
 # Wake on LAN host records (local SD runtime data)
 **/runtime/
+
+/dist-hbl/
