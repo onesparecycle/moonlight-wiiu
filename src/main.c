@@ -231,7 +231,7 @@ int main(int argc, char* argv[]) {
   enum wiiu_link link = wiiu_link_check();
   if (!client || !config.app) {
     if (!config.key_dir[0])
-      menu_status("Migration incomplete", "Back up the SD card. Check the original pairing files and docs/migration.md.", true);
+      menu_status("SD setup incomplete", "Back up your keys. Check the SD lock, wiiu/apps/warpu/ and any old pairing files.", true);
     else if (!client && gs_get_error(NULL) == GS_BAD_PAIRING_FILES)
       menu_status("Check pairing files", "Back up keys/ and restore the matching client.pem, key.pem and uniqueid.dat.", true);
     else

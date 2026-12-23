@@ -19,6 +19,12 @@ cd "$tmp"
 ./test generate two
 printf 'address = legacy.local\n' > legacy.conf
 printf 'address = current.local\n' > current.conf
+# A first install can fail before there is any Moonlight data to migrate.
+printf sentinel > new
+./test blocked
+test "$(cat new)" = sentinel
+test ! -e old
+rm new
 ./test defaults
 test -d new
 test ! -e old
