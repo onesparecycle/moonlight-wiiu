@@ -15,11 +15,14 @@ with tempfile.TemporaryDirectory() as d, sync_playwright() as pw:
         cmd=[sys.executable,str(root/'tools/server_guide.py'),str(path)]
         if switch: cmd.append('--switch')
         subprocess.run(cmd,check=True)
-        p = browser.new_page(viewport={'width':width,'height':845},offline=True)
         errors=[]
-        p.on('pageerror',lambda e: errors.append(str(e)))
-        p.on('request',lambda r: errors.append(r.url) if r.url.startswith(('http:','https:')) else None)
-        p.goto(path.as_uri())
+        def open_guide():
+            page=browser.new_page(viewport={'width':width,'height':845},offline=True)
+            page.on('pageerror',lambda e: errors.append(str(e)))
+            page.on('request',lambda r: errors.append(r.url) if r.url.startswith(('http:','https:')) else None)
+            page.goto(path.as_uri())
+            return page
+        p=open_guide()
         assert not errors,errors
         assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
         assert p.evaluate('document.querySelector("nav .wrap").scrollWidth <= innerWidth')
@@ -28,17 +31,34 @@ with tempfile.TemporaryDirectory() as d, sync_playwright() as pw:
           (a.hash && document.getElementById(a.hash.slice(1))))""")
         if len(sys.argv)>1:
             p.screenshot(path=str(Path(sys.argv[1])/f'{path.stem}-{width}.png'))
-        assert p.locator('figure').count()==(2 if switch else 3)
+        assert p.locator('figure').count()==(3 if switch else 4)
         assert p.evaluate('Array.from(document.images).every(i=>i.complete && i.naturalWidth>0)')
         assert p.locator('main section').first.get_attribute('id')==('switch' if switch else 'start')
-        assert p.locator('a[download]').count()==(1 if switch else 2)
+        assert p.locator('#trial').count()==1
+        assert p.locator('#trial a[download]').evaluate_all('a => a.map(x => x.download).sort()')==['compare.html','motion.html']
+        if not switch:
+            assert p.locator('#start a[href="#trial"]').count()==1
+        p.get_by_role('link',name='Measure',exact=True).click()
+        p.locator('#measure a[href="#trial"]').click()
+        assert p.url.endswith('#trial')
+        assert p.evaluate('document.querySelector("#trial").scrollWidth <= innerWidth')
+        expected={'lichii_apps.py','motion.html','compare.html'}
+        if not switch:
+            expected.add('check-mac.html')
+        assert p.locator('a[download]').count()==len(expected)
         for link in p.locator('a[download]').all():
             with p.expect_download(timeout=4000) as pending:
                 link.click()
             item=pending.value
-            assert item.suggested_filename in {'check-mac.html','lichii_apps.py'}
+            assert item.suggested_filename in expected
+            expected.remove(item.suggested_filename)
             folder='tools' if item.suggested_filename.endswith('.py') else 'server'
             assert item.path().read_bytes()==(root/folder/item.suggested_filename).read_bytes()
+        assert not expected
+        # Test profile selection from a fresh page. The full guide has
+        # eleven downloads across the two independent user journeys.
+        p.close()
+        p=open_guide()
         p.get_by_role('link',name='Get configs').click()
         p.fill('#pc','10.1.2.34')
         p.fill('#console','10.1.2.67')

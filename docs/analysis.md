@@ -1,5 +1,7 @@
 # Reading telemetry reports
 
+**Trial FPS** in RC3.4 uses the same fixed window as the GamePad, including pauses at both edges. Prefer this figure for [A/B comparisons](../server/trial.md). The inspector checks the numeric trailer and, where possible, compares a complete minute against the uncapped frame trace. A short run, recording loss or trace disagreement needs investigation. The optional time filter below leaves this result unchanged. Older recordings retain their existing summary metrics.
+
 Run `python3 tools/inspect_logs.py PATH` with a log directory or one session CSV. `--seconds 60` analyzes the trailing 60 seconds of the summary timeline, which makes two runs easier to compare. `--html report.html` writes an optional, self-contained offline report with one per-window FPS graph per session. The HTML contains inline SVG and aggregate values only; it has no scripts, remote assets, raw CSV rows, or absolute paths.
 
 **Effective FPS** divides presented frames by the time from the first presentation's summary window start through the last presentation's window end. This excludes non-stream startup but includes idle windows and stalls within the stream. **Active-window FPS** excludes windows with no submissions or presentations and is shown only to expose the optimistic rate that can hide stalls. The window graph shows presented FPS for each logged window, including zero-rate windows.

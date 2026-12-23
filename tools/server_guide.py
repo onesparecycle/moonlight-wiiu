@@ -16,10 +16,11 @@ chapters = [
     ('verification.md','measure','Measure')
 ]
 library = ('lichii-apps.md','library','Library')
-targets = {name: key for name,key,_ in chapters}
-targets[library[0]] = library[1]
-attachments = {'check-mac.html': server/'check-mac.html', '../tools/lichii_apps.py': root/'tools/lichii_apps.py'}
-targets.update({'../docs/hardware.md':'measure','../docs/analysis.md':'measure',
+trial = ('trial.md','trial','Trial')
+targets = {name: key for name,key,_ in [*chapters,library,trial]}
+attachments = {name:server/name for name in ('check-mac.html','motion.html','compare.html')}
+attachments['../tools/lichii_apps.py'] = root/'tools/lichii_apps.py'
+targets.update({'../server/trial.md':'trial','../docs/hardware.md':'measure','../docs/analysis.md':'measure',
                 '../docs/relay.md':'switch','../docs/computers.md':'discovery',
                 '../docs/telemetry.md':'telemetry','../src/wiiu/dsu_pad.c':'mapping',
                 '../tests/dsu_pad/README.md':'sensors','../docs/wake.md':'wake',
@@ -67,17 +68,20 @@ def main():
     args = parser.parse_args()
     switch = args.switch
     navigation = [chapters[3],library,chapters[1],chapters[4]] if switch else chapters
-    sequence = navigation if switch else [*chapters[:4],library,chapters[4]]
+    sequence = [*navigation,trial] if switch else [*chapters[:4],library,chapters[4],trial]
     files = [p for p in samples if not switch or p.stem!='macos']
     template = (server/'guide.template.html').read_text()
     nav = ''.join(f'<a href="#{key}">{name}</a>' for _,key,name in navigation)
     parts = []
     for i,(path,key,_) in enumerate(sequence,1):
         content = chapter(server/path)
+        def figure(png,caption):
+            return (f'<figure><img src="{asset("docs/"+png+".png")}" width="740" alt="{caption}">'
+                    f'<figcaption>{caption} · Host-rendered preview with sample data</figcaption></figure>')
+        if key=='trial':
+            content = content.replace('<h2>Read the result</h2>',
+                                      '<h2>Read the result</h2>'+figure('trial-report','Left opens the last trial on Home'))
         if key=='switch':
-            def figure(png,caption):
-                return (f'<figure><img src="{asset("docs/"+png+".png")}" width="740" alt="{caption}">'
-                        f'<figcaption>{caption} · Host-rendered preview with sample data</figcaption></figure>')
             content = content.replace('<h3>More games and covers</h3>',
                                       figure('switch-setup','Y shows the controller destination')+
                                       '<h3>More games and covers</h3>')

@@ -7,6 +7,7 @@ Start with **Sunshine → WarpU → GamePad**. Run the game on the computer. Put
 | Stream Windows games | [Windows 11 and existing Windows 10 hosts](windows.md) | Sunshine, an active display and working controller forwarding |
 | Stream a Mac desktop or game | [Apple silicon M1 and M5](macos.md) | Sunshine and Virtual HID Broker, a machine license, macOS 15 or newer and system audio permission |
 | Play a Switch title through Lichii | [Switch and DSU](switch.md) | A working emulator on the same Windows PC as Sunshine, a separate Handheld profile and the Wii U's address |
+| Check 480p60 before playing | [Motion chart and trial comparison](trial.md) | A browser on the streaming computer and 75 seconds of continuous motion |
 | Find a stall or reduce latency | [Measurement and recovery](verification.md) | A reproducible moving scene and WarpU's SD logs |
 
 **Mac** · Install [the matched December builds](macos.md) of Sunshine and Virtual HID Broker. They provide a virtual Xbox Series controller and native system stereo. Both builds are pre-releases.

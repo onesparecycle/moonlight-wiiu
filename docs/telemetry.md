@@ -10,6 +10,22 @@ python3 tools/inspect_logs.py /path/to/logs
 
 On Windows use `py -3` in place of `python3`. The tool reads local files only. It reports frame pacing, delays, queueing, errors and drops. For controller-to-screen latency, use an external high-speed camera. Client timestamps end when rendering finishes and exclude GamePad radio transmission and LCD response.
 
+## Fixed trial
+
+The first video draw arms a 15-second warm-up. Press **Y** inside Quick controls to reset the origin on the next draw. With a detailed overlay the last row then shows progress. Loss and decoder warnings take priority. Disconnect normally and open **Report** on Home with **Left**. Use **X** for details or **Y** for help. Results live in memory until the next session. Logging at level 1 or 2 also preserves the numeric summary.
+
+A session records `meter_origin` and optional `meter_reset` events. The final events contain `trial_version` (1), the `trial_` fields below, `trial_done` (1) and `stop` (0). The measurement interval starts exactly 15 seconds after the last origin and ends before the 75-second boundary or at the end of playback, whichever comes first. The writer drains pending records separately.
+
+| Field suffix | Reading |
+| --- | --- |
+| duration_us, frames | Elapsed microseconds and completed video draws. A full window is 60,000,000 microseconds. The GamePad chart groups draws by second. Orange marks at least two draws below the requested rate. |
+| p50_us, p95_us, p99_us | Nearest ranks of intervals between consecutive draws inside the window. Fewer than two draws gives no percentile. |
+| worst_us, gap33, gap50, gap100 | Longest gap and counts strictly above 33,333, 50,000 and 100,000 microseconds. Include silence at both edges. Threshold counts overlap. |
+| drops, errors, trims | Skipped decoded frames, oversized or failed decode submissions and audio queue trims in the window. |
+| lost | Session-wide missing telemetry plus invalid samples or interval overflow. Treat any loss as diagnostic only. The meter stores at most 8192 intervals. |
+
+The writer uses fixed storage for intervals, then sorts once on disconnect. The SD frame trace cap leaves the fixed trial available. The [test procedure](../server/trial.md) includes recording an external latency estimate.
+
 ## Overlay
 
 `overlay = 0` disables the HUD, `1` shows one row and `2` shows all six rows. Figures update approximately once per second. Counts apply to the most recent window. Read the capture over several windows because setup and teardown can include idle time.
