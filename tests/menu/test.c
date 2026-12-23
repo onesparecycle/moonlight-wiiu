@@ -44,6 +44,9 @@ static SERVER_DATA s;
 static bool previews;
 static TrialResult mock_trial;
 static int progress=TRIAL_OFF;
+static enum wiiu_link mock_link;
+static int link_checks;
+enum wiiu_link wiiu_link_check(void) { ++link_checks; return mock_link; }
 static bool have_report;
 const TrialResult *metrics_last_trial(void) {return have_report ? &mock_trial : NULL;}
 int metrics_trial_progress(void) {return progress;}
@@ -119,6 +122,7 @@ static void tap_footer(uint32_t button) {
 #include "computers.h"
 #include "switch.h"
 #include "report_flows.h"
+#include "help_flows.h"
 
 int main(int argc,char **argv) {
     previews=argv[1][0]!=0;
@@ -189,6 +193,7 @@ int main(int argc,char **argv) {
     state=STATE_DISCONNECTED; KEY(ZR); assert(state==STATE_CONNECTING);
     saved_profile_flow();
     computer_flows();
+    help_flows();
     trial_flows();
     quick_reset(false,true);
     uint32_t chord=VPAD_BUTTON_L|VPAD_BUTTON_R|VPAD_BUTTON_PLUS;

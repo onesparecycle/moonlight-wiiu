@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "menu.h"
 #include "trial.h"
+#include "help_cards.h"
 #include "artwork.h"
 #include "wake.h"
 #include "wiiu.h"
@@ -27,7 +28,7 @@
 #define WARNING UI_WARNING
 #define EDGE UI_EDGE
 
-static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, SWITCH_GAMES, SWITCH_SETUP, COMPUTERS, ABOUT, CREDITS, REPORT } page;
+static enum { HOME, OPTIONS, ADDRESS, KEYBOARD, APPS, SWITCH_GAMES, SWITCH_SETUP, COMPUTERS, ABOUT, CREDITS, REPORT, HELP, PAD_TEST } page;
 static Bonjour browser;
 static PcList computers;
 static bool refresh, searched, adding_host;
@@ -230,7 +231,7 @@ static void about(void)
     label(108,391,27,1060,MUTED,"The first target is a steady 60 FPS at 854 x 480 on the GamePad.");
     label(108,473,27,1060,INK,"Human-led, AI-assisted. Built with Astra 6.3.");
     label(108,525,25,1060,MUTED,"onesparecycle   /   25 years in software");
-    const struct key_hint keys[]={{"B","Back"},{"A","Credits"}};
+    const struct key_hint keys[]={{"B","Back"},{"X","Help"},{"A","Credits"}};
     footer(keys,COUNT(keys));
 }
 
@@ -373,6 +374,11 @@ static void draw_report(void)
     footer(keys,COUNT(keys));
 }
 
+static UiRect help_button(bool finder)
+{
+    return finder ? ui_rect(1008,17,210,54) : ui_rect(973,502,245,65);
+}
+
 static void home(PCONFIGURATION c, PSERVER_DATA server)
 {
     bool online = state == STATE_CONNECTED;
@@ -445,7 +451,9 @@ static void home(PCONFIGURATION c, PSERVER_DATA server)
         label(65, 512, 24, 1150, WARNING, "Check warpu.conf   /   %d config warning%s",
               c->warnings, c->warnings == 1 ? "" : "s");
     }
-    paragraph(65, c->warnings > 0 ? 551 : 544, 26, 1150, color, feedback ? message_buffer : hint);
+    paragraph(65, c->warnings > 0 ? 551 : 544, 25, 888, color, feedback ? message_buffer : hint);
+    ui_action(help_button(false),is_error ? UI_SELECTED : UI_NORMAL,27,"R3","Help");
+    centered(965,601,21,260,MUTED,"Press right stick");
     struct key_hint keys[6];
     int n = 0;
     if (paired && !running) keys[n++] = (struct key_hint){"X", "Apps"};
@@ -1111,6 +1119,8 @@ static void draw_computers(PCONFIGURATION c,PSERVER_DATA server)
 {
     int n=computers.count,first=computers.selected/PC_PAGE*PC_PAGE;
     header("WarpU    Computers");
+    ui_action(help_button(true),browser.failed || (!browser.active && !n) || is_error ?
+              UI_SELECTED : UI_NORMAL,23,"R3","Help");
     const char *status=browser.active ? "Looking for Sunshine on this network..." :
                        browser.failed ? "Bonjour unavailable. Try X again or enter an address with Y." :
                        browser.count ? "Choose a computer, then press A to connect." :
@@ -1130,7 +1140,8 @@ static void draw_computers(PCONFIGURATION c,PSERVER_DATA server)
         ui_face(ui_rect(62,170,1156,394),33,UI_NORMAL);
         monitor(640,291,browser.failed ? MUTED : 0x4C8FAB);
         centered(86,431,37,1108,INK,browser.active ? "Finding your computer" : "Add a computer");
-        centered(86,495,27,1108,MUTED,"Start Sunshine and connect your computer and Wii U to the same LAN.");
+        centered(86,488,27,1108,MUTED,"Run Sunshine on a computer connected to the same home network.");
+        centered(86,536,24,1108,TAG,"First time? Tap Help or press the right stick for setup.");
     }
     struct key_hint keys[6]={{"B","Back"},{"Y","Manual"},{"X","Refresh"}};
     int k=3;
@@ -1138,6 +1149,239 @@ static void draw_computers(PCONFIGURATION c,PSERVER_DATA server)
     if (n && computers.rows[computers.selected].slot>=0) keys[k++]=(struct key_hint){"ZL","Wake"};
     if (n) keys[k++]=(struct key_hint){"A","Connect"};
     footer(keys,k);
+}
+
+static struct {
+    enum HelpTopic topic;
+    int origin;
+    bool rescan;
+    enum wiiu_link link;
+    IpNetwork net;
+    char address[16];
+    const char *button;
+    int x,y;
+} help;
+
+static void check_link(void)
+{
+    // This local probe never contacts a host. Do it only on entry or X,
+    // outside discovery and gameplay. A valid socket cannot prove reachability.
+    help.link=wiiu_link_check();
+    help.net=(IpNetwork){0};
+    help.address[0]=0;
+    if (help.link!=LINK_NO_IP && ip_platform_local(&help.net))
+        ip_format(help.net.local,help.address);
+}
+
+static enum HelpTopic help_suggestion(PCONFIGURATION c,PSERVER_DATA server)
+{
+    // Preserve the actual error for Back. Text routing is a hint only and
+    // must never execute a command or change configuration on its own.
+    if (is_error) {
+        const char *s=message_buffer;
+        if (strstr(s,"Save failed") || strstr(s,"SD card")) return H_SD;
+        if (strstr(s,"Network")) return H_NET;
+        if (strstr(s,"Switch") && !strstr(s,"Pair")) return H_DSU;
+        if (strstr(s,"DSU")) return H_DSU;
+        if (strstr(s,"Steam")) return H_STEAM;
+        if (strstr(s,"PIN") || strstr(s,"pairing") || strstr(s,"Pair")) return H_PAIR;
+        if (strstr(s,"Controller")) return H_CONTROLS;
+        if (strstr(s,"video") || strstr(s,"Video") || strstr(s,"protected") ||
+            strstr(s,"Stream startup") || strstr(s,"H.264") || strstr(s,"Launch") ||
+            strstr(s,"app") || strstr(s,"App")) return H_VIDEO;
+    }
+    if (help.link!=LINK_OK) return H_NET;
+    if (is_error) return H_HOST;
+    if (page==COMPUTERS)
+        return browser.active && !computers.count ? H_START : H_HOST;
+    if (!c->address || !*c->address) return H_START;
+    const TrialResult *r=metrics_last_trial();
+    if (c->warnings || (r && r->sd_error)) return H_SD;
+    if (state==STATE_CONNECTED && !server->paired) return H_PAIR;
+    if (disable_gamepad || c->viewonly) return H_CONTROLS;
+    if (c->dsu) return H_DSU;
+    if (state==STATE_CONNECTED || (r && r->frames)) return H_CONTROLS;
+    return config_host_protocol(c)==HOST_STEAM ? H_STEAM : H_HOST;
+}
+
+static void open_help(PCONFIGURATION c,PSERVER_DATA server)
+{
+    check_link();
+    help.origin=page;
+    help.topic=help_suggestion(c,server);
+    help.rescan=page==COMPUTERS && (browser.active || refresh);
+    if (page==COMPUTERS) bonjour_close(&browser);
+    page=HELP;
+}
+
+static const HelpSteps *current_steps(PCONFIGURATION c)
+{
+    if (help.topic==H_NET) {
+        if (help.link==LINK_NO_IP) return &help_no_ip;
+        if (help.link==LINK_NO_SOCKET) return &help_socket;
+        if (help.link==LINK_LOCAL_ONLY) return &help_linklocal;
+    }
+    if (help.topic==H_HOST && help.origin!=COMPUTERS && c->address &&
+        *help.address && !strcmp(help.address,c->address)) return &help_self;
+    if (help.topic==H_CONTROLS || help.topic==H_DSU) {
+        if (disable_gamepad) return &help_disabled;
+        if (c->viewonly) return &help_viewonly;
+    }
+    return &help_steps[help.topic];
+}
+
+static UiRect help_tile(int i)
+{
+    return ui_rect(62,157+(i%HELP_ROWS)*64,310,55);
+}
+
+static void draw_help(PCONFIGURATION c)
+{
+    const HelpSteps *steps=current_steps(c);
+    int base=help.topic/HELP_ROWS*HELP_ROWS;
+    header("Help");
+    label(64,55,24,413,TAG,"Wii U   %s",*help.address ? help.address : "No local IP");
+    const char *status=help.link==LINK_OK ? "Local check OK" :
+                       help.link==LINK_NO_SOCKET ? "Socket unavailable" :
+                       help.link==LINK_LOCAL_ONLY ? "Link-local address" : "No IP address";
+    centered(910,55,23,308,help.link==LINK_OK ? TAG : WARNING,status);
+    label(79,140,24,300,MUTED,"%s",base ? "2 / 2   Devices" : "1 / 2   First checks");
+    for (int i=base;i<base+HELP_ROWS;i++) {
+        UiRect tile=help_tile(i);
+        bool active=(int)help.topic==i;
+        ui_face(tile,17,active ? UI_SELECTED : UI_NORMAL);
+        label(tile.x+23,tile.y+37,25,247,active ? TAG : INK,"%s",help_cards[i].name);
+        if (active) ui_chevron(tile.x+280,tile.y+27,1,0,TAG);
+    }
+    ui_face(ui_rect(393,116,825,480),26,UI_NORMAL);
+    label(432,180,34,746,TAG,"%s",steps->heading);
+    Font_Box(432,208,742,2,1,EDGE);
+    for (int i=0;i<3;i++) {
+        int y=239+i*118;
+        Font_Box(430,y+6,53,53,26,0xDBF2F4);
+        label(447,y+43,29,39,TAG,"%d",i+1);
+        for (int k=0;k<2;k++)
+            label(503,y+24+38*k,25,690,INK,"%s",steps->step[i][k]);
+    }
+    const char *action=help_cards[help.topic].action;
+    if (steps==&help_disabled) action="Enable pad";
+    else if (help.topic==H_HOST && help.origin!=COMPUTERS && c->address && *c->address)
+        action="Edit address";
+    const struct key_hint keys[]={{"B","Back"},{"L/R","Page"},{"X","Check network"},{"A",action}};
+    footer(keys,COUNT(keys));
+}
+
+static void open_settings(PCONFIGURATION c,int start_row)
+{
+    draft = *c;
+    draft_route = c->viewonly ? 1 : !c->dsu ? 0 : c->dsu_motion ? 3 : 2;
+    draft_audio = draft.localaudio;
+    draft_touch = mouse_mode;
+    draft_swap = swap_buttons;
+    draft_auto = autostream;
+    row = start_row;
+    page = OPTIONS;
+}
+
+static void help_input(PCONFIGURATION c,uint32_t buttons)
+{
+    if (buttons & VPAD_BUTTON_B) {
+        page=help.origin;
+        if (page==COMPUTERS && help.rescan) refresh=true;
+    } else if (buttons & VPAD_BUTTON_X) {
+        check_link();
+        help.topic=H_NET;
+    } else if (buttons & (VPAD_BUTTON_L|VPAD_BUTTON_R)) {
+        help.topic=help.topic<H_WINDOWS ? H_WINDOWS : H_START;
+    } else if (buttons & (VPAD_BUTTON_LEFT|VPAD_BUTTON_RIGHT)) {
+        help.topic=(help.topic+HELP_ROWS)%H_COUNT;
+    } else if (buttons & VPAD_BUTTON_DOWN) help.topic=(help.topic+1)%H_COUNT;
+    else if (buttons & VPAD_BUTTON_UP) help.topic=(help.topic+H_COUNT-1)%H_COUNT;
+    else if (buttons & VPAD_BUTTON_A) {
+        // The menu owns the stopped input worker. Respect View only and
+        // DSU, and let the existing explicit Save action persist the change.
+        if (current_steps(c)==&help_disabled) {
+            disable_gamepad=0;
+            unsaved=true;
+            notice("GamePad enabled. The input route is unchanged. Press - to save.",false);
+            return;
+        }
+        if (help.topic==H_TEST) {
+            help.button=NULL;
+            help.x=help.y=-1;
+            page=PAD_TEST;
+            return;
+        }
+        menu_close();
+        switch (help.topic) {
+            case H_START:
+            case H_NET:
+                menu_open_hosts(c);
+                refresh=true;
+                break;
+            case H_HOST:
+                edit_address(c);
+                adding_host=help.origin==COMPUTERS;
+                break;
+            case H_PAIR:
+            case H_STEAM: break;
+            case H_VIDEO: open_settings(c,0); break;
+            case H_CONTROLS:
+            case H_WINDOWS:
+            case H_MAC:
+            case H_DSU: open_settings(c,11); break;
+            case H_TOUCH: open_settings(c,14); break;
+            case H_SOUND: open_settings(c,7); break;
+            case H_SD: open_settings(c,5); break;
+            default: break;
+        }
+    }
+}
+
+static UiRect pad_test_area(void) { return ui_rect(62,212,655,361); }
+
+static void pad_test_input(uint32_t buttons)
+{
+    if (buttons & VPAD_BUTTON_B) { page=HELP; return; }
+    static const struct { uint32_t mask; const char *name; } buttons_seen[]={
+        {VPAD_BUTTON_A,"A"},{VPAD_BUTTON_X,"X"},{VPAD_BUTTON_Y,"Y"},
+        {VPAD_BUTTON_UP,"Up"},{VPAD_BUTTON_DOWN,"Down"},
+        {VPAD_BUTTON_LEFT,"Left"},{VPAD_BUTTON_RIGHT,"Right"},
+        {VPAD_BUTTON_L,"L"},{VPAD_BUTTON_R,"R"},
+        {VPAD_BUTTON_ZL,"ZL"},{VPAD_BUTTON_ZR,"ZR"},
+        {VPAD_BUTTON_PLUS,"Plus"},{VPAD_BUTTON_MINUS,"Minus"},
+        {VPAD_BUTTON_STICK_L,"L3"},{VPAD_BUTTON_STICK_R,"R3"}
+    };
+    for (int i=0;i<COUNT(buttons_seen);i++) if (buttons & buttons_seen[i].mask) {
+        help.button=buttons_seen[i].name;
+        break;
+    }
+}
+
+static void pad_test_draw(void)
+{
+    header("Local pad test");
+    centered(62,164,29,1156,INK,"Press a button or tap the grid. This test stays on the Wii U.");
+    UiRect r=pad_test_area();
+    ui_face(r,24,UI_INSET);
+    for (int x=125;x<703;x+=66) Font_Box(x,231,2,320,0,0xCFDADD);
+    for (int y=260;y<555;y+=66) Font_Box(80,y,619,2,0,0xCFDADD);
+    if (help.x<0) centered(r.x,408,32,r.w,TAG,"Tap here");
+    else {
+        Font_Box(help.x-21,help.y-21,42,42,21,0x00A7AD);
+        Font_Box(help.x-13,help.y-13,26,26,13,UI_WHITE);
+        Font_Box(help.x-7,help.y-7,14,14,7,TAG);
+    }
+    ui_face(ui_rect(747,212,471,361),24,UI_NORMAL);
+    centered(747,277,25,471,MUTED,"Last button");
+    centered(747,352,51,471,TAG,help.button ? help.button : "--");
+    Font_Box(785,389,395,2,0,EDGE);
+    centered(747,451,25,471,MUTED,"Last tap");
+    char text[32]="--";
+    if (help.x>=0) snprintf(text,sizeof text,"%d, %d",help.x,help.y);
+    centered(747,518,42,471,TAG,text);
+    const struct key_hint keys[]={{"B","Back"}};
+    footer(keys,COUNT(keys));
 }
 
 static void computers_input(PCONFIGURATION c,uint32_t buttons)
@@ -1206,14 +1450,7 @@ static void home_input(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server, 
         page=REPORT;
     }
     else if (buttons & VPAD_BUTTON_PLUS) {
-        draft = *c;
-        draft_route = c->viewonly ? 1 : !c->dsu ? 0 : c->dsu_motion ? 3 : 2;
-        draft_audio = draft.localaudio;
-        draft_touch = mouse_mode;
-        draft_swap = swap_buttons;
-        draft_auto = autostream;
-        row = 0;
-        page = OPTIONS;
+        open_settings(c,0);
     } else if ((buttons & VPAD_BUTTON_ZL) && c->address && *c->address) {
         WakeResult result = wake_send(c->address);
         if (result == WAKE_SENT) notice("Wake packet sent on the local network.", false);
@@ -1264,7 +1501,18 @@ static uint32_t touch_input(PCONFIGURATION c, PSERVER_DATA server, int x, int y)
             }
         return 0;
     }
-    if (page == COMPUTERS) {
+    if ((page==HOME || page==COMPUTERS) && ui_hit(help_button(page==COMPUTERS),x,y))
+        return VPAD_BUTTON_STICK_R;
+    if (page==HELP) {
+        int first=help.topic/HELP_ROWS*HELP_ROWS;
+        for (int i=first;i<first+HELP_ROWS;i++) if (ui_hit(help_tile(i),x,y)) {
+            help.topic=i;
+            dirty=true;
+            break;
+        }
+    } else if (page==PAD_TEST) {
+        if (ui_hit(pad_test_area(),x,y)) { help.x=x; help.y=y; dirty=true; }
+    } else if (page == COMPUTERS) {
         int first=computers.selected/PC_PAGE*PC_PAGE;
         for (int i=0; i<PC_PAGE && first+i<computers.count; ++i)
             if (ui_hit(pc_tile(i),x,y)) { computers.selected=first+i; notice("",false); break; }
@@ -1322,7 +1570,12 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
         if (tap) buttons |= touch_input(c,server,x,y);
         if (buttons) {
             dirty = true;
-            switch (page) {
+            if (((page==HOME || page==COMPUTERS) && (buttons & VPAD_BUTTON_STICK_R)) ||
+                (page==COMPUTERS && (buttons & VPAD_BUTTON_ZR)) ||
+                (page==ABOUT && (buttons & VPAD_BUTTON_X))) open_help(c,server);
+            else switch (page) {
+                case HELP: help_input(c,buttons); break;
+                case PAD_TEST: pad_test_input(buttons); break;
                 case ABOUT:
                     if (buttons & VPAD_BUTTON_B) page=HOME;
                     else if (buttons & VPAD_BUTTON_A) page=CREDITS;
@@ -1352,6 +1605,8 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
     }
     if (dirty) {
         switch (page) {
+            case HELP: draw_help(c); break;
+            case PAD_TEST: pad_test_draw(); break;
             case ABOUT: about(); break;
             case CREDITS: credits(); break;
             case COMPUTERS: draw_computers(c,server); break;
