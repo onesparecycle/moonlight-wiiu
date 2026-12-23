@@ -21,6 +21,13 @@ static void locale_flows(void)
     c.app="Play"; dirty=true; press(0);
     assert(visible("Play") && visible("Играть"));
     c.app=old_app; dirty=true; press(0); shot("39-ru-home");
+    KEY(Y); assert(page==ADDRESS && visible("IP-адрес")); shot("39-ru-ip");
+    KEY(PLUS); assert(editor.mode==IP_DIGITS && visible("Цифры"));
+    shot("39-ru-digits");
+    KEY(B); KEY(X); assert(page==KEYBOARD && visible("Имя компьютера"));
+    strcpy(host_text,"8.8.8.8"); KEY(A);
+    assert(editor.mode==IP_CONFIRM && visible("Проверка IP") && state==STATE_CONNECTED);
+    KEY(B); KEY(B); assert(page==HOME);
     KEY(PLUS); assert(page==OPTIONS);
     for (int i=0;i<18;i++) KEY(DOWN);
     KEY(Y); assert(page==RECOVERY); shot("39-ru-recovery"); KEY(B);

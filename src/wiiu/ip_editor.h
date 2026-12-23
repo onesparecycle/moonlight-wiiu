@@ -36,3 +36,7 @@ void ip_editor_open(IpEditor *e, const char *current, const IpNetwork *net,
                     const char *const *saved, size_t count);
 IpResult ip_editor_update(IpEditor *e, const IpInput *sample);
 void ip_editor_draw(const IpEditor *e);
+// Optional label lookup for embedding in multilingual menus. Only internal
+// labels are passed to this function, never addresses or format strings.
+typedef const char *(*IpTranslate)(const char *english);
+void ip_editor_draw_localized(const IpEditor *e, IpTranslate lookup);

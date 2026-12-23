@@ -37,9 +37,9 @@ static void ip_draw_column(const IpWheel *w, int i)
     if (i<3) Font_Box(r.x+r.w+9,middle+16,14,14,7,UI_MUTED);
 }
 
-static void ip_draw_wheels(const IpEditor *e)
+static void ip_draw_wheels(const IpEditor *e, IpTranslate lookup)
 {
-    ui_screen("IP Address");
+    ui_screen(lookup("IP Address"));
     const uint8_t *ip=e->wheel.octet;
     IpKind kind=ip_classify(&e->net,ip);
     bool valid = kind == IP_PRIVATE || kind == IP_LINK_LOCAL || kind == IP_CGNAT || kind == IP_PUBLIC;
@@ -48,35 +48,35 @@ static void ip_draw_wheels(const IpEditor *e)
     ip_format(ip,address);
     bool draft=e->selected>=0 ? e->hints[e->selected].octets<4 : e->prefilled && !e->edited;
     const char *help = !valid ? "  •  Choose a host address" : draft ? "  •  Check the suggested numbers" : "";
-    snprintf(message,sizeof message,"%s     %s%s",address,type,help);
+    snprintf(message,sizeof message,"%s     %s%s",address,lookup(type),lookup(help));
     ui_center(ui_rect(48,102,1184,53),29,valid ? UI_INK : UI_WARNING,message);
     for (int i=0; i<4; ++i) ip_draw_column(&e->wheel,i);
     if (!e->count) {
         ui_center(ui_rect(60,445,1160,76),27,UI_MUTED,
-                  "Use the keypad for exact numbers or enter a host name with X.");
+                  lookup("Use the keypad for exact numbers or enter a host name with X."));
     }
     for (int i=0; i<(int)e->count; ++i) {
         UiRect r=ip_choice(i);
         ui_face(r,22,i==e->selected ? UI_SELECTED : UI_NORMAL);
         ip_hint_format(&e->hints[i],address);
-        ui_center(ui_rect(r.x+6,r.y+9,r.w-12,31),23,UI_MUTED,e->hints[i].label);
+        ui_center(ui_rect(r.x+6,r.y+9,r.w-12,31),23,UI_MUTED,lookup(e->hints[i].label));
         ui_center(ui_rect(r.x+6,r.y+39,r.w-12,38),27,UI_ACCENT,address);
     }
     ui_center(ui_rect(56,538,1168,68),25,UI_MUTED,
-              "Drag a number or tilt the stick.   L / R change by 10.   Hold ZL / ZR to speed up.");
-    ui_action(ip_action_rect(IP_BACK),UI_NORMAL,26,"B","Back");
-    ui_action(ip_action_rect(IP_NAME),UI_NORMAL,25,"X","Host name");
-    ui_action(ip_action_rect(IP_PAD),UI_NORMAL,25,"+","Keypad");
-    if (e->count) ui_action(ip_action_rect(IP_HINT),UI_NORMAL,25,"Y","Suggest");
+              lookup("Drag a number or tilt the stick.   L / R change by 10.   Hold ZL / ZR to speed up."));
+    ui_action(ip_action_rect(IP_BACK),UI_NORMAL,26,"B",lookup("Back"));
+    ui_action(ip_action_rect(IP_NAME),UI_NORMAL,25,"X",lookup("Host name"));
+    ui_action(ip_action_rect(IP_PAD),UI_NORMAL,25,"+",lookup("Keypad"));
+    if (e->count) ui_action(ip_action_rect(IP_HINT),UI_NORMAL,25,"Y",lookup("Suggest"));
     ui_action(ip_action_rect(IP_APPLY),valid ? UI_SELECTED : UI_DISABLED,27,"A",
-              !valid ? "Unavailable" : (kind==IP_PUBLIC || kind==IP_CGNAT) ? "Review" : "Connect");
+              !valid ? lookup("Unavailable") : (kind==IP_PUBLIC || kind==IP_CGNAT) ? lookup("Review") : lookup("Connect"));
 }
 
-static void ip_draw_digits(const IpEditor *e)
+static void ip_draw_digits(const IpEditor *e, IpTranslate lookup)
 {
-    ui_screen("Number Keypad");
+    ui_screen(lookup("Number Keypad"));
     char text[64];
-    snprintf(text,sizeof text,"Number %d of 4",e->pad_index+1);
+    snprintf(text,sizeof text,"%s %d %s",lookup("Number"),e->pad_index+1,lookup("of 4"));
     ui_center(ui_rect(62,157,532,62),32,UI_INK,text);
     ui_face(ui_rect(98,237,460,121),24,UI_INSET);
     snprintf(text,sizeof text,"%d",e->number);
@@ -88,40 +88,48 @@ static void ip_draw_digits(const IpEditor *e)
         if (i<3) Font_Box(ip_part_rect(i).x+120,421,7,7,3,UI_MUTED);
     }
     ui_center(ui_rect(62,456,532,52),25,e->invalid ? UI_WARNING : UI_MUTED,
-              e->invalid ? "Enter a value from 0 to 255." : "Choose a digit with A or tap it.");
-    ui_center(ui_rect(62,506,532,52),25,UI_MUTED,"Press + to set it or B to cancel.");
+              e->invalid ? lookup("Enter a value from 0 to 255.") : lookup("Choose a digit with A or tap it."));
+    ui_center(ui_rect(62,506,532,52),25,UI_MUTED,lookup("Press + to set it or B to cancel."));
     const char *keys[] = {"1","2","3","4","5","6","7","8","9","Delete","0","OK"};
     for (int i=0; i<12; ++i)
-        ui_button(ip_digit_rect(i),i==e->key ? UI_SELECTED : UI_NORMAL,i==9 ? 31 : 42,keys[i]);
-    ui_action(ip_action_rect(IP_BACK),UI_NORMAL,26,"B","Back");
-    ui_action(ip_action_rect(IP_NAME),UI_NORMAL,25,"L","Previous");
-    ui_action(ip_action_rect(IP_PAD),UI_NORMAL,25,"Y","Delete");
-    ui_action(ip_action_rect(IP_HINT),UI_NORMAL,25,"R","Next");
-    ui_action(ip_action_rect(IP_APPLY),UI_SELECTED,27,"+","Done");
+        ui_button(ip_digit_rect(i),i==e->key ? UI_SELECTED : UI_NORMAL,i==9 ? 31 : 42,i==9 ? lookup(keys[i]) : keys[i]);
+    ui_action(ip_action_rect(IP_BACK),UI_NORMAL,26,"B",lookup("Back"));
+    ui_action(ip_action_rect(IP_NAME),UI_NORMAL,25,"L",lookup("Previous"));
+    ui_action(ip_action_rect(IP_PAD),UI_NORMAL,25,"Y",lookup("Delete"));
+    ui_action(ip_action_rect(IP_HINT),UI_NORMAL,25,"R",lookup("Next"));
+    ui_action(ip_action_rect(IP_APPLY),UI_SELECTED,27,"+",lookup("Done"));
 }
 
-static void ip_draw_review(const IpEditor *e)
+static void ip_draw_review(const IpEditor *e, IpTranslate lookup)
 {
-    ui_screen("Check IP Address");
+    ui_screen(lookup("Check IP Address"));
     char address[16];
     ip_format(e->wheel.octet,address);
     ui_face(ui_rect(123,162,1034,367),36,UI_NORMAL);
     ui_center(ui_rect(140,193,1000,63),32,UI_INK,
-              ip_classify(&e->net,e->wheel.octet)==IP_PUBLIC ? "Connect to this public address?" :
-              "Connect to this shared address?");
+              ip_classify(&e->net,e->wheel.octet)==IP_PUBLIC ? lookup("Connect to this public address?") :
+              lookup("Connect to this shared address?"));
     ui_center(ui_rect(158,263,964,113),63,UI_ACCENT,address);
-    ui_center(ui_rect(140,390,1000,48),28,UI_MUTED,"Only continue if you recognize this host.");
-    ui_center(ui_rect(140,446,1000,46),26,UI_MUTED,"No connection has been made yet.");
-    ui_action(ip_action_rect(IP_BACK),UI_NORMAL,26,"B","Back");
-    ui_action(ip_action_rect(IP_APPLY),UI_SELECTED,27,"A","Connect");
+    ui_center(ui_rect(140,390,1000,48),28,UI_MUTED,lookup("Only continue if you recognize this host."));
+    ui_center(ui_rect(140,446,1000,46),26,UI_MUTED,lookup("No connection has been made yet."));
+    ui_action(ip_action_rect(IP_BACK),UI_NORMAL,26,"B",lookup("Back"));
+    ui_action(ip_action_rect(IP_APPLY),UI_SELECTED,27,"A",lookup("Connect"));
 }
+
+static const char *ip_original_text(const char *text) { return text; }
 
 void ip_editor_draw(const IpEditor *e)
 {
+    ip_editor_draw_localized(e,NULL);
+}
+
+void ip_editor_draw_localized(const IpEditor *e, IpTranslate lookup)
+{
+    if (!lookup) lookup=ip_original_text;
     switch (e->mode) {
-        case IP_ROLL: ip_draw_wheels(e); break;
-        case IP_DIGITS: ip_draw_digits(e); break;
-        case IP_CONFIRM: ip_draw_review(e); break;
+        case IP_ROLL: ip_draw_wheels(e,lookup); break;
+        case IP_DIGITS: ip_draw_digits(e,lookup); break;
+        case IP_CONFIRM: ip_draw_review(e,lookup); break;
     }
     Font_EndCanvas();
 }

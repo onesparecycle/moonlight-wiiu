@@ -599,7 +599,7 @@ static void draw_keyboard(void)
     const char *shown = host_text;
     while (*shown && Font_TextWidth(30,shown)>916) ++shown;
     label(84,158,30,916,*shown ? INK : MUTED,"%s",*shown ? shown : tr("Host name or IP address"));
-    ui_button(ui_rect(1050,117,168,62),UI_NORMAL,25,"Clear");
+    ui_button(ui_rect(1050,117,168,62),UI_NORMAL,25,tr("Clear"));
     const char *name=saved_name();
     if (name) {
         menu_action(ui_rect(64,190,222,54),UI_NORMAL,24,"+","Complete");
@@ -612,9 +612,9 @@ static void draw_keyboard(void)
         bool focused = x==key_col && y==key_row;
         ui_button(keyboard_key(y,x),focused ? UI_SELECTED : UI_NORMAL,32,key);
     }
-    ui_button(keyboard_key(3,9),UI_NORMAL,23,"Delete");
+    ui_button(keyboard_key(3,9),UI_NORMAL,23,ui_prefs.ru ? "Удал." : "Delete");
     label(65,584,24,1150,is_error ? WARNING : MUTED,"%s",
-          is_error && *message_buffer ? message_buffer : "Tap a key or move with the D-pad and type with X.");
+          tr(is_error && *message_buffer ? message_buffer : "Tap a key or move with the D-pad and type with X."));
     const struct key_hint keys[] = {{"A", "Apply"}, {"X", "Type"}, {"R", ".local"}, {"Y", "Delete"}, {"-", "Clear"}, {"B", "Back"}};
     footer(keys, COUNT(keys));
 }
@@ -1728,7 +1728,7 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
             case COMPUTERS: draw_computers(c,server); break;
             case REPORT: draw_report(); break;
             case HOME: home(c, server); break;
-            case ADDRESS: ip_editor_draw(&editor); break;
+            case ADDRESS: ip_editor_draw_localized(&editor,tr); break;
             case KEYBOARD: draw_keyboard(); break;
             case SWITCH_GAMES:
             case SWITCH_SETUP: draw_switch(c,server); break;
