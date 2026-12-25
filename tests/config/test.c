@@ -15,6 +15,10 @@ static void write_config(const char *text) {
 
 static void display_colors(void) {
   CONFIGURATION c;
+  write_config("[general]\naudio_ax=true\n[host.fast]\naddress=one.local\npreset=audio-fast\n");
+  config_parse(0,NULL,&c);
+  assert(!c.warnings && !c.audio_ax && c.audio_samples==256 && c.audio_queue_ms==20);
+  clear(&c);
   write_config("address=one.local\naddress=two.local\ncolor_range=full\n");
   config_parse(0,NULL,&c);
   assert(!c.warnings && !c.video_levels && !c.video_matrix && c.stream.colorRange==COLOR_RANGE_FULL);

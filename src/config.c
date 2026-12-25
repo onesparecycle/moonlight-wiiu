@@ -241,6 +241,9 @@ static const struct {
     [OPT_gamepad_only] = 1, [OPT_latest_frame] = 1,
     [OPT_input_poll_ms] = 4, [OPT_audio_samples] = 512, [OPT_audio_queue_ms] = 40
   } } },
+  { "audio-fast", { OPTION_BIT(OPT_audio_ax) | OPTION_BIT(OPT_audio_samples) | OPTION_BIT(OPT_audio_queue_ms), {
+    [OPT_audio_ax] = 0, [OPT_audio_samples] = 256, [OPT_audio_queue_ms] = 20
+  } } },
   { "tv-quality", { DISPLAY_OPTIONS | TIMING_OPTIONS, {
     [OPT_width] = 1280, [OPT_height] = 720, [OPT_fps] = 60, [OPT_bitrate] = 7000,
     [OPT_input_poll_ms] = 8, [OPT_audio_samples] = 1024, [OPT_audio_queue_ms] = 60
