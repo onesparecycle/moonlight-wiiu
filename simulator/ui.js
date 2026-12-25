@@ -7,6 +7,7 @@ const words={
   demo:["SIMULATED STREAM","ИМИТАЦИЯ СТРИМА"],
   stream:["Press L + R + Plus to open Quick controls.","Нажмите L + R + плюс для быстрого меню."],
   quick:["Use ↑ ↓ and A. Choose Disconnect to return. B resumes this simulation.","Выбор через ↑ ↓ и A. Disconnect вернёт в главное меню, B продолжит показ."],
+  preview:["Compare colors on a Wii U. Release X to return to Quick controls.","Сравнить цвета можно на Wii U. Отпустите X, чтобы вернуться в меню игры."],
   pairing:["This PIN is an example. Press A to simulate approval on the host or B to cancel.","PIN вымышленный. Нажмите A для имитации подтверждения на ПК или B для отмены."],
   calibration:["Calibration","Калибровка"], appearance:["Appearance","Оформление"],
   lab:["Feature lab","Все настройки"], games:["Games","Игры"], doctor:["Doctor","Диагностика"], recovery:["Recovery","Восстановление"],
@@ -100,13 +101,13 @@ function updateMode(force=false) {
   mode=next;
   const tuning=core?.tuning() && mode===1;
   $("context").textContent=!mode && tips[hint] ? tips[hint][language] :
-     t(tuning?"tune":["ready","stream","quick","pairing"][mode]);
-  $("scene").querySelector("p").textContent=t(tuning?"tune":"stream");
+     t(tuning?"tune":["ready","stream","quick","pairing","preview"][mode]);
+  $("scene").querySelector("p").textContent=t(tuning?"tune":mode===4?"preview":"stream");
   $("play").hidden=mode!==1 || tuning;
-  $("scene").hidden=mode!==1&&mode!==2;
-  $("screen").dataset.playing=mode;
+  $("scene").hidden=mode!==1&&mode!==2&&mode!==4;
+  $("screen").dataset.playing=mode===4?1:mode;
   $("active").textContent=tuning ? t("calibration")+" · "+round+"/3" :
-     mode===1||mode===2 ? ui.text(core.app()) : "";
+     $("scene").hidden ? "" : ui.text(core.app());
   for (const button of document.querySelectorAll("[data-go]")) button.disabled=mode!==0;
 }
 function fail(error) {

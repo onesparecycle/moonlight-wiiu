@@ -26,6 +26,8 @@ Tap the GamePad screen, use the on-screen buttons or connect a controller recogn
 | Minus, Equals | Minus, Plus |
 | Q during a simulated stream | L + R + Plus |
 
+With Quick controls open, hold **X** to hide the panel and release it to return. Comparing RC3.9 colors requires live video on a Wii U. On the separate **Quit host app?** confirmation screen, **X** confirms quitting.
+
 ## Build and test
 
 From the repository root or the extracted **Source & licenses** archive, use Zig 0.13.0 with its bundled libc sources and notices, and Python 3.10 or later. A Python virtual environment with the official Zig compiler wheel also works.

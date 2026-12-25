@@ -167,7 +167,11 @@ API(start) void start(int fault,int launch,int fresh) {
         help_input(&cfg,VPAD_BUTTON_Y);
     }
 }
-API(mode) int mode(void) { return playing ? (quick_blocked() ? 2 : 1) : pairing ? 3 : 0; }
+API(mode) int mode(void) {
+    if (!playing) return pairing ? 3 : 0;
+    if (quick_legacy_preview()) return 4;
+    return quick_blocked() ? 2 : 1;
+}
 API(tuning) int tuning(void) {
     return menu_tuning();
 }
@@ -224,7 +228,8 @@ API(tick) void tick(uint32_t ms,uint32_t hold,int x,int y,float sx,float sy) {
         else return;
         trigger=0;
     }
-    if (playing && menu_tuning() && (ms-began>=1400 || (trigger&VPAD_BUTTON_B))) {
+    bool consumed=playing && quick_input(hold,trigger);
+    if (playing && !consumed && menu_tuning() && (ms-began>=1400 || (trigger&VPAD_BUTTON_B))) {
         bool completed=!(trigger&VPAD_BUTTON_B);
         playing=false;
         if (completed) example_trial();
@@ -233,9 +238,8 @@ API(tick) void tick(uint32_t ms,uint32_t hold,int x,int y,float sx,float sy) {
         menu_tune_return(&cfg,completed);
     }
     if (playing) {
-        quick_input(hold,trigger);
         uint32_t chord=VPAD_BUTTON_L|VPAD_BUTTON_R|VPAD_BUTTON_MINUS;
-        if ((hold&chord)!=chord) stopping=false;
+        if (consumed || (hold&chord)!=chord) stopping=false;
         else if (!stopping) { stopping=true; stop_begin=ms; }
         if (quick_stop()!=QUICK_CONTINUE || (stopping && ms-stop_begin>=750)) {
             playing=false;
