@@ -41,6 +41,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert measured["av_video_first_us"]==4000 and measured["av_video_last_us"]==8000
     assert measured["av_audio_first_us"]==5000 and measured["av_audio_last_us"]==27000
     assert measured["av_stale"]==1
+    assert measured["slow_run_60"]==measured["missed_peak_60"]==0 and measured["sd_mode"]==1
     assert measured["trial_version"] == measured["trial_done"] == measured["meter_reset"] == 1
     assert measured["trial_frames"] == 3540 and measured["trial_worst_us"] == 1016667
     assert measured["trial_lost"] == 0 and measured["trial_duration_us"] == 60_000_000

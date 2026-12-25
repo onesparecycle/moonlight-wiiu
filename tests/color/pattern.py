@@ -33,7 +33,13 @@ with sync_playwright() as pw:
             if os.getenv('PATTERN_PREVIEW'):
                 Path(os.environ['PATTERN_PREVIEW'],f'{lang}-{width}.png').write_bytes(shot)
             page.locator('#lang').click()
+        page.goto(html.with_name('compare.html').as_uri())
+        image = Image.open(BytesIO(page.screenshot())).convert('RGB')
+        for j, rgb in enumerate(colors[:10]+[(128,128,128)]+colors[10:20]+colors[21:27]+[colors[20]]):
+            x = int(width*(90+74*(j%7))/1280)
+            y = int(height*(188+105*(j//7))/720)
+            assert image.getpixel((x,y)) == rgb, (j,x,y)
         assert not errors, errors
         page.close()
     browser.close()
-    print('PASS offline SDR chart, RU/EN, 4 layouts, 224 sampled RGB patches')
+    print('PASS offline SDR chart, RU/EN, 4 layouts, 336 sampled RGB patches')
