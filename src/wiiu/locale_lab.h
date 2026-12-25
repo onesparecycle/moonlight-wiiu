@@ -14,6 +14,7 @@ static inline const char *tr_lab(const char *text)
         {"Touch and logs","Сенсор и отчёты"},
         {"Connection","Подключение"},
         {"Startup","Запуск"},
+        {"Display color","Цвет на Wii U"},
         {"Conflict","Конфликт настроек"},
         {"Editing a draft","Черновик"},
         {"Selected computer","Выбранный компьютер"},
@@ -92,7 +93,7 @@ static inline const char *tr_lab(const char *text)
         {"Video bitrate","Битрейт видео"},
         {"Higher rates can preserve detail but add pressure on the network.","Высокий битрейт помогает сохранить детали, но сильнее нагружает сеть."},
         {"Video range","Диапазон яркости"},
-        {"Request full or limited levels. Check the black and white test bars.","Полный или ограниченный диапазон. Проверьте чёрные и белые полосы."},
+        {"Ask Sunshine for full or limited levels. See Display color for Wii U settings.","Запросить диапазон у Sunshine. Настройки экрана в разделе «Цвет на Wii U»."},
 
         {"Auto-start","Автозапуск"},
         {"Start the selected app after the host check. Hold B at boot to bypass.","После проверки ПК запустить приложение. Чтобы пропустить, держите B при старте."},
@@ -104,6 +105,15 @@ static inline const char *tr_lab(const char *text)
         {"854 x 480 fits the GamePad. Larger frames take longer to decode.","Экран GamePad рассчитан на 854 x 480. Крупные кадры дольше декодируются."},
         {"Host protocol","Протокол"},
         {"Steam needs its own pairing file. First change separates flat host settings.","Для Steam нужен файл сопряжения. Каждый ПК получит отдельный профиль."},
+
+        {"Display levels","Диапазон на Wii U"},
+        {"Match the video range on Wii U. Try this if blacks look gray or lose detail.","Подберите диапазон, если чёрный выглядит серым или в тенях пропали детали."},
+        {"Color matrix","Цветовая матрица"},
+        {"Choose how Wii U converts video colors. Try this if hues look wrong.","Выберите способ обработки цвета на Wii U, если искажены оттенки."},
+        {"Legacy","Как раньше"},
+        {"Legacy uses the old conversion and ignores Color matrix.","В режиме «Как раньше» выбор матрицы не влияет на цвет."},
+        {"With both on Auto, Steam uses the old conversion if H.264 has no color data.","Если оба режима «Авто» и в H.264 нет данных о цвете, Steam работает как раньше."},
+        {"Auto uses H.264 color data first, then the settings requested from Sunshine.","«Авто» берёт данные о цвете из H.264. Если их нет, из запроса к Sunshine."},
 
         {"Sunshine only. Steam does not use this setting.","Только для Sunshine. В Steam этот параметр не действует."},
         {"Add a computer first to choose its protocol.","Для выбора протокола сначала добавьте компьютер."},

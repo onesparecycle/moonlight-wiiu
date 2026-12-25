@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "video_color.h"
+
 // The editor uses the same draft as basic Settings. Never touch live input,
 // storage, or a protocol merely because the user highlighted a row.
 enum LabID {
@@ -8,9 +10,10 @@ enum LabID {
     F_ADAPT,F_POLL,F_PAD,F_RUMBLE,F_ROUTE,
     F_TOUCH,F_SLOP,F_SWAP,F_HUD,F_LOG,
     F_NET,F_PACKET,F_BUFFER,F_RATE,F_COLOR,
-    F_AUTO,F_QUIT,F_BROWSE,F_SIZE,F_PROTOCOL,F_COUNT
+    F_AUTO,F_QUIT,F_BROWSE,F_SIZE,F_PROTOCOL,
+    F_LEVELS,F_MATRIX,F_COUNT
 };
-enum { LAB_ROWS=5 };
+enum { LAB_ROWS=5, LAB_PAGES=(F_COUNT+LAB_ROWS-1)/LAB_ROWS };
 static int lab,draft_disabled,draft_slop,draft_channels,draft_quit,draft_protocol;
 static bool lab_confirm;
 static const int ages[]={0,8,12,16,20,25,33,40,50,67,100,150,200,250};
@@ -22,7 +25,11 @@ static const char *channel_names[]={"Stereo","5.1","7.1"};
 static const char *transport[]={"LAN","WAN","Auto"};
 static const char *pad_labels[]={"Enabled","Disabled"};
 static const char *protocol_names[]={"Sunshine","Steam"};
-static const char *lab_groups[]={"Video timing","Audio","Controller","Touch and logs","Connection","Startup"};
+static const int levels[]={VIDEO_LEVELS_AUTO,VIDEO_LEVELS_LIMITED,VIDEO_LEVELS_FULL,VIDEO_LEVELS_LEGACY};
+static const char *level_names[]={"Auto","Limited","Full","Legacy"};
+static const char *matrix_names[]={"Auto","BT.601","BT.709"};
+static const char *lab_groups[]={"Video timing","Audio","Controller","Touch and logs","Connection","Startup","Display color"};
+_Static_assert(COUNT(lab_groups)==LAB_PAGES,"Feature lab pages");
 typedef struct {
     const char *title,*key,*description;
     int *value;
@@ -58,12 +65,14 @@ static const LabField lab_fields[F_COUNT]={
     FIELD("Packet size","packetsize","Use 1392 on Ethernet. Try 1024 only if larger packets cause problems.",draft.stream.packetSize,packets,"bytes",NULL),
     FIELD("Receive buffer","video_buffer_kib","Request space for video packets. The system may grant less.",draft.video_buffer_kib,buffers,"KiB",NULL),
     FIELD("Video bitrate","bitrate","Higher rates can preserve detail but add pressure on the network.",draft.stream.bitrate,bitrate,"kbps",NULL),
-    FIELD("Video range","color_range","Request full or limited levels. Check the black and white test bars.",draft.stream.colorRange,binary,"",ranges),
+    FIELD("Video range","color_range","Ask Sunshine for full or limited levels. See Display color for Wii U settings.",draft.stream.colorRange,binary,"",ranges),
     FLAG("Auto-start","autostream","Start the selected app after the host check. Hold B at boot to bypass.",draft_auto),
     FLAG("End game on exit","quitappafter","Warning! A local exit can close the remote game and lose unsaved play.",draft_quit),
     FLAG("Find PCs at start","auto_discover","Browse on first launch without a saved host. X still refreshes manually.",draft.auto_discover),
     FIELD("Resolution","width / height","854 x 480 fits the GamePad. Larger frames take longer to decode.",draft.stream.width,widths,"",NULL),
-    FIELD("Host protocol","protocol","Steam needs its own pairing file. First change separates flat host settings.",draft_protocol,binary,"",protocol_names)
+    FIELD("Host protocol","protocol","Steam needs its own pairing file. First change separates flat host settings.",draft_protocol,binary,"",protocol_names),
+    FIELD("Display levels","video_levels","Match the video range on Wii U. Try this if blacks look gray or lose detail.",draft.video_levels,levels,"",level_names),
+    FIELD("Color matrix","video_matrix","Choose how Wii U converts video colors. Try this if hues look wrong.",draft.video_matrix,tri,"",matrix_names)
 };
 #undef FIELD
 #undef FLAG
@@ -83,6 +92,14 @@ static LabNote lab_note(int id)
 #define EXPLAIN(s) return (LabNote){.why=s}
 #define FIX(s,f,v,x) return (LabNote){s,f,&(v),x,false}
 #define STOP(s,f,v,x) return (LabNote){s,f,&(v),x,true}
+    if ((id==F_LEVELS || id==F_MATRIX) && draft.video_levels==VIDEO_LEVELS_LEGACY)
+        EXPLAIN("Legacy uses the old conversion and ignores Color matrix.");
+    if ((id==F_LEVELS && draft.video_levels==VIDEO_LEVELS_AUTO) ||
+        (id==F_MATRIX && draft.video_matrix==VIDEO_MATRIX_AUTO)) {
+        if (steam)
+            EXPLAIN("With both on Auto, Steam uses the old conversion if H.264 has no color data.");
+        EXPLAIN("Auto uses H.264 color data first, then the settings requested from Sunshine.");
+    }
     if (steam && (id==F_PACKET || id==F_LOCAL || id==F_COLOR || id==F_BUFFER || id==F_BACKLOG ||
                   id==F_QUIT || id==F_TOUCH || id==F_SLOP || id==F_CHANNELS))
         EXPLAIN("Sunshine only. Steam does not use this setting.");
@@ -171,11 +188,12 @@ static void lab_draw(void)
     LabNote note=lab_note(lab);
     int group=lab/LAB_ROWS,blocked=lab_blocker();
     header("Feature lab");
-    label(64,55,24,370,TAG,"%d / %d    %s",group+1,F_COUNT/LAB_ROWS,tr(lab_groups[group]));
+    label(64,55,24,370,TAG,"%d / %d    %s",group+1,LAB_PAGES,tr(lab_groups[group]));
     centered(881,55,23,350,blocked>=0 ? WARNING : TAG,blocked>=0 ? "Conflict" : "Editing a draft");
     label(79,132,22,406,MUTED,"%s",tr(draft.profiles.sectioned ? "Selected computer" : "Shared profile"));
     for(int i=0;i<LAB_ROWS;i++) {
         int id=group*LAB_ROWS+i;
+        if (id>=F_COUNT) break;
         UiRect r=lab_rect(i);
         ui_face(r,21,id==lab ? UI_SELECTED : UI_NORMAL);
         char value[48]; lab_value(id,value,sizeof value);
@@ -238,8 +256,12 @@ static void lab_input(PCONFIGURATION c,uint32_t b)
     else if (b&VPAD_BUTTON_Y) lab_confirm=note.fix!=NULL;
     else if (b&VPAD_BUTTON_DOWN) lab=(lab+1)%F_COUNT;
     else if (b&VPAD_BUTTON_UP) lab=(lab+F_COUNT-1)%F_COUNT;
-    else if (b&VPAD_BUTTON_L) lab=(lab+F_COUNT-LAB_ROWS)%F_COUNT;
-    else if (b&VPAD_BUTTON_R) lab=(lab+LAB_ROWS)%F_COUNT;
+    else if (b&(VPAD_BUTTON_L|VPAD_BUTTON_R)) {
+        int step=(b&VPAD_BUTTON_L) ? -1 : 1;
+        int group=(lab/LAB_ROWS+LAB_PAGES+step)%LAB_PAGES;
+        lab=group*LAB_ROWS+lab%LAB_ROWS;
+        if (lab>=F_COUNT) lab=F_COUNT-1;
+    }
     else if (b&VPAD_BUTTON_LEFT) lab_step(-1);
     else if (b&VPAD_BUTTON_RIGHT) lab_step(1);
     else if (b&(VPAD_BUTTON_PLUS|VPAD_BUTTON_A)) options_input(c,b);
@@ -249,7 +271,9 @@ static uint32_t lab_tap(int x,int y)
 {
     if (lab_confirm) return 0;
     for(int i=0;i<LAB_ROWS;i++) if (ui_hit(lab_rect(i),x,y)) {
-        lab=lab/LAB_ROWS*LAB_ROWS+i;
+        int id=lab/LAB_ROWS*LAB_ROWS+i;
+        if (id>=F_COUNT) return 0;
+        lab=id;
         dirty=true;
     }
     if (ui_hit(lab_arrow(0),x,y)) return VPAD_BUTTON_LEFT;

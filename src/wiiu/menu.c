@@ -784,7 +784,7 @@ static struct option options[] = {
     OPT("GamePad rumble", "Experimental. Requires vibration support on the host.", rumble, binary, "", onoff),
     {"Swap A/B and X/Y", "Swap button positions during play. Menu controls stay the same.", &draft_swap, binary, 2, "", onoff},
     {"Touch input", "Touchpad moves the cursor. Pointer clicks under the stylus. Touchscreen sends touch events.", &draft_touch, tri, 3, "", touch},
-    OPT("Video range", "Ask the host for full or limited video levels. Check blacks and highlights after changing.", stream.colorRange, binary, "", ranges),
+    OPT("Video range", "Ask Sunshine for full or limited levels. X opens display color settings on Wii U.", stream.colorRange, binary, "", ranges),
     {"Play audio on host", "Ask the host to keep playing audio while streaming.", &draft_audio, binary, 2, "", onoff},
     {"Auto-start", "Start streaming on launch if the selected host is paired.", &draft_auto, binary, 2, "", onoff}
 };
@@ -844,7 +844,10 @@ static void draw_options(void)
 
 static void options_input(PCONFIGURATION c, uint32_t buttons)
 {
-    if (buttons & VPAD_BUTTON_X) page=LAB;
+    if (buttons & VPAD_BUTTON_X) {
+        if (options[row].value==&draft.stream.colorRange) lab=F_LEVELS;
+        page=LAB;
+    }
     else if (buttons & VPAD_BUTTON_Y) menu_open_recovery();
     else if (buttons & VPAD_BUTTON_B) page = HOME;
     else if (buttons & (VPAD_BUTTON_A | VPAD_BUTTON_PLUS)) {

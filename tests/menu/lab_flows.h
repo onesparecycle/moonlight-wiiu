@@ -30,6 +30,32 @@ static void lab_flows(void)
     }
     assert(!lab);
     KEY(B);assert(page==HOME && !memcmp(&c,&original,sizeof c) && !pointer_slop);
+    // The short final page supports shoulder buttons, D-pad wrap and touch.
+    KEY(PLUS);KEY(X);KEY(L);
+    assert(lab==F_LEVELS && visible("7 / 7    Display color") && visible("video_levels"));
+    shot("color");
+    ui_prefs.ru=true; KEY(DOWN); KEY(UP); shot("color-auto-ru"); ui_prefs.ru=false;
+    tap(160,280); assert(lab==F_MATRIX && visible("video_matrix"));
+    tap(160,544); assert(lab==F_MATRIX);
+    KEY(R); assert(lab==F_AGE);
+    KEY(UP);KEY(UP); assert(lab==F_MATRIX);
+    KEY(UP);KEY(UP); assert(lab==F_PROTOCOL);
+    KEY(R); assert(lab==F_MATRIX);
+    ui_prefs.ru=true;
+    draft_protocol=HOST_STEAM;
+    KEY(UP); assert(visible("Авто") && strstr(tr(lab_note(lab).why),"Steam"));
+    KEY(DOWN); assert(visible("Цветовая матрица"));
+    KEY(LEFT); assert(visible("BT.709") && visible("Цветовая матрица"));
+    KEY(UP);KEY(LEFT); assert(visible("Как раньше") && visible("Диапазон на Wii U"));
+    KEY(DOWN); assert(lab_note(lab).why && visible("BT.709"));
+    shot("color-ru");
+    ui_prefs.ru=false;
+    KEY(B);assert(page==HOME && !memcmp(&c,&original,sizeof c));
+    KEY(PLUS);KEY(L);KEY(DOWN);KEY(DOWN);KEY(DOWN);KEY(X);
+    assert(page==LAB && lab==F_LEVELS);
+    KEY(RIGHT);KEY(RIGHT);KEY(DOWN);KEY(RIGHT);KEY(A);
+    assert(page==HOME && c.video_levels==VIDEO_LEVELS_FULL && c.video_matrix==VIDEO_MATRIX_601);
+    assert(c.stream.colorRange==original.stream.colorRange);
     KEY(PLUS); KEY(X); KEY(RIGHT); KEY(DOWN); KEY(RIGHT);
     assert(lab_note(lab).fix && draft.latest_frame && draft.display_age_ms);
     shot("39-age"); KEY(Y); assert(lab_confirm); KEY(B);assert(draft.latest_frame);
