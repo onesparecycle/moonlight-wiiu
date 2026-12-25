@@ -9,7 +9,7 @@ static struct {
     CONFIGURATION original;
     TrialResult results[TUNE_COUNT];
     int goal,index,desktop;
-    bool active,finished,confirm;
+    bool active,finished,confirm,compare;
     char uuid[96];
     const char *problem;
 } tune;
@@ -41,9 +41,9 @@ static const char *tune_requirement(PCONFIGURATION c,PSERVER_DATA s)
 static void tune_next(PCONFIGURATION c)
 {
     *c=tune.original;
-    tune_profile(c,tune.index);
+    tune_profile(c,tune.compare ? TUNE_RESPONSIVE : tune.index);
     c->overlay=2;
-    c->logs=0; // identical measurement overhead, no SD traffic during playback
+    c->logs=tune.compare ? tune.index : 0;
     c->quitappafter=false;
     state=STATE_CONNECTING;
 }
@@ -87,7 +87,7 @@ void menu_tune_return(PCONFIGURATION c,bool complete)
 #ifdef WARPU_LIVE
     if (menu_qa_running()) { qa_finish(); return; }
 #endif
-    if (complete && tune_matches(r,tune.index)) {
+    if (complete && tune_matches(r,tune.compare ? TUNE_RESPONSIVE : tune.index)) {
         tune.results[tune.index++]=*r;
         if (tune.index<TUNE_COUNT) { tune_next(c); return; }
         tune.finished=true;
@@ -109,11 +109,18 @@ static void tune_input(PCONFIGURATION c,PSERVER_DATA s,uint32_t b)
         return;
     }
     if (b&(VPAD_BUTTON_LEFT|VPAD_BUTTON_L|VPAD_BUTTON_RIGHT|VPAD_BUTTON_R)) {
+        if (tune.compare) return;
         tune.goal=(tune.goal+((b&(VPAD_BUTTON_LEFT|VPAD_BUTTON_L)) ? 2 : 1))%3;
         tune.confirm=false;
         return;
     }
+    if (!tune.finished && !tune.problem && (b&VPAD_BUTTON_Y)) {
+        tune.compare=!tune.compare;
+        tune.confirm=false;
+        return;
+    }
     if (tune.finished) {
+        if (tune.compare) return;
         int winner=tune_best(tune.results,tune.goal);
         if (winner>=0 && (b&VPAD_BUTTON_A)) {
             tune_profile(c,winner);
@@ -134,38 +141,49 @@ static void tune_input(PCONFIGURATION c,PSERVER_DATA s,uint32_t b)
 static void tune_draw(PCONFIGURATION c,PSERVER_DATA s)
 {
     const char *reason=tune.problem ? tune.problem : tune_requirement(c,s);
-    int winner=tune.finished ? tune_best(tune.results,tune.goal) : -1;
+    int winner=tune.finished && !tune.compare ? tune_best(tune.results,tune.goal) : -1;
     header("Calibration");
     centered(62,55,23,338,TAG,tune.finished ? "Measured on client" : "Three Desktop runs");
-    centered(895,55,23,320,TAG,tune_names[tune.goal]);
+    centered(895,55,23,320,TAG,tune.compare ? "SD test" : tune_names[tune.goal]);
+    const char *modes[]={"SD off","Summary","Frame log"};
     const char *spec[]={"3000 kbps   /   FIFO   /   8 ms","3500 kbps   /   Newest   /   4 ms","5000 kbps   /   FIFO   /   8 ms"};
     for (int i=0;i<TUNE_COUNT;i++) {
         int y=122+i*110;
         ui_face(ui_rect(62,y,1156,97),22,i==winner ? UI_SELECTED : UI_NORMAL);
-        label(95,y+59,30,236,TAG,"%s",tr(tune_names[i]));
+        label(95,y+59,30,236,TAG,"%s",tr(tune.compare ? modes[i] : tune_names[i]));
         if (tune.finished) {
             const TrialResult *r=tune.results+i;
-            label(348,y+42,24,600,INK,"%u.%02u FPS    /    p95 %u.%u ms    /    %u kbps",
-                r->frames/60,(r->frames%60)*100/60,r->p95_us/1000,r->p95_us/100%10,r->bitrate);
-            label(348,y+74,21,655,MUTED,"Q %u + %u ms    /    >33 ms  %u    /    Drop  %u",
-                r->mean_display_us/1000,r->mean_audio_us/1000,r->gap33,r->drops);
-            centered(996,y+57,24,188,tune_pass(r,i)?TAG:WARNING,
-                     winner==i ? "Suggested" : tune_pass(r,i) ? "Passed" : "Check");
+            label(348,y+42,24,600,INK,"%u.%02u FPS    /    p99 %u.%u ms    /    %u kbps",
+                r->frames/60,(r->frames%60)*100/60,r->p99_us/1000,r->p99_us/100%10,r->bitrate);
+            label(348,y+74,21,655,MUTED,"Q %u + %u ms   /   Slow x%u   /   Drop %u",
+                r->mean_display_us/1000,r->mean_audio_us/1000,r->slow_run,r->drops);
+            bool bad_sd=tune.compare && i && (!r->logged || r->limited || r->sd_error);
+            bool pass=!bad_sd && tune_pass(r,tune.compare ? TUNE_RESPONSIVE : i);
+            centered(996,y+57,24,188,pass?TAG:WARNING,
+                     bad_sd ? "SD error" : winner==i ? "Suggested" : pass ? "Passed" : "Check");
         } else {
-            label(353,y+58,26,596,INK,"%s",tr(spec[i]));
-            label(956,y+58,24,233,MUTED,"%s",tr(i==1 ? "SDL 512 / 40 ms" : "SDL 1024 / 60 ms"));
+            label(353,y+58,26,596,INK,"%s",tr(spec[tune.compare ? TUNE_RESPONSIVE : i]));
+            label(956,y+58,24,233,MUTED,"%s",tr((tune.compare || i==1) ? "SDL 512 / 40 ms" : "SDL 1024 / 60 ms"));
         }
     }
     const char *goals[]={"Prefer steady frames and fewer drops.",
         "Prefer short queues and faster polling. This is not a latency measurement.",
         "Prefer the highest bitrate that passed the checks."};
-    paragraph(79,497,25,1110,TAG,goals[tune.goal]);
-    const char *help_text=tune.finished ? (winner<0 ? "No reliable result. Keep your original settings." :
+    paragraph(79,497,25,1110,TAG,tune.compare ?
+        "Same stream settings. Only SD logging changes. Check p99 and drops." : goals[tune.goal]);
+    const char *help_text=tune.finished && tune.compare ? "Original settings restored. B returns to Home." :
+        tune.finished ? (winner<0 ? "No reliable result. Keep your original settings." :
         "A applies the suggested profile in memory. B keeps your original settings.") :
         reason ? reason : tune.confirm ? "X starts three reconnects. Disconnect in Quick controls to cancel." :
         "Loop the motion test with audio. Allow 4 minutes. Keep the scene running.";
     paragraph(79,575,24,1110,reason && !tune.finished ? WARNING : INK,help_text);
     struct key_hint keys[]={{"B","Back"},{"L/R","Goal"},{tune.confirm ? "X":"A",
         tune.finished ? "Apply" : tune.confirm ? "Start" : "Review"}};
+    if (tune.compare || (!tune.finished && !reason)) {
+        struct key_hint test[]={{"B","Back"},{"Y",tune.compare ? "Profiles" : "SD test"},
+            {tune.confirm ? "X":"A",tune.confirm ? "Start" : "Review"},{"L/R","Goal"}};
+        footer(test,tune.finished || reason ? 1 : tune.compare ? 3 : 4);
+        return;
+    }
     footer(keys,tune.finished ? (winner<0 ? 2 : 3) : (reason ? 2 : 3));
 }

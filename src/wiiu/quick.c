@@ -8,7 +8,7 @@
 #include <string.h>
 #include <vpad/input.h>
 
-enum phase { CLOSED, OPENING, PANEL, PREVIEW, CONFIRM_QUIT, CLOSING, DISCONNECT, QUIT };
+enum phase { CLOSED, OPENING, PANEL, CHART, PREVIEW, CONFIRM_QUIT, CLOSING, DISCONNECT, QUIT };
 enum row { RESUME, HUD, VOLUME, DISCONNECT_ROW, QUIT_ROW, ROW_COUNT };
 enum flags { SHOW_HUD = 1, STEAM = 2, NO_HUD = 4 };
 
@@ -57,6 +57,8 @@ static void select_row(struct quick_state *next) {
 static void handle_panel(struct quick_state *next, uint32_t trigger) {
   if (trigger & VPAD_BUTTON_B) {
     next->phase = CLOSING;
+  } else if (next->row == RESUME && trigger == VPAD_BUTTON_RIGHT) {
+    next->phase = CHART;
   } else if (trigger == VPAD_BUTTON_Y && metrics_trial_progress() != TRIAL_OFF) {
     metrics_restart_trial();
     next->phase = CLOSING;
@@ -99,6 +101,10 @@ bool quick_input(uint32_t hold, uint32_t trigger) {
       if (!trigger) return true;
       handle_panel(&next, trigger);
       break;
+    case CHART:
+      if (!(trigger & (VPAD_BUTTON_B | VPAD_BUTTON_LEFT))) return true;
+      next.phase = OPENING;
+      break;
     case PREVIEW:
       if (hold & VPAD_BUTTON_X) return true;
       // Restore the same row immediately. If other buttons are still down,
@@ -127,7 +133,7 @@ int quick_volume(void) { return atomic_load(&current).volume; }
 bool quick_legacy_preview(void) { return atomic_load(&current).phase == PREVIEW; }
 
 static bool hud_visible(struct quick_state state) {
-  return state.phase != PREVIEW && (state.flags & SHOW_HUD);
+  return state.phase != CHART && state.phase != PREVIEW && (state.flags & SHOW_HUD);
 }
 
 bool quick_hud_visible(void) { return hud_visible(atomic_load(&current)); }
@@ -160,7 +166,9 @@ static void draw_panel(struct quick_state state, enum DsuStatus dsu, int progres
     bool selected = i == state.row;
     ui_face(ui_rect(x + 26, y, PANEL_WIDTH - 52, 59), 18, selected ? UI_SELECTED : UI_NORMAL);
     Font_Label(x + 49, y + 41, 30, 278, UI_INK, quick_text(titles[i]));
-    if (i == HUD) {
+    if (i == RESUME) {
+      Font_Label(x + 318, y + 40, 24, 240, UI_ACCENT, quick_text("Right  RGB chart"));
+    } else if (i == HUD) {
       Font_Label(x + 374, y + 40, 28, 175, UI_ACCENT, quick_text(state.flags & NO_HUD ? "Disabled" : state.flags & SHOW_HUD ? "On" : "Off"));
     } else if (i == VOLUME) {
       char volume[8];
@@ -186,6 +194,27 @@ static void draw_panel(struct quick_state state, enum DsuStatus dsu, int progres
   Font_Label(x + 32, hints + 36, 25, PANEL_WIDTH - 64, UI_MUTED, quick_text("Hold X for RC3.9 colors"));
 }
 
+// Native RGB overlay bypasses stream conversion. Leave the left side
+// visible for direct comparison with the host's SDR reference page.
+static void draw_chart(void) {
+  const int gray[] = {0, 4, 8, 12, 16, 20, 24, 32, 48, 64, 128, 191, 207, 223,
+                      227, 231, 235, 239, 243, 251, 255};
+  const uint32_t bars[] = {0xbfbf00,0x00bfbf,0x00bf00,0xbf00bf,0xbf0000,0x0000bf,0xbfbfbf};
+  Font_Label(660,122,34,518,UI_INK,quick_text("Local RGB reference"));
+  for (int i=0;i<28;i++) {
+    int x=661+i%7*74, y=155+i/7*105;
+    uint32_t rgb=i<21 ? gray[i]*0x010101u : bars[i-21];
+    Font_Box(x,y,74,67,0,rgb);
+    if (i<21) {
+      char text[12];
+      snprintf(text,sizeof text,"%d",gray[i]);
+      Font_Label(x+6,y+94,24,68,UI_INK,text);
+    }
+  }
+  Font_Label(661,591,24,515,UI_MUTED,quick_text("Compare with the host SDR chart."));
+  Font_Label(661,634,26,515,UI_ACCENT,quick_text("B Back"));
+}
+
 static void draw_quit(void) {
   int x = PANEL_X + 32;
   int width = PANEL_WIDTH - 64;
@@ -202,7 +231,7 @@ static bool prepare_panel(struct quick_state state) {
   static unsigned rendered_generation;
   static enum DsuStatus rendered_dsu;
   static int rendered_progress;
-  if (state.phase != OPENING && state.phase != PANEL && state.phase != CONFIRM_QUIT) {
+  if (state.phase != CHART && state.phase != OPENING && state.phase != PANEL && state.phase != CONFIRM_QUIT) {
     rendered.phase = CLOSED;
     return false;
   }
@@ -217,7 +246,8 @@ static bool prepare_panel(struct quick_state state) {
 
   Font_BeginCanvas();
   ui_face(ui_rect(PANEL_X, PANEL_Y, PANEL_WIDTH, PANEL_HEIGHT), 26, UI_NORMAL);
-  if (state.phase == CONFIRM_QUIT) draw_quit();
+  if (state.phase == CHART) draw_chart();
+  else if (state.phase == CONFIRM_QUIT) draw_quit();
   else draw_panel(state, dsu, progress);
   Font_EndCanvas();
   rendered = state;

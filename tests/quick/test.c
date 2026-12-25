@@ -273,6 +273,10 @@ int main(void) {
   open_panel();
   PRESS(Y);
   assert(!restarts && quick_prepare());
+  PRESS(RIGHT);
+  assert(quick_prepare() && !quick_hud_visible() && !quit_label);
+  PRESS(X);assert(!quick_legacy_preview() && !quick_stop());
+  PRESS(B);assert(quick_input(0,0) && quick_prepare() && quit_label);
   trial_time=TRIAL_WARMUP;
   assert(quick_prepare());
   int saved=canvases;

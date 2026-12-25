@@ -18,6 +18,19 @@ static void tune_flows(void)
     CONFIGURATION original=c;
     KEY(LEFT);tap_footer(VPAD_BUTTON_PLUS);
     assert(page==TUNER && visible("Three Desktop runs"));
+    KEY(Y);assert(tune.compare);
+    KEY(A);KEY(X);
+    for (int i=0;i<3;i++) {
+        assert(menu_tuning() && c.logs==i && c.stream.bitrate==3500 && c.audio_samples==512);
+        have_report=true;
+        mock_trial=(TrialResult){.width=854,.height=480,.fps=60,.bitrate=3500,
+            .duration_us=TRIAL_US,.frames=3600,.p95_us=17000,.p99_us=18000,.worst_us=19000,
+            .have_audio_queue=true,.have_display_queue=true,.audio_blocks=100,.logged=i==1};
+        menu_tune_return(&c,true);
+    }
+    KEY(A);assert(tune.finished && visible("SD error") && !memcmp(&c,&original,sizeof c));
+    shot("392-sd-test");KEY(B);
+    state=STATE_CONNECTED;KEY(LEFT);tap_footer(VPAD_BUTTON_PLUS);
     tap_footer(VPAD_BUTTON_A);KEY(B);assert(!menu_tuning() && !tune.confirm);
     KEY(A);tap_footer(VPAD_BUTTON_X);assert(menu_tuning());
     menu_tune_return(&c,false);

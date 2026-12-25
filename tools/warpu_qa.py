@@ -75,7 +75,7 @@ class Mock:
             s.update(screen="home", owned=0, paired=0, trial_s=-2, window=0,
                      fps=0, decode_us=0, p95_us=0, draw_us=0, queue_us=0, audio_ms=0,
                      run=s["run"] + 1, last_ms=60000 if good else 0,
-                     frames=3590 if good else 0, p95_gap_us=17500)
+                     frames=3598 if good else 0, p95_gap_us=17500)
             s["pass"] = int(good)
         elif name == "restore":
             self.preset = None
