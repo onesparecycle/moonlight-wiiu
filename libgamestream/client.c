@@ -298,7 +298,7 @@ int gs_pair(GS_CLIENT hnd, PSERVER_DATA server, const char *pin) {
     int ret = GS_OK;
     char *result = NULL;
     char url[5120];
-    bool pair_attempted = false;
+    bool pair_accepted = false;
     HTTP_DATA *data = NULL;
 
     mbedtls_entropy_context entropy;
@@ -349,7 +349,6 @@ int gs_pair(GS_CLIENT hnd, PSERVER_DATA server, const char *pin) {
     construct_url(hnd, url, sizeof(url), false, server->serverInfo.address, "pair",
                   "devicename=roth&updateState=1&phrase=getservercert&salt=%s&clientcert=%s", salt_hex, hnd->cert_hex);
     data = http_data_alloc();
-    pair_attempted = true;
 
     if ((ret = http_request(hnd->http, url, data)) != GS_OK) {
         gs_set_error(ret, "Failed to request pairing. Check connection.");
@@ -397,6 +396,8 @@ int gs_pair(GS_CLIENT hnd, PSERVER_DATA server, const char *pin) {
         goto cleanup;
     }
 
+    // Only roll back a positive response with a parseable host certificate.
+    pair_accepted = true;
     mbedtls_aes_setkey_enc(&aes_enc, aes_key, 128);
     mbedtls_aes_setkey_dec(&aes_dec, aes_key, 128);
 
@@ -590,7 +591,7 @@ int gs_pair(GS_CLIENT hnd, PSERVER_DATA server, const char *pin) {
     server->paired = true;
 
     cleanup:
-    if (ret != GS_OK && pair_attempted) {
+    if (ret != GS_OK && pair_accepted) {
 #ifdef __WIIU__
         if (job_cancelled()) {
             if (job_begin_rollback()) {

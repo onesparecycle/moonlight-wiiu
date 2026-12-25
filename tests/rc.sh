@@ -44,6 +44,7 @@ python3 tools/check_donors.py
 python3 tools/donor_report.py --selftest
 bash tests/session/run.sh
 sh tests/pairing/run.sh
+bash tests/pairing/rollback.sh
 sh tests/touch/run.sh
 CFLAGS="$san" python3 tests/color/run.py
 python3 tests/color/gx2.py
