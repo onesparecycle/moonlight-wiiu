@@ -49,6 +49,23 @@ video_color_t video_color_resolve(const video_color_config_t *config,
   return color;
 }
 
+// Decoder callbacks may omit VUI between sequence headers. Inherit each
+// field independently, never across sessions or over explicit unsupported data.
+video_color_t video_color_follow(const video_color_config_t *config,
+                                 int range, int matrix, video_color_t previous)
+{
+  bool keep_range = range == -1 && (previous.levels_source == VIDEO_SOURCE_VUI ||
+                                   previous.levels_source == VIDEO_SOURCE_HELD);
+  bool keep_matrix = matrix == -1 && (previous.matrix_source == VIDEO_SOURCE_VUI ||
+                                     previous.matrix_source == VIDEO_SOURCE_HELD);
+  if (keep_range) range = previous.levels == VIDEO_LEVELS_FULL;
+  if (keep_matrix) matrix = previous.matrix == VIDEO_MATRIX_709 ? 1 : 6;
+  video_color_t c = video_color_resolve(config,range,matrix);
+  if (keep_range && c.levels_source == VIDEO_SOURCE_VUI) c.levels_source = VIDEO_SOURCE_HELD;
+  if (keep_matrix && c.matrix_source == VIDEO_SOURCE_VUI) c.matrix_source = VIDEO_SOURCE_HELD;
+  return c;
+}
+
 void video_color_uniforms(video_color_t color, float regs[8])
 {
   if (color.levels == VIDEO_LEVELS_LEGACY) {

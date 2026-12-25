@@ -102,6 +102,17 @@ static void test_selection(void)
 
 int main(void)
 {
+  video_color_config_t cfg={0};
+  video_color_t prev=video_color_resolve(&cfg,1,1);
+  video_color_t held=video_color_follow(&cfg,-1,-1,prev);
+  assert(held.matrix==VIDEO_MATRIX_709 && held.levels==VIDEO_LEVELS_FULL);
+  assert(held.matrix_source==VIDEO_SOURCE_HELD && held.levels_source==VIDEO_SOURCE_HELD);
+  held=video_color_follow(&cfg,0,-1,held);
+  assert(held.matrix==VIDEO_MATRIX_709 && held.levels==VIDEO_LEVELS_LIMITED);
+  assert(video_color_follow(&cfg,0,6,held).matrix==VIDEO_MATRIX_601);
+  assert(video_color_follow(&cfg,0,9,held).matrix_source==VIDEO_SOURCE_REQUEST);
+  cfg.matrix=VIDEO_MATRIX_601;
+  assert(video_color_follow(&cfg,-1,-1,prev).matrix_source==VIDEO_SOURCE_OVERRIDE);
   test_selection();
   test_pixels();
   puts("PASS NV12 shader arithmetic, neutral ramps, saturated vectors, VUI, overrides and legacy.");

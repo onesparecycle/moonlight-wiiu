@@ -69,8 +69,8 @@ static void frame_callback(H264DecodeOutput *output)
 // the surface, and recompute them only when the conversion changes.
 static void snapshot_color(yuv_texture_t *completed)
 {
-  video_color_t color = video_color_resolve(&media_config.color, picture.full_range_flag,
-                                            picture.matrix_coefficients);
+  video_color_t color = video_color_follow(&media_config.color, picture.full_range_flag,
+                                           picture.matrix_coefficients, last_color);
   if (color.levels != last_color.levels || color.matrix != last_color.matrix)
     video_color_uniforms(color, color_uniforms);
   if (color.levels != last_color.levels || color.levels_source != last_color.levels_source) {
