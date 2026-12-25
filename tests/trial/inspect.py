@@ -58,6 +58,14 @@ with tempfile.TemporaryDirectory() as tmp:
     trace(3600)
     check(events(), "Fixed 60 s trial", "Trial FPS 60.00", "p99 16.67 ms",
           "Worst gap 16.67 ms (edges included)", "Frame trace matches", "Motor probes 4")
+    color = ("0,color_range,0\n0,effective_levels,1\n0,levels_source,0\n"
+             "0,effective_matrix,1\n0,matrix_source,0\n")
+    check(events(), absent=("Last decoded SDR conversion",))
+    check(events().replace(prefix, prefix+color), "limited (host request)", "BT.601 (host request)",
+          absent=("Levels differ",))
+    check(events().replace(prefix, prefix+color+"1,effective_levels,2\n1,levels_source,1\n"
+                          "1,effective_matrix,2\n1,matrix_source,2\n"),
+          "full (H.264 VUI)", "BT.709 (manual)", "Levels differ from the limited range")
     av = ("0,steam,1\n0,audio_backend_ax,1\n0,audio_ax_initial_ms,40\n0,audio_limit_ms,60\n"
           "0,display_age_ms,20\n0,av_stale,1\n0,av_video_mean_us,6789\n0,av_video_first_us,4000\n"
           "0,av_video_last_us,8000\n0,av_audio_mean_us,15000\n0,av_audio_first_us,5000\n"

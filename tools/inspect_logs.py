@@ -106,6 +106,26 @@ def trial_lines(t):
     return lines
 
 
+def color_lines(e):
+    """Use only the last recorded decoder selection. A request is not evidence."""
+    if "effective_levels" not in e and "effective_matrix" not in e:
+        return []
+    sources = {0: "host request", 1: "H.264 VUI", 2: "manual", 3: "Steam fallback"}
+    levels = {1: "limited", 2: "full", 3: "RC3.9 legacy"}
+    matrices = {0: "legacy", 1: "BT.601", 2: "BT.709"}
+    parts = []
+    for field, names in (("levels", levels), ("matrix", matrices)):
+        label = names.get(e.get("effective_" + field), "unknown")
+        source = sources.get(e.get(field + "_source"), "unknown source")
+        parts.append(f"{label} ({source})")
+    result = ["Last decoded SDR conversion · " + " · ".join(parts)]
+    if e.get("color_range") in (0, 1):
+        wanted = e["color_range"] + 1
+        if e.get("effective_levels") in (1, 2) and e["effective_levels"] != wanted:
+            result.append(f"Levels differ from the {levels[wanted]} range requested from Sunshine.")
+    return result
+
+
 def queue_lines(r):
     """Report each queue independently. Absent event values stay unknown."""
     e, t = r["events"], r["trial"]
@@ -325,7 +345,7 @@ def report(r):
     e, c = r["events"], r["counts"]
     if "relay" in r:
         print("  " + r["relay"])
-    for line in trial_lines(r["trial"]) + queue_lines(r):
+    for line in trial_lines(r["trial"]) + queue_lines(r) + color_lines(e):
         print("  " + line)
     if r["summary_missing_events"]: print("  No matching events CSV; session settings and diagnostic events unavailable.")
     else:
@@ -368,6 +388,7 @@ def write_html(results, target):
             label = html.escape("{:.2f}s: {:.2f} FPS".format(w["start"] / 1e6, w["fps"]))
             bars.append(f'<rect x="{i*8}" y="{150-h:.1f}" width="6" height="{h:.1f}" fill="#3569a8"><title>{label}</title></rect>')
         relay = "<p>" + html.escape(r["relay"]) + "</p>" if "relay" in r else ""
+        relay += "".join("<p>" + html.escape(line) + "</p>" for line in color_lines(r["events"]))
         lines = trial_lines(r["trial"])
         queues = queue_lines(r)
         if queues:
