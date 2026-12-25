@@ -28,7 +28,7 @@
 #define MAX_PRESETS 8
 #define PROFILE_ID_LENGTH 32
 #define PROFILE_NAME_LENGTH 64
-#define PROFILE_OPTION_COUNT 32
+#define PROFILE_OPTION_COUNT 34
 
 enum codecs { CODEC_UNSPECIFIED, CODEC_H264, CODEC_HEVC, CODEC_AV1 };
 
@@ -42,7 +42,7 @@ enum host_protocol { HOST_SUNSHINE, HOST_STEAM };
 
 // Inline storage keeps the configuration safe to copy into the menu draft.
 struct profile_options {
-  uint32_t mask;
+  uint64_t mask;
   int values[PROFILE_OPTION_COUNT];
 };
 
@@ -72,6 +72,7 @@ typedef struct _CONFIGURATION {
   int debug_level;
   int overlay, logs, input_poll_ms, audio_samples, audio_queue_ms;
   int audio_ax, display_age_ms;
+  int video_levels, video_matrix; // Wii U display only, separate from the stream request.
   int gamepad_only, latest_frame, rumble, video_buffer_kib, backlog_ms, adaptive_poll;
   int host_count, host_index, warnings, auto_discover;
   char hosts[MAX_HOSTS][256];

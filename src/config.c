@@ -19,6 +19,7 @@
 
 #include "config.h"
 #include "wiiu/host_key.h"
+#include "wiiu/video_color.h"
 #include "storage.h"
 
 #include <ctype.h>
@@ -74,7 +75,7 @@ static int flag(const char *v) {
   return -1;
 }
 
-enum option_type { NUMBER, ZERO_OR_RANGE, BITRATE, POWER_OF_TWO, BOOLEAN, REMOTE, COLOR, MOUSE, SURROUND };
+enum option_type { NUMBER, ZERO_OR_RANGE, BITRATE, POWER_OF_TWO, BOOLEAN, REMOTE, COLOR, MOUSE, SURROUND, LEVELS, MATRIX };
 
 #define OPTIONS(X) \
   X(width, c->stream.width, NUMBER, 854, 320, 1920, 2) \
@@ -108,12 +109,14 @@ enum option_type { NUMBER, ZERO_OR_RANGE, BITRATE, POWER_OF_TWO, BOOLEAN, REMOTE
   X(localaudio, c->localaudio, BOOLEAN, 0, 0, 0, 1) \
   X(auto_discover, c->auto_discover, BOOLEAN, 1, 0, 0, 1) \
   X(audio_ax, c->audio_ax, BOOLEAN, 0, 0, 0, 1) \
-  X(display_age_ms, c->display_age_ms, ZERO_OR_RANGE, 0, 1, 250, 1)
+  X(display_age_ms, c->display_age_ms, ZERO_OR_RANGE, 0, 1, 250, 1) \
+  X(video_levels, c->video_levels, LEVELS, VIDEO_LEVELS_AUTO, 0, 0, 1) \
+  X(video_matrix, c->video_matrix, MATRIX, VIDEO_MATRIX_AUTO, 0, 0, 1)
 
 #define OPTION_ENUM(key, field, type, initial, min, max, step) OPT_##key,
 enum option_id { OPTIONS(OPTION_ENUM) OPTION_COUNT };
 #undef OPTION_ENUM
-_Static_assert(OPTION_COUNT == PROFILE_OPTION_COUNT && OPTION_COUNT <= 32, "profile options storage");
+_Static_assert(OPTION_COUNT == PROFILE_OPTION_COUNT && OPTION_COUNT <= 64, "profile options storage");
 
 #define OPTION_DESC(key, field, type, initial, min, max, step) { #key, type, min, max, step },
 static const struct {
@@ -140,7 +143,7 @@ static void write_options(PCONFIGURATION c, const int values[OPTION_COUNT]) {
 }
 #undef OPTIONS
 
-#define OPTION_BIT(id) (UINT32_C(1) << (id))
+#define OPTION_BIT(id) (UINT64_C(1) << (id))
 
 static void override_option(struct profile_options *overrides, enum option_id id, int value) {
   overrides->mask |= OPTION_BIT(id);
@@ -160,6 +163,13 @@ static const struct choice mouse_choices[] = {
 static const struct choice color_choices[] = {
   { "limited", COLOR_RANGE_LIMITED }, { "full", COLOR_RANGE_FULL }, { NULL, 0 }
 };
+static const struct choice levels_choices[] = {
+  { "auto", VIDEO_LEVELS_AUTO }, { "limited", VIDEO_LEVELS_LIMITED },
+  { "full", VIDEO_LEVELS_FULL }, { "legacy", VIDEO_LEVELS_LEGACY }, { NULL, 0 }
+};
+static const struct choice matrix_choices[] = {
+  { "auto", VIDEO_MATRIX_AUTO }, { "bt601", VIDEO_MATRIX_601 }, { "bt709", VIDEO_MATRIX_709 }, { NULL, 0 }
+};
 static const struct choice surround_choices[] = {
   { "2.0", AUDIO_CONFIGURATION_STEREO }, { "5.1", AUDIO_CONFIGURATION_51_SURROUND },
   { "7.1", AUDIO_CONFIGURATION_71_SURROUND }, { NULL, 0 }
@@ -169,6 +179,8 @@ static const struct choice *choices(enum option_type type) {
   switch (type) {
     case MOUSE: return mouse_choices;
     case COLOR: return color_choices;
+    case LEVELS: return levels_choices;
+    case MATRIX: return matrix_choices;
     case SURROUND: return surround_choices;
     default: return NULL;
   }
@@ -303,7 +315,7 @@ bool config_set_protocol(PCONFIGURATION c, enum host_protocol protocol) {
     c->profiles.sectioned=true;
     strcpy(c->profiles.app,c->app);
     read_options(c,c->profiles.general.values);
-    c->profiles.general.mask=UINT32_MAX;
+    c->profiles.general.mask=UINT64_MAX;
   }
   c->profiles.hosts[c->host_index].protocol=protocol;
   return true;
@@ -651,7 +663,7 @@ void config_parse(int argc, char **argv, PCONFIGURATION c) {
   }
 }
 
-static void save_options(FILE *out, const int values[OPTION_COUNT], uint32_t mask) {
+static void save_options(FILE *out, const int values[OPTION_COUNT], uint64_t mask) {
   for (int id = 0; id < OPTION_COUNT; ++id) {
     if (!(mask & OPTION_BIT(id))) continue;
     int value = values[id];
@@ -740,7 +752,7 @@ static bool publish_profile(PCONFIGURATION c, const char *path, const char *tmp,
     fprintf(out, "default_host = %d\napp = \"%s\"\n", c->host_index + 1, c->app);
     int values[OPTION_COUNT];
     read_options(c, values);
-    save_options(out, values, UINT32_MAX);
+    save_options(out, values, UINT64_MAX);
   }
   if (fflush(out) || ferror(out)) ok = false;
   if (fclose(out)) ok = false;

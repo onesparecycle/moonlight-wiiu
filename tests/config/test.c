@@ -13,6 +13,45 @@ static void write_config(const char *text) {
   assert(fp && fputs(text, fp) >= 0 && !fclose(fp));
 }
 
+static void display_colors(void) {
+  CONFIGURATION c;
+  write_config("address=one.local\naddress=two.local\ncolor_range=full\n");
+  config_parse(0,NULL,&c);
+  assert(!c.warnings && !c.video_levels && !c.video_matrix && c.stream.colorRange==COLOR_RANGE_FULL);
+  c.video_levels=1;
+  c.video_matrix=2;
+  assert(config_save_ui(&c));
+  clear(&c);
+  config_parse(0,NULL,&c);
+  assert(!c.warnings && c.video_levels==1 && c.video_matrix==2 && c.stream.colorRange==COLOR_RANGE_FULL);
+  assert(config_set_protocol(&c,HOST_STEAM));
+  c.video_levels=3;
+  c.video_matrix=0;
+  assert(config_save_ui(&c));
+  clear(&c);
+  config_parse(0,NULL,&c);
+  assert(!c.warnings && c.video_levels==3 && !c.video_matrix);
+  assert(config_select_host(&c,1) && c.video_levels==1 && c.video_matrix==2);
+  clear(&c);
+
+  write_config("[general]\nwidth=960\nheight=540\nvideo_levels=Limited\nvideo_matrix=BT709\n"
+               "[host.one]\naddress=one.local\npreset=custom\n"
+               "[host.two]\naddress=two.local\npreset=custom\nvideo_levels=auto\n"
+               "[preset.custom]\nvideo_levels=full\nvideo_matrix=bt601\n"
+               "video_levels=auto1\nvideo_matrix=bt2020\n");
+  config_parse(0,NULL,&c);
+  assert(c.warnings==2 && c.video_levels==2 && c.video_matrix==1);
+  assert(c.stream.width==960 && c.stream.height==540 && c.stream.colorRange==COLOR_RANGE_LIMITED);
+  c.video_matrix=2;
+  assert(config_select_host(&c,1) && !c.video_levels && c.video_matrix==1);
+  assert(config_save_ui(&c));
+  clear(&c);
+  config_parse(0,NULL,&c);
+  assert(!c.warnings && !c.video_levels && c.video_matrix==1);
+  assert(config_select_host(&c,0) && c.video_levels==2 && c.video_matrix==2);
+  clear(&c);
+}
+
 static void discovered_profiles(void) {
   CONFIGURATION c;
   write_config("[general]\nauto_discover=no\n[host.play]\nprotocol=steam\naddress=192.168.10.8\n");
@@ -163,6 +202,7 @@ int main(int argc, char **argv) {
   assert(!c.address && c.app && !c.warnings && c.logs==2 && !c.dsu && !c.dsu_motion);
   assert(mouse_mode==MOUSE_MODE_RELATIVE && pointer_slop==0);
   assert(config_file_parse(argv[1], &c));
+  assert(!c.video_levels && !c.video_matrix);
   assert(!c.warnings && c.stream.width==854 && c.stream.height==480 && c.stream.fps==60);
   assert(mouse_mode==MOUSE_MODE_RELATIVE && pointer_slop==0);
   clear(&c);
@@ -228,13 +268,15 @@ int main(int argc, char **argv) {
   assert(c.warnings==8 && c.host_count==3 && !strcmp(c.address, "10.12.0.1"));
   clear(&c);
   profiles();
+  display_colors();
   write_config("[general]\naudio_ax=off\ndisplay_age_ms=11\n[host.one]\naddress=desk.local\naudio_ax=yes\ndisplay_age_ms=8\n[host.two]\naddress=other.local\ndisplay_age_ms=251\naudio_ax=unknown\n");
   config_parse(0,NULL,&c);
   assert(c.warnings==2 && c.audio_ax && c.display_age_ms==8);
   assert(config_select_host(&c,1) && !c.audio_ax && c.display_age_ms==11);
   clear(&c);
   discovered_profiles();
-  write_config("address=good.local\napp=Saved\nfps=60\nautostream=yes\nmouse_mode=absolute\n");
+  write_config("address=good.local\napp=Saved\nfps=60\nautostream=yes\nmouse_mode=absolute\n"
+               "video_levels=legacy\nvideo_matrix=bt709\n");
   config_parse(0,NULL,&c);
   assert(config_mark_good(&c));
   clear(&c);
@@ -243,8 +285,10 @@ int main(int argc, char **argv) {
   assert(c.recovery && !c.address && c.stream.fps==30 && !autostream && !c.audio_ax && !c.auto_discover);
   assert(!config_save_ui(&c));
   assert(config_recall(&c,RESTORE_GOOD) && !strcmp(c.address,"good.local") && !strcmp(c.app,"Saved"));
+  assert(c.video_levels==3 && c.video_matrix==2);
   assert(!autostream && mouse_mode==MOUSE_MODE_ABSOLUTE && c.recovery);
   assert(config_recall(&c,RESTORE_CURRENT) && !strcmp(c.address,"bad.local") && !autostream);
+  assert(!c.video_levels && !c.video_matrix);
   fp=fopen("sd/warpu.conf.good","wb"); assert(fp);
   fputs("address=invalid\nmouse_mode=absolute\nfps=0\n",fp);fclose(fp);
   assert(!config_recall(&c,RESTORE_GOOD) && !strcmp(c.address,"bad.local") && mouse_mode==MOUSE_MODE_RELATIVE);
