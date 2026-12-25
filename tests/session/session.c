@@ -425,7 +425,7 @@ void metrics_start(int overlay, int logs, int w, int h, int fps, int bitrate, in
     assert(!logs && overlay==2 && w==854 && h==480 && fps==60 && starts<3 && bitrate==rates[starts]);
     fake_result=(TrialResult){.width=w,.height=h,.fps=fps,.bitrate=bitrate,
         .frames=3599,.duration_us=test==TUNE_INCOMPLETE ? 0 : TRIAL_US,.audio_blocks=100,
-        .have_audio_queue=true,.have_display_queue=true,.p95_us=17200,.worst_us=20000};
+        .have_audio_queue=true,.have_display_queue=true,.p99_us=19000,.p95_us=17200,.worst_us=20000};
   }
   metrics = true;
 }

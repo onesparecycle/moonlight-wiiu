@@ -8,12 +8,14 @@
 typedef struct {
   TrialResult result;
   uint64_t start_us, last_us;
+  uint32_t consecutive;
   uint32_t intervals[8192];
 } TrialMeter;
 
 static inline void trial_reset(TrialMeter *m)
 {
   m->start_us=m->last_us=0;
+  m->consecutive=0;
   m->result=(TrialResult){0}; // old intervals beyond the new count are ignored
 }
 
@@ -50,6 +52,11 @@ static inline void trial_present(TrialMeter *m, uint64_t us)
   uint32_t gap=(uint32_t)(us-m->last_us);
   trial_gap(r,gap);
   if (r->frames) {
+    // Only intervals between actual draws. Round to the nearest 60 Hz slot.
+    m->consecutive=gap>=25000 ? m->consecutive+1 : 0;
+    if (m->consecutive>r->slow_run) r->slow_run=m->consecutive;
+    uint32_t slots=(uint32_t)(((uint64_t)gap*60+500000)/1000000);
+    if (slots>1 && slots-1>r->missed_peak) r->missed_peak=slots-1;
     if (r->frames<=sizeof m->intervals/sizeof *m->intervals)
       m->intervals[r->frames-1]=gap;
     else ++r->lost;

@@ -32,6 +32,17 @@ int main(void) {
     for (int i=0;i<60;++i) assert(r.bins[i]==60);
     assert(!r.gap33 && !r.lost);
     r=rate(60000,1001); assert(r.frames==3597 && r.p95_us==16684);
+    reset();
+    for (int i=0;i<3600;i++)
+        if (i!=100 && i!=101 && i!=200) trial_present(&m,start+(uint64_t)i*1000000/60);
+    r=trial_finish(&m,end);
+    assert(r.missed_peak==2 && r.slow_run==1);
+    reset();
+    trial_present(&m,start);
+    trial_present(&m,start+33333);
+    trial_present(&m,start+66666);
+    trial_present(&m,start+83333);
+    assert(m.result.slow_run==2 && m.result.missed_peak==1);
     r=rate(30,1); assert(r.frames==1800 && !r.gap50 && r.p99_us==33334);
     reset();
     for (int i=0;i<3600;++i) {

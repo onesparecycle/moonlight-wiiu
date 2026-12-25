@@ -31,8 +31,9 @@ static inline bool tune_matches(const TrialResult *r,int id)
 
 static inline bool tune_steady(const TrialResult *r)
 {
-    return r && r->fps==60 && r->duration_us==TRIAL_US && r->frames>=3570 && r->frames<=3606 &&
-        r->p95_us && r->p95_us<=20000 && r->worst_us<=50000 &&
+    return r && r->fps==60 && r->duration_us==TRIAL_US && r->frames>=3594 && r->frames<=3606 &&
+        r->p95_us && r->p95_us<=20000 && r->p99_us>=r->p95_us && r->p99_us<=22000 &&
+        r->worst_us>=r->p99_us && r->worst_us<30000 && !r->gap33 && !r->drops && r->slow_run<2 &&
         !r->gap50 && !r->lost && !r->errors && !r->trims && !r->sd_error &&
         r->have_audio_queue && r->have_display_queue && r->audio_blocks;
 }

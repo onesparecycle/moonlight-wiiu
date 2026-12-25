@@ -29,7 +29,7 @@ static void tune_flows(void)
         assert(menu_tuning() && c.logs==0 && !c.quitappafter && !c.audio_ax);
         assert(c.stream.bitrate==tune_rates[i] && c.stream.fps==60);
         mock_trial=(TrialResult){.width=854,.height=480,.fps=60,.bitrate=tune_rates[i],
-            .duration_us=TRIAL_US,.frames=3598,.p95_us=17200+i*500,.worst_us=26000,
+            .duration_us=TRIAL_US,.frames=3598,.p99_us=19000,.p95_us=17200+i*500,.worst_us=26000,
             .have_audio_queue=true,.have_display_queue=true,.audio_blocks=100,
             .mean_display_us=2000,.mean_audio_us=i==1 ? 25000 : 45000};
         menu_tune_return(&c,true);
@@ -38,6 +38,18 @@ static void tune_flows(void)
     assert(tune_best(tune.results,TUNE_SMOOTH)==0);
     assert(tune_best(tune.results,TUNE_RESPONSIVE)==1);
     assert(tune_best(tune.results,TUNE_QUALITY)==2);
+    TrialResult fast=tune.results[2];
+    tune.results[2].frames=3570;
+    tune.results[2].gap33=tune.results[2].drops=30;
+    tune.results[2].worst_us=33334;
+    assert(tune_best(tune.results,TUNE_QUALITY)==1);
+    tune.results[2]=fast;
+    tune.results[2].p99_us=25001;
+    assert(!tune_steady(&tune.results[2]));
+    tune.results[2]=fast;
+    tune.results[2].drops=1;
+    assert(!tune_steady(&tune.results[2]));
+    tune.results[2]=fast;
     KEY(R);shot("39-calibration-ru");KEY(R);
     KEY(A);assert(page==HOME && c.stream.bitrate==5000 && unsaved && c.logs==2 && c.quitappafter);
     for(int i=0;i<TUNE_COUNT;i++) {

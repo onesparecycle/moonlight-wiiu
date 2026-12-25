@@ -110,7 +110,7 @@ def color_lines(e):
     """Use only the last recorded decoder selection. A request is not evidence."""
     if "effective_levels" not in e and "effective_matrix" not in e:
         return []
-    sources = {0: "host request", 1: "H.264 VUI", 2: "manual", 3: "Steam fallback"}
+    sources = {0: "host request", 1: "H.264 VUI", 2: "manual", 3: "Steam fallback", 4: "last valid VUI"}
     levels = {1: "limited", 2: "full", 3: "RC3.9 legacy"}
     matrices = {0: "legacy", 1: "BT.601", 2: "BT.709"}
     parts = []
@@ -119,6 +119,10 @@ def color_lines(e):
         source = sources.get(e.get(field + "_source"), "unknown source")
         parts.append(f"{label} ({source})")
     result = ["Last decoded SDR conversion · " + " · ".join(parts)]
+    if e.get("matrix_source") == 0:
+        result.append("Matrix unconfirmed. Compare BT.601 and BT.709 with the host color chart.")
+    if e.get("matrix_source") == 1 and e.get("color_space") in (0, 1) and e.get("effective_matrix") != e["color_space"] + 1:
+        result.append("Stream matrix differs from the request. Using H.264 VUI.")
     if e.get("color_range") in (0, 1):
         wanted = e["color_range"] + 1
         if e.get("effective_levels") in (1, 2) and e["effective_levels"] != wanted:
@@ -130,6 +134,8 @@ def queue_lines(r):
     """Report each queue independently. Absent event values stay unknown."""
     e, t = r["events"], r["trial"]
     lines = []
+    if e.get("fps")==60 and "slow_run_60" in e and "missed_peak_60" in e:
+        lines.append(f"Longest run of intervals >=25 ms: {e['slow_run_60']}. Peak estimated missed slots: {e['missed_peak_60']}.")
     if t and "error" not in t and t["duration_us"]:
         for stream in ("video", "audio"):
             key = "av_" + stream + "_"

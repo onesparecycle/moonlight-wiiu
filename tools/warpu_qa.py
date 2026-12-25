@@ -235,7 +235,7 @@ class Driver:
                 for self.profile in profiles:
                     last = self.trial(last)
                     passed &= (last["pass"] == 1 and last["last_ms"] == 60000 and
-                               3570 <= last["frames"] <= 3606 and 0 < last["p95_gap_us"] <= 20000 and
+                               3594 <= last["frames"] <= 3606 and 0 < last["p95_gap_us"] <= 20000 and
                                not (last["gap50"] or last["lost"] or last["trims"]))
         except BaseException:
             try:

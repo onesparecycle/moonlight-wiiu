@@ -409,6 +409,9 @@ static void finish_trial(Logs *log, uint64_t now)
     uint64_t value=session.av.sum[i][j]/count;
     if (value<=INT32_MAX) event(log,now,names[i][j],(int)value);
   }
+  event(log,now,"slow_run_60",r.slow_run);
+  event(log,now,"missed_peak_60",r.missed_peak);
+  event(log,now,"sd_mode",session.logs);
   event(log,now,"trial_version",1);
 #define RESULT(name) event(log,now,"trial_" #name,(int)r.name)
   RESULT(duration_us); RESULT(frames);

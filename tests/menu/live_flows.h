@@ -107,7 +107,7 @@ static void live_flows(void)
     assert(!under_pressure && strstr(reply,"\"pressure_windows\":1"));
     snapshot.ms+=60;request="stop";menu_live_stream(&c);assert(accepted && state==STATE_STOP_STREAM);
     have_report=true;
-    mock_trial=(TrialResult){.duration_us=TRIAL_US,.frames=3599,.p95_us=17100,.worst_us=22200,
+    mock_trial=(TrialResult){.duration_us=TRIAL_US,.frames=3599,.p99_us=19000,.p95_us=17100,.worst_us=22200,
         .fps=60,.have_display_queue=true,.have_audio_queue=true,.audio_blocks=100};
     menu_tune_return(&c,false);assert(live_qa() && !memcmp(&c,&original,sizeof c));
     assert(navigate("results") && strstr(reply,"\"run\":1") && strstr(reply,"\"pass\":1"));
