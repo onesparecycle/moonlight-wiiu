@@ -50,8 +50,8 @@ Each JSONL line contains the same Live envelope plus `profile`, `cycle` and simu
 
 | Field | How to use it |
 |---|---|
-| `last_ms`, `frames` | Require 60000 ms and 3570–3606 draws. Divide by 60 for the observed average FPS. |
-| `p95_gap_us`, `gap50` | The 95th percentile of intervals between draws must be positive and ≤20000 µs. No gaps over 50 ms. |
+| `last_ms`, `frames` | Require 60000 ms and 3594–3606 draws. Divide by 60 for the observed average FPS. |
+| `p95_gap_us`, `gap50` | The 95th percentile of intervals between draws must be positive and ≤20000 µs. The console pass flag additionally enforces p99 ≤22 ms, worst <30 ms, no consecutive intervals ≥25 ms and zero display drops. |
 | `lost`, `trims` | Lost telemetry samples and audio trims must both be zero. These counters do not measure packet loss. |
 | `pass` | The console also checks the worst interval, decode and SD errors, audio blocks and the availability of audio and display queue measurements. Require 1. |
 

@@ -1,8 +1,10 @@
-WarpU RC3.9.1  /  Aroma  /  WUHB test
+WarpU RC3.9.2  /  Aroma  /  WUHB test
 
 RU  Сравнение цвета на Wii U — Desktop/docs/color-ru.md
 EN  Compare SDR levels on Wii U — Desktop/docs/color.md
+    Desktop/server/compare.html  /  L + R + Plus, release, Right
     Desktop/server/color.html
+    Desktop/docs/rc39-ru.md  /  Desktop/docs/rc39.md
 
 Для запуска из меню Wii U в Aroma. Проверка на настоящей Wii U ещё впереди.
 
