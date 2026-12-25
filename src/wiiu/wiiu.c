@@ -30,7 +30,7 @@ static float* drcAttribs;
 static float tvScreenSize[2];
 static float drcScreenSize[2];
 
-wiiu_media_config_t media_config = {8, 1024, 60, false, false, false, false};
+wiiu_media_config_t media_config = {.input_poll_ms = 8, .audio_samples = 1024, .audio_queue_ms = 60};
 
 void wiiu_media_options(unsigned input_poll_ms, unsigned audio_samples,
                         unsigned audio_queue_ms, bool gamepad_only, bool latest_frame,
@@ -182,7 +182,7 @@ void wiiu_queue_frame(yuv_texture_t* tex)
     metrics_drop(dropped);
 }
 
-static void draw_video(yuv_texture_t* tex, bool drc)
+static void draw_video(yuv_texture_t* tex, bool drc, const float *uniforms, bool hud)
 {
   GX2SetPixelTexture(&tex->yTex, 0);
   GX2SetPixelTexture(&tex->uvTex, 1);
@@ -192,9 +192,10 @@ static void draw_video(yuv_texture_t* tex, bool drc)
   GX2SetVertexShader(shaderGroup.vertexShader);
   GX2SetPixelShader(shaderGroup.pixelShader);
   GX2SetVertexUniformReg(0, 2, drc ? drcScreenSize : tvScreenSize);
+  GX2SetPixelUniformReg(0, 8, uniforms);
   GX2SetAttribBuffer(0, ATTRIB_SIZE, ATTRIB_STRIDE, drc ? drcAttribs : tvAttribs);
   GX2DrawEx(GX2_PRIMITIVE_MODE_QUADS, 4, 0, 1);
-  if (quick_hud_visible()) metrics_draw(drc);
+  if (hud) metrics_draw(drc);
 }
 
 void wiiu_stream_draw(void)
@@ -202,10 +203,10 @@ void wiiu_stream_draw(void)
   OSFastMutex_Lock(&queueMutex);
   bool haveFrame = readyCount != 0;
   OSFastMutex_Unlock(&queueMutex);
-  bool panel = quick_prepare();
+  struct quick_frame ui = quick_prepare_frame();
   // An empty queue between two normal frames is not a stall. Preserve the
   // previous scanout unless the video really stopped for over 100 ms.
-  if (!haveFrame && panel && metrics_us() - last_video > 100000) {
+  if (!haveFrame && ui.panel && metrics_us() - last_video > 100000) {
     // Allow local disconnects even when the host has stopped sending frames.
     WHBGfxBeginRender();
     if (!media_config.gamepad_only) {
@@ -246,12 +247,13 @@ void wiiu_stream_draw(void)
   OSFastMutex_Unlock(&queueMutex);
   if (stale) metrics_drop(stale);
 
+  const float *uniforms = ui.legacy ? video_legacy_uniforms : tex->color_uniforms;
   if (!media_config.gamepad_only || tvClears) {
     WHBGfxBeginRenderTV();
     WHBGfxClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     if (!media_config.gamepad_only) {
-      draw_video(tex, false);
-      if (panel) Font_Draw();
+      draw_video(tex, false, uniforms, ui.hud);
+      if (ui.panel) Font_Draw();
     } else
       --tvClears; // Blank stale menu contents on all scan buffers once.
     WHBGfxFinishRenderTV();
@@ -259,8 +261,8 @@ void wiiu_stream_draw(void)
 
   WHBGfxBeginRenderDRC();
   WHBGfxClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-  draw_video(tex, true);
-  if (panel) Font_Draw();
+  draw_video(tex, true, uniforms, ui.hud);
+  if (ui.panel) Font_Draw();
   WHBGfxFinishRenderDRC();
   WHBGfxFinishRender();
   uint32_t number = tex->frame_number;

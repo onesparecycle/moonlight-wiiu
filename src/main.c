@@ -401,6 +401,10 @@ int main(int argc, char* argv[]) {
         wiiu_media_options(config.input_poll_ms, config.audio_samples, config.audio_queue_ms,
                            config.gamepad_only, config.latest_frame, config.viewonly || relay,
                            config.rumble && !config.viewonly && !relay && !disable_gamepad);
+        media_config.color = (video_color_config_t){
+          .requested_range = config.stream.colorRange, .requested_space = config.stream.colorSpace,
+          .levels = config.video_levels, .matrix = config.video_matrix,
+        };
         metrics_start(config.overlay, config.logs, config.stream.width, config.stream.height,
                       config.stream.fps, config.stream.bitrate, config.stream.packetSize);
         wiiu_video_buffer_kib = config.video_buffer_kib;
@@ -409,6 +413,7 @@ int main(int argc, char* argv[]) {
         metrics_event("backlog_ms", wiiu_backlog_ms);
         metrics_event("adaptive_poll", wiiu_adaptive_poll);
         metrics_event("color_range", config.stream.colorRange);
+        metrics_event("color_space", config.stream.colorSpace);
         metrics_event("viewonly", config.viewonly);
         metrics_event("rumble", media_config.rumble);
         metrics_event("dsu", relay);

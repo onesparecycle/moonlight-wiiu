@@ -188,6 +188,9 @@ bool steam_begin(const CONFIGURATION *c) {
     wiiu_media_options(c->input_poll_ms, c->audio_samples, c->audio_queue_ms,
                        c->gamepad_only, c->latest_frame, c->viewonly || s.relay,
                        c->rumble && !s.cfg.no_input);
+    media_config.color = (video_color_config_t){
+        .steam = true, .levels = c->video_levels, .matrix = c->video_matrix,
+    };
     metrics_start(c->overlay, c->logs, s.cfg.width, s.cfg.height, s.cfg.fps, s.cfg.bitrate_kbps, 0);
     metrics_event("steam", 1);
     metrics_event("dsu", s.relay);

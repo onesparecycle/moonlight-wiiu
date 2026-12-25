@@ -8,7 +8,7 @@
 #include <string.h>
 #include <vpad/input.h>
 
-enum phase { CLOSED, OPENING, PANEL, CONFIRM_QUIT, CLOSING, DISCONNECT, QUIT };
+enum phase { CLOSED, OPENING, PANEL, PREVIEW, CONFIRM_QUIT, CLOSING, DISCONNECT, QUIT };
 enum row { RESUME, HUD, VOLUME, DISCONNECT_ROW, QUIT_ROW, ROW_COUNT };
 enum flags { SHOW_HUD = 1, STEAM = 2, NO_HUD = 4 };
 
@@ -90,8 +90,20 @@ bool quick_input(uint32_t hold, uint32_t trigger) {
       next.phase = PANEL;
       break;
     case PANEL:
+      // Take priority over any simultaneous selection or shortcut.
+      if (hold & VPAD_BUTTON_X) {
+        next.phase = PREVIEW;
+        break;
+      }
+      if (trigger & VPAD_BUTTON_X) return true;
       if (!trigger) return true;
       handle_panel(&next, trigger);
+      break;
+    case PREVIEW:
+      if (hold & VPAD_BUTTON_X) return true;
+      // Restore the same row immediately. If other buttons are still down,
+      // reuse the opening gate to swallow them until everything is up.
+      next.phase = (hold || trigger) ? OPENING : PANEL;
       break;
     case CONFIRM_QUIT:
       if (trigger & VPAD_BUTTON_B) next.phase = PANEL;
@@ -112,7 +124,13 @@ bool quick_input(uint32_t hold, uint32_t trigger) {
 
 bool quick_blocked(void) { return atomic_load(&current).phase != CLOSED; }
 int quick_volume(void) { return atomic_load(&current).volume; }
-bool quick_hud_visible(void) { return (atomic_load(&current).flags & SHOW_HUD) != 0; }
+bool quick_legacy_preview(void) { return atomic_load(&current).phase == PREVIEW; }
+
+static bool hud_visible(struct quick_state state) {
+  return state.phase != PREVIEW && (state.flags & SHOW_HUD);
+}
+
+bool quick_hud_visible(void) { return hud_visible(atomic_load(&current)); }
 
 int quick_stop(void) {
   uint8_t phase = atomic_load(&current).phase;
@@ -121,7 +139,7 @@ int quick_stop(void) {
   return QUICK_CONTINUE;
 }
 
-enum { PANEL_X = 624, PANEL_Y = 74, PANEL_WIDTH = 592, PANEL_HEIGHT = 572 };
+enum { PANEL_X = 624, PANEL_Y = 56, PANEL_WIDTH = 592, PANEL_HEIGHT = 608 };
 
 static void draw_panel(struct quick_state state, enum DsuStatus dsu, int progress) {
   static const char *titles[] = { "Resume", "Performance HUD", "Volume", "Disconnect", "Quit host app" };
@@ -162,8 +180,10 @@ static void draw_panel(struct quick_state state, enum DsuStatus dsu, int progres
     Font_Label(x + 32, PANEL_Y + 508, 24, 288, UI_ACCENT, text);
     Font_Label(x + 343, PANEL_Y + 508, 24, 220, UI_MUTED, quick_text("Y  Restart test"));
   }
-  Font_Label(x + 32, PANEL_Y + (progress == TRIAL_OFF ? 520 : 546), 25, PANEL_WIDTH - 64, UI_MUTED,
+  int hints = PANEL_Y + (progress == TRIAL_OFF ? 530 : 544);
+  Font_Label(x + 32, hints, 25, PANEL_WIDTH - 64, UI_MUTED,
              quick_text(state.row == VOLUME ? "L/R or Left/Right  Adjust    B  Resume" : "Up/Down  Move    A  Select    B  Resume"));
+  Font_Label(x + 32, hints + 36, 25, PANEL_WIDTH - 64, UI_MUTED, quick_text("Hold X for RC3.9 colors"));
 }
 
 static void draw_quit(void) {
@@ -177,12 +197,11 @@ static void draw_quit(void) {
   Font_Label(x + 20, PANEL_Y + 464, 27, width - 40, UI_MUTED, quick_text("B Back"));
 }
 
-bool quick_prepare(void) {
+static bool prepare_panel(struct quick_state state) {
   static struct quick_state rendered;
   static unsigned rendered_generation;
   static enum DsuStatus rendered_dsu;
   static int rendered_progress;
-  struct quick_state state = atomic_load(&current);
   if (state.phase != OPENING && state.phase != PANEL && state.phase != CONFIRM_QUIT) {
     rendered.phase = CLOSED;
     return false;
@@ -207,3 +226,10 @@ bool quick_prepare(void) {
   rendered_generation = generation;
   return true;
 }
+
+struct quick_frame quick_prepare_frame(void) {
+  struct quick_state state = atomic_load(&current);
+  return (struct quick_frame){ .panel = prepare_panel(state), .hud = hud_visible(state), .legacy = state.phase == PREVIEW };
+}
+
+bool quick_prepare(void) { return quick_prepare_frame().panel; }

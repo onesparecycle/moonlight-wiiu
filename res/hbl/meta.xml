@@ -2,8 +2,8 @@
 <app version="1">
     <name>WarpU</name>
     <coder>onesparecycle and contributors</coder>
-    <version>RC3.9</version>
-    <release_date>20261223000000</release_date>
+    <version>RC3.9.1</version>
+    <release_date>20261226000000</release_date>
     <short_description>Stream PC and Mac games to your GamePad</short_description>
     <long_description>Start Sunshine on your computer, then select Find PC. Click the right stick for help. Use L + R + Plus to disconnect before pressing HOME.
 

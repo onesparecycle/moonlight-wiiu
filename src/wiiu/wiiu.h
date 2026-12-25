@@ -4,7 +4,7 @@
 #define _GNU_SOURCE
 #endif
 
-#define VERSION_STRING "RC3.9"
+#define VERSION_STRING "RC3.9.1"
 
 enum {
   STATE_INVALID,
@@ -24,6 +24,7 @@ enum {
 #include <stdint.h>
 #include <stdbool.h>
 #include "font.h"
+#include "video_color.h"
 
 #include <gx2/texture.h>
 
@@ -40,6 +41,7 @@ typedef struct {
   bool latest_frame;
   bool viewonly;
   bool rumble;
+  video_color_config_t color;
 } wiiu_media_config_t;
 
 extern wiiu_media_config_t media_config;
@@ -58,6 +60,7 @@ void wiiu_setup_renderstate(void);
 typedef struct {
   GX2Texture yTex;
   GX2Texture uvTex;
+  float color_uniforms[8];  // Snapshot of the completed picture's conversion.
   uint32_t frame_number;
   uint64_t queued_us; // Publication time after decode, protected by queueMutex.
   bool in_use;  // Protected by the frame queue mutex.

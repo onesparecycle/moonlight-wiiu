@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "video_color.h"
+#include "quick.h"
 
 #ifdef NDEBUG
 #error Enable assertions for this test
@@ -27,7 +29,6 @@ typedef int SDL_AudioDeviceID;
 #define WHBGfxBeginRenderDRC() ((void)0)
 #define WHBGfxFinishRenderDRC() ((void)0)
 #define WHBGfxFinishRender() ((void)0)
-#define draw_video(tex,drc) ((drc) ? ++drawDRC : ++drawTV)
 #define STATE_STOP_STREAM 7
 #define millis() LiGetMillis()
 #define VPAD_CHAN_0 0
@@ -43,9 +44,20 @@ static int disable_gamepad, state, drawTV, drawDRC, lastFrame;
 static uint32_t audioBytes, audioMs, audioTrims;
 static int nextFrameOnWait;
 static int volume = 100, quickDraws;
-static bool panel;
-static int quick_volume(void) { return volume; }
-static bool quick_prepare(void) { return panel; }
+static bool panel, preview;
+static int prepareCount, hudCount, levelsEvents, matrixEvents;
+static const float *tvUniforms, *drcUniforms;
+int quick_volume(void) { return volume; }
+struct quick_frame quick_prepare_frame(void) {
+  ++prepareCount;
+  return (struct quick_frame){.panel = panel && !preview, .hud = !preview, .legacy = preview};
+}
+#define draw_video(tex,drc,uniforms,hud) mock_draw(drc,uniforms,hud)
+static void mock_draw(bool drc, const float *uniforms, bool hud) {
+  if (drc) { ++drawDRC; drcUniforms = uniforms; }
+  else { ++drawTV; tvUniforms = uniforms; }
+  if (hud) ++hudCount;
+}
 static void Font_Draw(void) { ++quickDraws; }
 static int VPADControlMotor(int c, uint8_t* pattern, int len)
 {
@@ -53,22 +65,36 @@ static int VPADControlMotor(int c, uint8_t* pattern, int len)
   motor = pattern[0];
   return 0;
 }
-static void metrics_event(const char* label, int value) {}
+static void metrics_event(const char* label, int value) {
+  if (!strcmp(label, "effective_levels")) ++levelsEvents;
+  if (!strcmp(label, "effective_matrix")) ++matrixEvents;
+}
 static void metrics_drop(uint32_t count) { dropped += count; }
 static uint64_t metrics_us(void) { return now * 1000; }
 uint64_t LiGetMillis(void) { return now; }
 static void metrics_decode(PDECODE_UNIT du, uint64_t m, uint64_t u, int s) { status = s; }
 static void metrics_present(uint32_t frame, uint64_t start, uint64_t ready, uint32_t age, unsigned stale) { lastFrame = frame; heldUs=age; ageCuts+=stale; }
 static void metrics_audio(uint32_t ms, bool trimmed) { audioMs = ms; audioTrims += trimmed; }
-typedef struct { int status, width, height, nextLine; void *framebuffer; } H264DecodeResult;
+typedef struct {
+  uint8_t video_signal_type_present_flag, video_full_range_flag;
+  uint8_t colour_description_present_flag, matrix_coefficients;
+} H264DecodedVuiParameters;
+typedef struct {
+  int status, width, height, nextLine;
+  void *framebuffer;
+  uint8_t vui_parameters_present_flag;
+  H264DecodedVuiParameters *vui_parameters;
+} H264DecodeResult;
 typedef struct { int frameCount; H264DecodeResult **decodeResults; } H264DecodeOutput;
 static void frame_callback(H264DecodeOutput*);
 static int outputMode, pending, flushes;
+static uint8_t vuiPresent;
+static H264DecodedVuiParameters *vui;
 static void *prior;
 static int H264DECFlush(void *d) { ++flushes; return 0; }
 int LiGetPendingVideoFrames(void) { return pending; }
 static int H264DECExecute(void *d, void *b) {
-  H264DecodeResult r = {100, 864, 480, 1024, b}, *results[] = {&r};
+  H264DecodeResult r = {100, 864, 480, 1024, b, vuiPresent, vui}, *results[] = {&r};
   H264DecodeOutput out = {1,results};
   if (outputMode == 1) { prior = b; return 0; }
   if (outputMode == 8) r.framebuffer = prior;
@@ -208,6 +234,16 @@ static void test_presentation(void)
   now += 150;
   wiiu_stream_draw();
   assert(quickDraws==6 && lastFrame==77);
+  for (int i = 0; i < 2; ++i) {
+    preview = i == 0;
+    sample = wiiu_acquire_texture(textures);
+    wiiu_queue_frame(sample);
+    prepareCount = hudCount = 0;
+    wiiu_stream_draw();
+    assert(prepareCount == 1 && tvUniforms == drcUniforms);
+    assert(tvUniforms == (preview ? video_legacy_uniforms : sample->color_uniforms));
+    assert(hudCount == 2 * i && quickDraws == 6 + 2 * i);
+  }
   panel = false;
   for (int latest = 0; latest <= 1; ++latest) {
     wiiu_media_options(8, 1024, 60, latest, latest, false, false);
@@ -257,6 +293,44 @@ static void test_expiry(void)
   wiiu_display_age_ms=0;
 }
 
+static void test_color(DECODE_UNIT *du)
+{
+  H264DecodedVuiParameters signal = {1, 1, 1, 1};
+  vui = &signal;
+  media_config.color = (video_color_config_t){
+    .requested_range = COLOR_RANGE_LIMITED, .requested_space = COLORSPACE_REC_601,
+  };
+  // Absent VUI, null pointer, and missing signal flag must ignore field values.
+  for (int i = 0; i < 3; ++i) {
+    vuiPresent = i != 0;
+    vui = i == 1 ? NULL : &signal;
+    signal.video_signal_type_present_flag = i != 2;
+    assert(wiiu_decoder_submit_decode_unit(du) == DR_OK);
+    assert(last_color.levels == VIDEO_LEVELS_LIMITED && last_color.matrix == VIDEO_MATRIX_601);
+    assert(last_color.levels_source == VIDEO_SOURCE_REQUEST && last_color.matrix_source == VIDEO_SOURCE_REQUEST);
+    if (i != 2) wiiu_release_texture(take_oldest());
+  }
+  assert(levelsEvents == 1 && matrixEvents == 1);
+  signal.video_signal_type_present_flag = 1;
+  signal.colour_description_present_flag = 0;
+  assert(wiiu_decoder_submit_decode_unit(du) == DR_OK && readyCount == 2);
+  assert(last_color.levels == VIDEO_LEVELS_FULL && last_color.matrix == VIDEO_MATRIX_601);
+  assert(last_color.levels_source == VIDEO_SOURCE_VUI && last_color.matrix_source == VIDEO_SOURCE_REQUEST);
+  assert(levelsEvents == 2 && matrixEvents == 1);
+  // An older queued surface must retain its own coefficients.
+  assert(queued[0]->color_uniforms[0] == 16.0f / 255.0f && queued[1]->color_uniforms[0] == 0.0f);
+  wiiu_release_texture(take_oldest());
+  wiiu_release_texture(take_oldest());
+  signal.colour_description_present_flag = 1;
+  signal.matrix_coefficients = 6;
+  assert(wiiu_decoder_submit_decode_unit(du) == DR_OK);
+  assert(last_color.matrix == VIDEO_MATRIX_601 && last_color.matrix_source == VIDEO_SOURCE_VUI);
+  assert(levelsEvents == 2 && matrixEvents == 2); // Same matrix, new source.
+  wiiu_release_texture(take_oldest());
+  vui = NULL;
+  vuiPresent = 0;
+}
+
 static void test_decode(void)
 {
   for (int i = 0; i < NUM_BUFFERS; ++i) {
@@ -270,6 +344,7 @@ static void test_decode(void)
   DECODE_UNIT du = {.fullLength = DECODER_BUFFER_SIZE + 1, .bufferList = &entry};
   assert(wiiu_decoder_submit_decode_unit(&du) == DR_NEED_IDR && status == 1);
   --du.fullLength;
+  test_color(&du);
   assert(wiiu_decoder_submit_decode_unit(&du) == DR_OK && status == 0);
   assert(readyCount == 1);
   wiiu_release_texture(take_oldest());
@@ -284,10 +359,16 @@ static void test_decode(void)
   du.frameNumber = 41;
   assert(wiiu_decoder_submit_decode_unit(&du) == DR_OK && !readyCount && status == 4);
   outputMode = 8;
+  H264DecodedVuiParameters signal = {1, 1, 1, 1};
+  vuiPresent = 1;
+  vui = &signal;
   du.frameNumber++;
   assert(wiiu_decoder_submit_decode_unit(&du) == DR_OK && readyCount == 1);
   yuv_texture_t *delayed = take_oldest();
   assert(delayed->frame_number == 41 && delayed->yTex.surface.image == prior);
+  assert(delayed->color_uniforms[0] == 0.0f && delayed->color_uniforms[4] > 1.57f);
+  vuiPresent = 0;
+  vui = NULL;
   wiiu_release_texture(delayed);
   outputMode = 2;
   assert(wiiu_decoder_submit_decode_unit(&du) == DR_NEED_IDR && !readyCount && flushes);

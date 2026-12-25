@@ -35,7 +35,7 @@ def verify(path, original=None):
     if original:
         check(original.read_bytes() == rpx, "RPX does not match linker output")
     labels = (b"Moonlight Wii U | Test 01", b"Moonlight Wii U | NG Relay 1", b"Moonlight Ultimate | RC1",
-              b"Moonlight Ultimate | RC2", b"Moonlight Ultimate | RC3", b"Moonlight Ultimate | RC3.1", b"WarpU | RC3.2", b"WarpU | RC3.2.1", b"WarpU | RC3.3", b"WarpU | RC3.4", b"WarpU | RC3.5", b"WarpU | RC3.5.1", b"WarpU | RC3.5.2", b"WarpU | RC3.6", b"WarpU | RC3.7", b"WarpU | RC3.8", b"WarpU | RC3.9")
+              b"Moonlight Ultimate | RC2", b"Moonlight Ultimate | RC3", b"Moonlight Ultimate | RC3.1", b"WarpU | RC3.2", b"WarpU | RC3.2.1", b"WarpU | RC3.3", b"WarpU | RC3.4", b"WarpU | RC3.5", b"WarpU | RC3.5.1", b"WarpU | RC3.5.2", b"WarpU | RC3.6", b"WarpU | RC3.7", b"WarpU | RC3.8", b"WarpU | RC3.9", b"WarpU | RC3.9.1")
     meta = files["meta/meta.ini"].rstrip(b"\0").splitlines()
     check(any(b"longname="+label in meta for label in labels), "metadata version")
     if b"longname=Moonlight Ultimate | RC3.1" in meta:
@@ -52,7 +52,7 @@ def verify(path, original=None):
         check(b"shortname=WarpU RC3.5" in meta, "short name")
     if b"longname=WarpU | RC3.5.1" in meta:
         check(b"shortname=WarpU RC3.5.1" in meta, "short name")
-    for version in (b"RC3.5.2", b"RC3.6", b"RC3.7", b"RC3.8", b"RC3.9"):
+    for version in (b"RC3.5.2", b"RC3.6", b"RC3.7", b"RC3.8", b"RC3.9", b"RC3.9.1"):
         if b"longname=WarpU | "+version in meta:
             check(b"shortname=WarpU "+version in meta, "short name")
     for image in ("iconTex", "bootTvTex", "bootDrcTex"):

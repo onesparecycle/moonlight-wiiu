@@ -14,7 +14,7 @@ void metrics_restart_trial(void) {++restarts;}
 #define COMBO (VPAD_BUTTON_L | VPAD_BUTTON_R | VPAD_BUTTON_PLUS)
 #define PRESS(button) assert(quick_input(VPAD_BUTTON_##button, VPAD_BUTTON_##button))
 
-static bool canvas, quit_label, confirm_label;
+static bool canvas, quit_label, confirm_label, preview_label;
 static bool subscribed_label, waiting_label;
 static _Atomic(enum DsuStatus) status;
 enum DsuStatus dsu_status(void) { return atomic_load(&status); }
@@ -23,7 +23,7 @@ static int canvases, labels;
 void Font_BeginCanvas(void) {
   assert(!canvas);
   canvas = true;
-  quit_label = confirm_label = false;
+  quit_label = confirm_label = preview_label = false;
   subscribed_label = waiting_label = false;
   ++canvases;
 }
@@ -46,6 +46,7 @@ void Font_Label(int x, int y, int size, int width, uint32_t rgb, const char *tex
   assert(x + width < FONT_BUFFER_WIDTH && y < FONT_BUFFER_HEIGHT);
   if (!strcmp(text, "Quit host app")) quit_label = true;
   if (strstr(text, "X Quit")) confirm_label = true;
+  if (!strcmp(text, "Hold X for RC3.9 colors")) preview_label = true;
   if (!strcmp(text, "DSU subscribed")) subscribed_label = true;
   if (!strcmp(text, "Waiting for DSU")) waiting_label = true;
   ++labels;
@@ -58,7 +59,7 @@ static void open_panel(void) {
   assert(quick_blocked());
   assert(quick_input(VPAD_BUTTON_DOWN, VPAD_BUTTON_DOWN));
   assert(quick_input(0, 0));
-  assert(quick_prepare() && !canvas);
+  assert(quick_prepare() && !canvas && preview_label);
 }
 
 static void release_close(void) {
@@ -102,25 +103,87 @@ static void panel_controls(void) {
   release_close();
 }
 
+static void check_preview(bool active, bool saved_hud) {
+  struct quick_frame frame = quick_prepare_frame();
+  assert(frame.legacy == active && frame.panel == !active && frame.hud == (saved_hud && !active));
+  assert(quick_legacy_preview() == active && quick_hud_visible() == frame.hud);
+  assert(quick_prepare() == frame.panel && quick_blocked() && quick_stop() == QUICK_CONTINUE);
+  if (!active) assert(preview_label && !confirm_label);
+}
+
+static void color_preview(void) {
+  quick_reset(false, true);
+  assert(!quick_input(VPAD_BUTTON_X, VPAD_BUTTON_X) && !quick_legacy_preview());
+  assert(quick_input(COMBO | VPAD_BUTTON_X, COMBO));
+  assert(quick_input(VPAD_BUTTON_X, 0));
+  check_preview(false, true); // Still releasing the opening chord.
+  assert(quick_input(0, 0));
+  trial_time = TRIAL_WARMUP;
+  uint32_t other = VPAD_BUTTON_A | VPAD_BUTTON_B | VPAD_BUTTON_Y | VPAD_BUTTON_DOWN;
+  assert(quick_input(other | VPAD_BUTTON_X, other | VPAD_BUTTON_X));
+  check_preview(true, true);
+  assert(quick_input(VPAD_BUTTON_X, 0));
+  assert(quick_input(VPAD_BUTTON_X | VPAD_BUTTON_Y, VPAD_BUTTON_Y));
+  check_preview(true, true);
+  assert(quick_input(other, other)); // No restart, resume, move or select on release.
+  check_preview(false, true);
+  PRESS(A);
+  check_preview(false, true);
+  assert(quick_input(0, 0) && !restarts);
+  trial_time = TRIAL_OFF;
+  PRESS(DOWN);
+  PRESS(A); // The original selection was Resume. Now the HUD is manually off.
+  check_preview(false, false);
+  PRESS(X);
+  check_preview(true, false);
+  assert(quick_input(0, 0));
+  check_preview(false, false);
+  PRESS(DOWN);
+  PRESS(L);
+  assert(quick_input(VPAD_BUTTON_X | VPAD_BUTTON_R, VPAD_BUTTON_R));
+  check_preview(true, false);
+  assert(quick_input(0, 0) && quick_volume() == 95);
+  PRESS(L);
+  assert(quick_volume() == 90);
+  PRESS(DOWN); // Disconnect
+  assert(quick_input(VPAD_BUTTON_X | VPAD_BUTTON_A, VPAD_BUTTON_X | VPAD_BUTTON_A));
+  check_preview(true, false);
+  assert(quick_input(VPAD_BUTTON_A, VPAD_BUTTON_A));
+  check_preview(false, false);
+  assert(quick_input(0, 0));
+  PRESS(A);
+  assert(quick_stop() == QUICK_DISCONNECT);
+
+  quick_reset(false, false); // HUD disabled in the profile.
+  open_panel();
+  PRESS(X);
+  check_preview(true, false);
+  assert(quick_input(0, 0));
+  check_preview(false, false);
+  PRESS(X);
+  quick_reset(true, true);
+  assert(!quick_legacy_preview() && !quick_blocked() && !quick_prepare() && quick_hud_visible());
+}
+
 static void quit_and_disconnect(void) {
   quick_reset(false,true);
   open_panel();
   PRESS(UP);
-  PRESS(X);
-  assert(quick_stop() == 0);
+  assert(quick_input(VPAD_BUTTON_A | VPAD_BUTTON_X, VPAD_BUTTON_A | VPAD_BUTTON_X));
+  check_preview(true, true);
+  assert(quick_input(0, 0));
+  check_preview(false, true);
   PRESS(A);
-  assert(quick_prepare() && confirm_label && !quit_label);
+  assert(quick_prepare() && confirm_label && !quit_label && !preview_label);
   PRESS(A);
   assert(quick_stop() == 0);
   PRESS(B);
   assert(quick_prepare() && quit_label && !confirm_label);
+  PRESS(A);
+  assert(quick_input(VPAD_BUTTON_X, 0) && quick_stop() == 0 && !quick_legacy_preview());
+  assert(quick_prepare() && confirm_label);
   PRESS(X);
-  assert(quick_stop() == 0);
-  assert(quick_input(VPAD_BUTTON_A | VPAD_BUTTON_X, VPAD_BUTTON_A | VPAD_BUTTON_X));
-  assert(quick_stop() == 0);
-  assert(quick_input(VPAD_BUTTON_X, 0) && quick_stop() == 0);
-  PRESS(X);
-  assert(quick_stop() == 2 && !quick_prepare() && quick_blocked());
+  assert(quick_stop() == 2 && !quick_prepare() && quick_blocked() && !quick_legacy_preview());
   assert(quick_input(0, 0) && quick_blocked() && quick_stop() == 2);
 
   quick_reset(true,true);
@@ -129,7 +192,10 @@ static void quit_and_disconnect(void) {
   assert(!quit_label);
   PRESS(UP);
   PRESS(X);
-  assert(quick_stop() == 0);
+  check_preview(true, true);
+  assert(quick_input(0, 0));
+  check_preview(false, true);
+  assert(!quit_label);
   PRESS(A);
   assert(quick_stop() == 1 && quick_blocked() && !quick_prepare());
 }
@@ -169,6 +235,8 @@ static void *input_worker(void *arg) {
     assert(quick_input(0, 0));
     PRESS(DOWN);
     PRESS(A);
+    PRESS(X);
+    assert(quick_input(0, 0));
     PRESS(B);
     assert(quick_input(0, 0));
   }
@@ -184,7 +252,8 @@ static void concurrent_render(void) {
     assert(quick_volume() == 100 && quick_stop() == 0);
     (void)quick_hud_visible();
     (void)quick_blocked();
-    (void)quick_prepare();
+    struct quick_frame frame = quick_prepare_frame();
+    assert(!frame.legacy || (!frame.hud && !frame.panel));
   } while (!atomic_load(&finished));
   assert(!pthread_join(worker, NULL));
   assert(!quick_prepare() && !quick_blocked() && quick_hud_visible());
@@ -197,6 +266,7 @@ int main(void) {
   PRESS(DOWN);
   PRESS(A);
   assert(!quick_hud_visible());
+  color_preview();
   quit_and_disconnect();
   subscription_display();
   quick_reset(false,true);

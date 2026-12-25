@@ -32,8 +32,11 @@ int wiiu_backlog_ms;
 static unsigned late_streak;
 static uint64_t cooldown_until;
 static bool logged_layout;
+static video_color_t last_color;
+static float color_uniforms[8];
 static struct {
   int calls, count, width, height, pitch, status;
+  int full_range_flag, matrix_coefficients;
   void *image;
 } picture;
 
@@ -51,6 +54,36 @@ static void frame_callback(H264DecodeOutput *output)
   picture.height = result->height;
   picture.pitch = result->nextLine;
   picture.status = result->status;
+  picture.full_range_flag = picture.matrix_coefficients = -1;
+  if (result->vui_parameters_present_flag == 1 && result->vui_parameters) {
+    const H264DecodedVuiParameters *vui = result->vui_parameters;
+    if (vui->video_signal_type_present_flag == 1) {
+      picture.full_range_flag = vui->video_full_range_flag;
+      if (vui->colour_description_present_flag == 1)
+        picture.matrix_coefficients = vui->matrix_coefficients;
+    }
+  }
+}
+
+// A queued picture may outlive a change of VUI. Keep its constants with
+// the surface, and recompute them only when the conversion changes.
+static void snapshot_color(yuv_texture_t *completed)
+{
+  video_color_t color = video_color_resolve(&media_config.color, picture.full_range_flag,
+                                            picture.matrix_coefficients);
+  if (color.levels != last_color.levels || color.matrix != last_color.matrix)
+    video_color_uniforms(color, color_uniforms);
+  if (color.levels != last_color.levels || color.levels_source != last_color.levels_source) {
+    metrics_event("effective_levels", color.levels);
+    metrics_event("levels_source", color.levels_source);
+  }
+  if (!last_color.levels || color.matrix != last_color.matrix ||
+      color.matrix_source != last_color.matrix_source) {
+    metrics_event("effective_matrix", color.matrix);
+    metrics_event("matrix_source", color.matrix_source);
+  }
+  last_color = color;
+  memcpy(completed->color_uniforms, color_uniforms, sizeof color_uniforms);
 }
 
 // Only one destination may stay pending. Leave space for a frame held by
@@ -185,6 +218,7 @@ static int wiiu_decoder_setup(int videoFormat, int width, int height, int redraw
   wiiu_reset_frames();
   cooldown_until = late_streak = 0;
   logged_layout = false;
+  last_color = (video_color_t){0};
   delayed = NULL;
   int res = -1;
   decoder = memalign(H264_MEM_ALIGNMENT, H264_MEM_REQUIREMENT);
@@ -228,6 +262,8 @@ static int wiiu_decoder_setup(int videoFormat, int width, int height, int redraw
   metrics_event("gamepad_only", media_config.gamepad_only);
   metrics_event("latest_frame", media_config.latest_frame);
   metrics_event("display_age_ms", wiiu_display_age_ms);
+  metrics_event("video_levels", media_config.color.levels);
+  metrics_event("video_matrix", media_config.color.matrix);
   return 0;
 
 failed:
@@ -298,6 +334,7 @@ static int wiiu_decoder_submit_decode_unit(PDECODE_UNIT du) {
     goto failed;
   }
   delayed = delayed ? tex : NULL;
+  snapshot_color(completed);
   metrics_decode(du, start_ms, start_us, 0);
   wiiu_queue_frame(completed);
   return DR_OK;

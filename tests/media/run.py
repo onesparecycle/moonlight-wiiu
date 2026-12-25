@@ -43,7 +43,8 @@ def run():
                 print(source[start:end], file=out)
         cmd = shlex.split(os.environ.get("CC", "cc"))
         cmd += shlex.split(os.environ.get("CFLAGS", "-O2"))
-        cmd += ["-std=c11", "-I", str(COMMON), "-I", tmp, str(HERE / "test.c"),
+        cmd += ["-std=c11", "-I", str(COMMON), "-I", str(CLIENT), "-I", tmp,
+                str(HERE / "test.c"), str(CLIENT / "video_color.c"),
                 "-o", str(path / "test")]
         subprocess.run(cmd, check=True)
         subprocess.run([str(path / "test")], check=True)

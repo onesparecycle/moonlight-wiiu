@@ -17,8 +17,14 @@ void quick_reset(bool steam, bool overlay_enabled);
 bool quick_input(uint32_t hold, uint32_t trigger);
 bool quick_blocked(void);
 
-// Call once per frame on the renderer. Draw the shared font texture if true.
+// Both displays use the same snapshot, including the preview and overlays.
+// When panel is true, the shared font texture is ready to draw.
+struct quick_frame { bool panel, hud, legacy; };
+struct quick_frame quick_prepare_frame(void);
+
+// Individual queries for panel-only clients and tests.
 bool quick_prepare(void);
+bool quick_legacy_preview(void);
 
 int quick_volume(void);
 bool quick_hud_visible(void);
