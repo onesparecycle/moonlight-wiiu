@@ -1,4 +1,8 @@
-WarpU RC3.9  /  Homebrew Launcher  /  RPX test
+WarpU RC3.9.1  /  Homebrew Launcher  /  RPX test
+
+RU  Сравнение цвета на Wii U — Desktop/docs/color-ru.md
+EN  Compare SDR levels on Wii U — Desktop/docs/color.md
+    Desktop/server/color.html
 
 Если вы обычно запускаете программы с иконок Aroma, возьмите пакет Aroma.
 Этот архив для уже работающего Homebrew Launcher с поддержкой RPX.

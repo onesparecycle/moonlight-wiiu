@@ -8,9 +8,9 @@ WarpU streams games and applications from a PC or Mac to a Wii U. Aroma is the p
 
 Our mission is **best-in-class streaming for the best console**. Yes, we mean the Wii U. The first test is simple to describe and hard to pass. Pick a computer without typing its address, play at a steady 854 × 480 at 60 FPS, then put the GamePad down and come back to the same game.
 
-**RC3.9 is a hardware test build.** The host tests pass. Sustained frame pacing and button-to-screen latency still need measurements on a real Wii U.
+**RC3.9.1 is an SDR color test build.** Try the [color check](docs/color.md) or [инструкцию на русском](docs/color-ru.md). The host tests pass. Sustained frame pacing and button-to-screen latency still need measurements on a real Wii U.
 
-[Aroma WUHB](releases/WarpU-RC3.9/warpu-rc3.9.wuhb) · [Homebrew Launcher ZIP](releases/WarpU-RC3.9/WarpU-RC3.9-HBL.zip) · [Choose a package](docs/launchers.md) · [Upgrade safely](docs/migration.md) · [Settings](warpu.conf) · [Set up Sunshine](server/README.md) · [Switch via Lichii](server/switch.md) · [Credits and licenses](CREDITS.md)
+[Choose a package](docs/launchers.md) · [Upgrade safely](docs/migration.md) · [Settings](warpu.conf) · [Set up Sunshine](server/README.md) · [Switch via Lichii](server/switch.md) · [Credits and licenses](CREDITS.md)
 
 ![Choose a Sunshine computer in WarpU](docs/computers.png)
 
@@ -18,7 +18,9 @@ The separate RC3.5 host kit still applies. It includes **WarpU-Server-Guide-RC3.
 
 ## One card, fewer trips to the computer
 
-**Plus → X** opens 30 settings on the GamePad. WarpU shows which options work together and offers a fix you can review. Try a draft before saving. **Down → Plus** changes language and contrast. **Left → Plus** compares three timed Desktop profiles.
+**Plus → X → L** opens Display color. To preview the previous conversion, press **L + R + Plus** during the stream, release all three, and hold **X** on the Resume row. Use the [offline test pattern](server/color.html) from the host desktop.
+
+**Plus → X** opens 32 settings on the GamePad. WarpU shows which options work together and offers a fix you can review. Try a draft before saving. **Down → Plus** changes language and contrast. **Left → Plus** compares three timed Desktop profiles.
 
 [RC3.9 guide](docs/rc39.md) · [Инструкция на русском](docs/rc39-ru.md) · [Recovery](docs/recovery.md) · [Games](docs/shelf.md) · [Doctor](docs/doctor-host.md) · [Browser simulator](simulator/README.md)
 

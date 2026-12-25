@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>WarpU · SDR</title>
+<style>
+*{box-sizing:border-box}
+:root{--accent:#77e6e1;--small:clamp(12px,1.68vmin,22px)}
+body{margin:0;background:#121212;color:#fafafa;font:500 clamp(14px,2.1vmin,34px)/1.32 system-ui,sans-serif}
+main{width:min(100%,190vh);min-height:100svh;margin:auto;padding:3.3vmin 4.5vmin;display:flex;flex-direction:column;justify-content:center;gap:2vmin}
+header,.group,nav,.legend{display:flex;align-items:center;gap:1vmin}
+header,.legend{justify-content:space-between}
+strong{font-size:clamp(21px,3.8vmin,52px);font-weight:770;letter-spacing:-.05em}
+strong b{color:var(--accent)}
+.tag{font-size:var(--small);font-weight:700;letter-spacing:.045em}
+.tag,button{padding:.75vmin 1.65vmin;border-radius:4vmin}
+.tag{color:var(--accent);border:1px solid #477574}
+button{color:white;background:#2e2e2e;font:inherit;border:1px solid #555;cursor:pointer}
+button:hover,button:focus-visible{outline:2px solid var(--accent)}
+h1,p{margin:0}
+h1{font-size:clamp(16px,2.65vmin,34px);font-weight:650}
+.legend span,footer{font-size:var(--small);color:#c3c3c3}
+.row{display:grid;grid-template-columns:repeat(10,1fr);margin-top:1vmin}
+.patch{height:13vmin;min-height:50px}
+label{display:block;text-align:center;margin-top:.65vmin;font-variant-numeric:tabular-nums;font-weight:600}
+#colors{display:grid;grid-template-columns:repeat(8,1fr);height:12vmin;min-height:44px}
+#colors i{display:block;height:100%}
+.ramp{height:5vmin;min-height:22px;background:linear-gradient(to right in srgb,black,white)}
+footer{display:grid;gap:.45vmin}
+footer b{font-weight:650;color:var(--accent)}
+@media(max-aspect-ratio:5/4){main{gap:4vmin} .patch{height:18vmin} .tag{font-size:11px}}
+@media(max-width:540px){main{padding:4vw}.legend{align-items:flex-start;flex-direction:column;gap:0}label{font-size:12px}.tag{border:0;padding:0}button{padding:6px 10px}#colors{height:16vmin}}
+</style>
+<main>
+<header>
+<div class="group"><strong>Warp<b>U</b></strong><span class="tag">SDR &nbsp; / &nbsp; RGB 8</span></div>
+<nav><button id="lang">RU</button><button id="fs">Full screen</button></nav>
+</header>
+<section><div class="legend"><h1 id="low"></h1><span id="lowTip"></span></div><div class="row" id="shadows"></div></section>
+<section><div class="legend"><h1 id="high"></h1><span id="highTip"></span></div><div class="row" id="lights"></div></section>
+<div class="ramp"></div>
+<div id="colors" aria-label="RGB 75%"></div>
+<footer><p><b id="info"></b> <span id="guide"></span></p><p id="steps"></p></footer>
+</main>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const labels={
+ en:['Shadows','Look for a step between 0 and 16.','Highlights','235 and 255 should look different.',
+     'Desktop SDR','The numbers are gray levels on the host. Compare the same bars on your GamePad.',
+     'Open Quick controls with L + R + Plus. Release all three, then hold X for the old colors.',
+     'Full screen','Exit full screen'],
+ ru:['Тени','Сравните 0 и 16. Между ними должны быть видны ступени.','Света','235 и 255 должны различаться.',
+     'Рабочий стол · SDR','Числа обозначают уровни серого на компьютере. Сравните с картинкой на GamePad.',
+     'Откройте быстрое меню кнопками L + R + Plus. Отпустите их и удерживайте X для сравнения со старой версией.',
+     'На весь экран','Выйти из режима']
+};
+let lang=navigator.language.startsWith('ru')?'ru':'en';
+function render(){
+  document.documentElement.lang=lang;
+  const t=labels[lang];
+  ['low','lowTip','high','highTip','info','guide','steps'].forEach((id,i)=>byId(id).textContent=t[i]);
+  byId('lang').textContent=lang==='ru'?'EN':'RU';
+  byId('fs').textContent=t[document.fullscreenElement?8:7];
+}
+function strip(id,values){
+  for(const n of values){
+    const box=document.createElement('div'), patch=document.createElement('div'), label=document.createElement('label');
+    patch.className='patch'; patch.style.backgroundColor='rgb('+[n,n,n].join(',')+')';
+    label.textContent=n;
+    box.append(patch,label);byId(id).append(box);
+  }
+}
+strip('shadows',[0,4,8,12,16,20,24,32,48,64]);
+strip('lights',[191,207,223,227,231,235,239,243,251,255]);
+for(const c of ['bfbfbf','bfbf00','00bfbf','00bf00','bf00bf','bf0000','0000bf','000000']){
+  const patch=document.createElement('i');patch.style.backgroundColor='#'+c;byId('colors').append(patch);
+}
+byId('lang').onclick=()=>{lang=lang==='ru'?'en':'ru';render()};
+byId('fs').hidden=!document.fullscreenEnabled;
+byId('fs').onclick=async()=>{
+  try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
+  catch{byId('fs').hidden=true}
+};
+document.addEventListener('fullscreenchange',render);
+render();
+</script>
+</html>
