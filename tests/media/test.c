@@ -78,6 +78,8 @@ static void metrics_audio(uint32_t ms, bool trimmed) { audioMs = ms; audioTrims 
 typedef struct {
   uint8_t video_signal_type_present_flag, video_full_range_flag;
   uint8_t colour_description_present_flag, matrix_coefficients;
+  uint8_t colour_primaries, transfer_characteristics, chroma_loc_info_present_flag;
+  uint8_t chroma_sample_loc_type_top_field, chroma_sample_loc_type_bottom_field;
 } H264DecodedVuiParameters;
 typedef struct {
   int status, width, height, nextLine;
@@ -324,8 +326,13 @@ static void test_color(DECODE_UNIT *du)
   wiiu_release_texture(take_oldest());
   signal.colour_description_present_flag = 1;
   signal.matrix_coefficients = 6;
+  signal.colour_primaries = signal.transfer_characteristics = 1;
+  signal.chroma_loc_info_present_flag = 1;
+  signal.chroma_sample_loc_type_bottom_field = 2;
   assert(wiiu_decoder_submit_decode_unit(du) == DR_OK);
   assert(last_color.matrix == VIDEO_MATRIX_601 && last_color.matrix_source == VIDEO_SOURCE_VUI);
+  assert(last_signal[CHROMA_TOP]==0 && last_signal[CHROMA_BOTTOM]==2);
+  assert(last_signal[PRIMARIES]==1 && last_signal[TRANSFER]==1);
   assert(levelsEvents == 2 && matrixEvents == 2); // Same matrix, new source.
   wiiu_release_texture(take_oldest());
   vui = NULL;

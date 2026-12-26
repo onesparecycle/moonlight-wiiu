@@ -121,6 +121,10 @@ def color_lines(e):
     result = ["Last decoded SDR conversion · " + " · ".join(parts)]
     if e.get("chroma_linear") in (0, 1):
         result.append("Configured chroma (excluding previews) · " + ("bilinear" if e["chroma_linear"] else "point"))
+    fields = ("steam_space","vui_primaries","vui_transfer","chroma_top","chroma_bottom")
+    seen = [f"{key}={e[key]}" for key in fields if key in e]
+    if seen:
+        result.append("Last signaled values · " + " · ".join(seen))
     if e.get("matrix_source") == 0:
         result.append("Matrix unconfirmed. Compare BT.601 and BT.709 with the host color chart.")
     if e.get("matrix_source") == 1 and e.get("color_space") in (0, 1) and e.get("effective_matrix") != e["color_space"] + 1:

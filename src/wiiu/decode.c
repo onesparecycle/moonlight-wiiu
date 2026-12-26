@@ -34,10 +34,16 @@ static uint64_t cooldown_until;
 static bool logged_layout;
 static video_color_t last_color;
 static unsigned last_generation;
+enum { PRIMARIES, TRANSFER, CHROMA_TOP, CHROMA_BOTTOM, SIGNAL_FIELDS };
+static int last_signal[SIGNAL_FIELDS];
+static const char *const signal_names[] = {
+  "vui_primaries", "vui_transfer", "chroma_top", "chroma_bottom"
+};
 static float color_uniforms[8];
 static struct {
   int calls, count, width, height, pitch, status;
   int full_range_flag, matrix_coefficients;
+  int signal[SIGNAL_FIELDS];
   void *image;
 } picture;
 
@@ -56,12 +62,20 @@ static void frame_callback(H264DecodeOutput *output)
   picture.pitch = result->nextLine;
   picture.status = result->status;
   picture.full_range_flag = picture.matrix_coefficients = -1;
+  for (int i=0; i<SIGNAL_FIELDS; ++i) picture.signal[i] = -1;
   if (result->vui_parameters_present_flag == 1 && result->vui_parameters) {
     const H264DecodedVuiParameters *vui = result->vui_parameters;
+    if (vui->chroma_loc_info_present_flag == 1) {
+      picture.signal[CHROMA_TOP] = vui->chroma_sample_loc_type_top_field;
+      picture.signal[CHROMA_BOTTOM] = vui->chroma_sample_loc_type_bottom_field;
+    }
     if (vui->video_signal_type_present_flag == 1) {
       picture.full_range_flag = vui->video_full_range_flag;
-      if (vui->colour_description_present_flag == 1)
+      if (vui->colour_description_present_flag == 1) {
         picture.matrix_coefficients = vui->matrix_coefficients;
+        picture.signal[PRIMARIES] = vui->colour_primaries;
+        picture.signal[TRANSFER] = vui->transfer_characteristics;
+      }
     }
   }
 }
@@ -77,6 +91,14 @@ static void snapshot_color(yuv_texture_t *completed)
       last_generation = completed->steam_generation;
       last_color = (video_color_t){0};
       metrics_event("steam_space", cfg.steam_space);
+    }
+  }
+  // Observe signalled values only. These fields do not trigger tone mapping.
+  for (int i=0; i<SIGNAL_FIELDS; ++i) {
+    if (!last_color.levels) last_signal[i] = -1;
+    if (picture.signal[i] >= 0 && picture.signal[i] != last_signal[i]) {
+      last_signal[i] = picture.signal[i];
+      metrics_event(signal_names[i], last_signal[i]);
     }
   }
   video_color_t color = video_color_follow(&cfg, picture.full_range_flag,
