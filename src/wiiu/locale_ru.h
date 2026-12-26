@@ -203,7 +203,7 @@ static const char *const locale_ru[][2]={
     {"Hear the computer here","Звук с компьютера"},
     {"Help","Помощь"},
     {"High contrast","Высокий контраст"},
-    {"Hold X for RC3.9 colors","Зажмите X для цветов RC3.9"},
+    {"Hold X · RC3.9","Зажмите X · RC3.9"},
     {"Home","Главная"},
     {"Home, press Right for the Switch library.","После привязки нажмите вправо на главном."},
     {"Host","ПК"},

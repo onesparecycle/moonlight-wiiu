@@ -198,7 +198,7 @@ static void draw_panel(struct quick_state state, enum DsuStatus dsu, int progres
   int hints = PANEL_Y + (progress == TRIAL_OFF ? 530 : 544);
   Font_Label(x + 32, hints, 25, PANEL_WIDTH - 64, UI_MUTED,
              quick_text(state.row == VOLUME ? "L/R or Left/Right  Adjust    B  Resume" : "Up/Down  Move    A  Select    B  Resume"));
-  Font_Label(x + 32, hints + 36, 24, state.row == RESUME ? 267 : PANEL_WIDTH - 64, UI_MUTED, quick_text("Hold X for RC3.9 colors"));
+  Font_Label(x + 32, hints + 36, 24, state.row == RESUME ? 267 : PANEL_WIDTH - 64, UI_MUTED, quick_text("Hold X · RC3.9"));
   if (state.row == RESUME)
     Font_Label(x + 307, hints + 36, 24, 255, UI_ACCENT, quick_text("L point / R linear"));
 }

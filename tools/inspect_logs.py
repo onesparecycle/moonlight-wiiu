@@ -119,6 +119,8 @@ def color_lines(e):
         source = sources.get(e.get(field + "_source"), "unknown source")
         parts.append(f"{label} ({source})")
     result = ["Last decoded SDR conversion · " + " · ".join(parts)]
+    if e.get("chroma_linear") in (0, 1):
+        result.append("Configured chroma (excluding previews) · " + ("bilinear" if e["chroma_linear"] else "point"))
     if e.get("matrix_source") == 0:
         result.append("Matrix unconfirmed. Compare BT.601 and BT.709 with the host color chart.")
     if e.get("matrix_source") == 1 and e.get("color_space") in (0, 1) and e.get("effective_matrix") != e["color_space"] + 1:

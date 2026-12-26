@@ -55,7 +55,7 @@ static void locale_flows(void)
     quick_canvas=true;
     progress=0; lease=DSU_SUBSCRIBED;
     assert(quick_prepare() && visible("Меню игры") && visible("DSU активен"));
-    assert(visible("Зажмите X для цветов RC3.9"));
+    assert(visible("Зажмите X · RC3.9"));
     assert(visible("Прогрев 0 / 15 с") && visible("Закрыть игру"));
     shot("39-ru-quick");
     progress=32; lease=DSU_WAITING;

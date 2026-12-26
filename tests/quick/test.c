@@ -46,7 +46,7 @@ void Font_Label(int x, int y, int size, int width, uint32_t rgb, const char *tex
   assert(x + width < FONT_BUFFER_WIDTH && y < FONT_BUFFER_HEIGHT);
   if (!strcmp(text, "Quit host app")) quit_label = true;
   if (strstr(text, "X Quit")) confirm_label = true;
-  if (!strcmp(text, "Hold X for RC3.9 colors")) preview_label = true;
+  if (!strcmp(text, "Hold X · RC3.9")) preview_label = true;
   if (!strcmp(text, "DSU subscribed")) subscribed_label = true;
   if (!strcmp(text, "Waiting for DSU")) waiting_label = true;
   ++labels;

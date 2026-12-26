@@ -91,9 +91,9 @@ with sync_playwright() as pw:
             assert p.locator("#active").inner_text()=="Pocket Rally"
             click("combo");expect("Quick controls")
             click("lang"); expect("Меню игры"); expect("Закрыть игру")
-            expect("Зажмите X для цветов RC3.9")
+            expect("Зажмите X · RC3.9")
             click("lang"); expect("Quick controls")
-            expect("Hold X for RC3.9 colors")
+            expect("Hold X · RC3.9")
             p.keyboard.down('x')
             keys('b a ArrowDown')
             assert canvas.is_hidden() and "Release X" in p.locator("#context").inner_text()
