@@ -1,4 +1,4 @@
-WarpU RC3.9.4  /  Aroma  /  WUHB test
+WarpU RC3.9.5  /  Aroma  /  WUHB test
 
 RU / EN  Desktop/docs/autolab.md  ·  Desktop/tools/autolab.py
 RU / EN  Desktop/docs/physical-lab.md  ·  Desktop/server/lab.html
