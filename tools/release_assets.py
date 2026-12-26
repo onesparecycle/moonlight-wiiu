@@ -15,7 +15,7 @@ def stage(tag,out):
     guide=Path('docs/autolab.md').read_bytes()
     check(VERSION.encode() in guide,'update the lab guide')
     check(Path('docs/releases',tag+'.md').stat().st_size>100,'missing release notes')
-    out.mkdir(exist_ok=False)
+    out.mkdir(parents=True,exist_ok=False)
     sd={}
     for mode,suffix in [('Aroma','wuhb'),('HBL','rpx')]:
         name=f'WarpU-{VERSION}-{mode}.zip'
