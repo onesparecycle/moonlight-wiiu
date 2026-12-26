@@ -17,6 +17,8 @@
 #include <gx2/registers.h>
 
 #include "shaders/display.h"
+#include "shaders/gated.h"
+static GX2PixelShader *gatedShader;
 
 #define ATTRIB_SIZE (8 * 2 * sizeof(float))
 #define ATTRIB_STRIDE (4 * sizeof(float))
@@ -82,6 +84,7 @@ void wiiu_stream_init(uint32_t width, uint32_t height)
     printf("cannot init shader\n");
   }
 
+  gatedShader = WHBGfxLoadGFDPixelShader(0, gated_gsh);
   GX2InitSampler(&screenSamp, GX2_TEX_CLAMP_MODE_WRAP, GX2_TEX_XY_FILTER_MODE_POINT);
 
   // Clamp so the bilinear footprint at the edge cannot wrap to the opposite side.
@@ -184,17 +187,23 @@ void wiiu_queue_frame(yuv_texture_t* tex)
     metrics_drop(dropped);
 }
 
-static void draw_video(yuv_texture_t* tex, bool drc, const float *uniforms, bool hud, bool linear)
+static void draw_video(yuv_texture_t* tex, bool drc, const float *uniforms, bool hud, int filter)
 {
   GX2SetPixelTexture(&tex->yTex, 0);
   GX2SetPixelTexture(&tex->uvTex, 1);
   GX2SetPixelSampler(&screenSamp, 0);
-  GX2SetPixelSampler(linear ? &uvLinear : &screenSamp, 1);
+  bool adaptive = filter == 2 && gatedShader;
+  GX2SetPixelSampler(filter == 1 || adaptive ? &uvLinear : &screenSamp, 1);
   GX2SetFetchShader(&shaderGroup.fetchShader);
   GX2SetVertexShader(shaderGroup.vertexShader);
-  GX2SetPixelShader(shaderGroup.pixelShader);
+  GX2SetPixelShader(adaptive ? gatedShader : shaderGroup.pixelShader);
   GX2SetVertexUniformReg(0, 2, drc ? drcScreenSize : tvScreenSize);
   GX2SetPixelUniformReg(0, 8, uniforms);
+  if (adaptive) {
+    float w = tex->uvTex.surface.width, h = tex->uvTex.surface.height;
+    const float gate[8] = {w,h,1.0f/w,1.0f/h,255.0f/32.0f,1.0f,0.5f,0.5f};
+    GX2SetPixelUniformReg(8, 8, gate);
+  }
   GX2SetAttribBuffer(0, ATTRIB_SIZE, ATTRIB_STRIDE, drc ? drcAttribs : tvAttribs);
   GX2DrawEx(GX2_PRIMITIVE_MODE_QUADS, 4, 0, 1);
   if (hud) metrics_draw(drc);
@@ -250,13 +259,14 @@ void wiiu_stream_draw(void)
   if (stale) metrics_drop(stale);
 
   // Resolve once for both displays. Legacy always reproduces point sampling.
-  bool linear = !ui.legacy && (ui.chroma ? ui.chroma > 0 : media_config.color.chroma_linear);
+  int filter = ui.legacy ? 0 : ui.chroma ? (ui.chroma > 0 ? 2 : 0) :
+               media_config.color.levels == VIDEO_LEVELS_LEGACY ? 0 : media_config.color.chroma_filter;
   const float *uniforms = ui.legacy ? video_legacy_uniforms : tex->color_uniforms;
   if (!media_config.gamepad_only || tvClears) {
     WHBGfxBeginRenderTV();
     WHBGfxClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     if (!media_config.gamepad_only) {
-      draw_video(tex, false, uniforms, ui.hud, linear);
+      draw_video(tex, false, uniforms, ui.hud, filter);
       if (ui.panel) Font_Draw();
     } else
       --tvClears; // Blank stale menu contents on all scan buffers once.
@@ -265,7 +275,7 @@ void wiiu_stream_draw(void)
 
   WHBGfxBeginRenderDRC();
   WHBGfxClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-  draw_video(tex, true, uniforms, ui.hud, linear);
+  draw_video(tex, true, uniforms, ui.hud, filter);
   if (ui.panel) Font_Draw();
   WHBGfxFinishRenderDRC();
   WHBGfxFinishRender();
@@ -279,6 +289,8 @@ void wiiu_stream_fini(void)
 {
   free(tvAttribs);
   free(drcAttribs);
+  if (gatedShader) WHBGfxFreePixelShader(gatedShader);
+  gatedShader = NULL;
   WHBGfxFreeShaderGroup(&shaderGroup);
 }
 

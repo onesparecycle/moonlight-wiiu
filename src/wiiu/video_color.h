@@ -10,7 +10,7 @@ enum { VIDEO_SOURCE_REQUEST, VIDEO_SOURCE_VUI, VIDEO_SOURCE_OVERRIDE, VIDEO_SOUR
 typedef struct {
   int requested_range, requested_space; // Moonlight encoder settings, ignored for Steam
   int levels, matrix;                    // Local display overrides
-  bool chroma_linear; // Bilinear UV only. Luma stays point sampled.
+  int chroma_filter; // 0 point, 1 linear, 2 luma-gated UV
   bool steam;
   unsigned steam_space, steam_generation;
 } video_color_config_t;

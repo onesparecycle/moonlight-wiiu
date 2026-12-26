@@ -119,8 +119,8 @@ def color_lines(e):
         source = sources.get(e.get(field + "_source"), "unknown source")
         parts.append(f"{label} ({source})")
     result = ["Last decoded SDR conversion · " + " · ".join(parts)]
-    if e.get("chroma_linear") in (0, 1):
-        result.append("Configured chroma (excluding previews) · " + ("bilinear" if e["chroma_linear"] else "point"))
+    if e.get("chroma_filter") in (0, 1, 2):
+        result.append("Configured chroma (excluding previews) · " + ("point", "bilinear", "adaptive")[e["chroma_filter"]])
     fields = ("steam_space","vui_primaries","vui_transfer","chroma_top","chroma_bottom")
     seen = [f"{key}={e[key]}" for key in fields if key in e]
     if seen:

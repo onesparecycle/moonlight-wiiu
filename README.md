@@ -8,7 +8,7 @@ WarpU streams games and applications from a PC or Mac to a Wii U. Aroma is the p
 
 Our mission is **best-in-class streaming for the best console**. Yes, we mean the Wii U. The first test is simple to describe and hard to pass. Pick a computer without typing its address, play at a steady 854 × 480 at 60 FPS, then put the GamePad down and come back to the same game.
 
-**RC3.9.3 adds a [phone profiling kit](docs/physical-lab.md), Steam SDR hints and a live chroma comparison.** Try the [color check](docs/color.md) or [инструкцию на русском](docs/color-ru.md). The host tests pass. Sustained frame pacing and button-to-screen latency still need measurements on a real Wii U.
+**RC3.9.3 enables adaptive chroma and adds a [phone profiling kit](docs/physical-lab.md), Steam SDR hints and a live chroma comparison.** Try the [color check](docs/color.md) or [инструкцию на русском](docs/color-ru.md). The host tests pass. Sustained frame pacing and button-to-screen latency still need measurements on a real Wii U.
 
 [Choose a package](docs/launchers.md) · [Upgrade safely](docs/migration.md) · [Settings](warpu.conf) · [Set up Sunshine](server/README.md) · [Switch via Lichii](server/switch.md) · [Credits and licenses](CREDITS.md)
 

@@ -403,7 +403,7 @@ int main(int argc, char* argv[]) {
                            config.rumble && !config.viewonly && !relay && !disable_gamepad);
         media_config.color = (video_color_config_t){
           .requested_range = config.stream.colorRange, .requested_space = config.stream.colorSpace,
-          .chroma_linear = config.chroma_linear,
+          .chroma_filter = config.chroma_filter,
           .levels = config.video_levels, .matrix = config.video_matrix,
         };
         metrics_start(config.overlay, config.logs, config.stream.width, config.stream.height,

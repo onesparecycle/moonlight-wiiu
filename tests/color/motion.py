@@ -65,3 +65,12 @@ for phase in (0,.25):
         out=np.rint([shade(g,u[1],p[0],*pair) for p,pair in zip(samples,uv)]).clip(0,255)
         errors=abs(out-ref)
         print('phase',phase,'sigma',sigma,'MAE/channel',round(errors.mean(),3),'p95, p99, max',np.percentile(errors.max(axis=1),[95,99,100]))
+# Cheaper four-fetch candidate. Interpolate only if the pixel differs from
+# its own 2x2 luma mean. Uniform blocks keep their original UV pair.
+base=np.array(samples)[:,1:].astype(float)
+avg=luma(x%2==0,y%2==0)
+alpha=np.clip(((Y-avg)/32)**2,0,1)
+gated=base+(smooth-base)*alpha[:,None]
+out=np.rint([shade(g,u[1],p[0],*pair) for p,pair in zip(samples,gated)]).clip(0,255)
+errors=abs(out-ref)
+print('gated MAE/channel',round(errors.mean(),3),'p95, p99, max',np.percentile(errors.max(axis=1),[95,99,100]))

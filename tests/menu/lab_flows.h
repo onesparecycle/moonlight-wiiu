@@ -54,7 +54,7 @@ static void lab_flows(void)
     KEY(PLUS);KEY(L);KEY(DOWN);KEY(DOWN);KEY(DOWN);KEY(X);
     assert(page==LAB && lab==F_LEVELS);
     KEY(RIGHT);KEY(RIGHT);KEY(DOWN);KEY(RIGHT);KEY(DOWN);KEY(RIGHT);KEY(A);
-    assert(c.chroma_linear);
+    assert(c.chroma_filter);
     assert(page==HOME && c.video_levels==VIDEO_LEVELS_FULL && c.video_matrix==VIDEO_MATRIX_601);
     assert(c.stream.colorRange==original.stream.colorRange);
     KEY(PLUS); KEY(X); KEY(RIGHT); KEY(DOWN); KEY(RIGHT);

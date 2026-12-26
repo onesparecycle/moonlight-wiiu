@@ -27,6 +27,7 @@ static const char *pad_labels[]={"Enabled","Disabled"};
 static const char *protocol_names[]={"Sunshine","Steam"};
 static const int levels[]={VIDEO_LEVELS_AUTO,VIDEO_LEVELS_LIMITED,VIDEO_LEVELS_FULL,VIDEO_LEVELS_LEGACY};
 static const char *level_names[]={"Auto","Limited","Full","Legacy"};
+static const char *filter_names[]={"Point","Linear","Adaptive"};
 static const char *matrix_names[]={"Auto","BT.601","BT.709"};
 static const char *lab_groups[]={"Video timing","Audio","Controller","Touch and logs","Connection","Startup","Display color"};
 _Static_assert(COUNT(lab_groups)==LAB_PAGES,"Feature lab pages");
@@ -73,7 +74,7 @@ static const LabField lab_fields[F_COUNT]={
     FIELD("Host protocol","protocol","Steam needs its own pairing file. First change separates flat host settings.",draft_protocol,binary,"",protocol_names),
     FIELD("Display levels","video_levels","Match the video range on Wii U. Try this if blacks look gray or lose detail.",draft.video_levels,levels,"",level_names),
     FIELD("Color matrix","video_matrix","Choose how Wii U converts video colors. Try this if hues look wrong.",draft.video_matrix,tri,"",matrix_names),
-    FLAG("Smooth chroma","chroma_linear","Experimental. Smooth color only. Hold L or R on Resume to compare.",draft.chroma_linear)
+    FIELD("Smooth chroma","chroma_filter","Experimental. Smooth color only. Hold L or R on Resume to compare.",draft.chroma_filter,tri,"",filter_names)
 };
 #undef FIELD
 #undef FLAG

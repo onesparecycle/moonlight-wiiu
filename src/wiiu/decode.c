@@ -296,7 +296,7 @@ static int wiiu_decoder_setup(int videoFormat, int width, int height, int redraw
   metrics_event("latest_frame", media_config.latest_frame);
   metrics_event("display_age_ms", wiiu_display_age_ms);
   metrics_event("video_levels", media_config.color.levels);
-  metrics_event("chroma_linear", media_config.color.chroma_linear);
+  metrics_event("chroma_filter", media_config.color.chroma_filter);
   metrics_event("video_matrix", media_config.color.matrix);
   return 0;
 

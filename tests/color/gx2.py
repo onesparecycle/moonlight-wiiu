@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / 'src/wiiu'
 
 
-def pixel_program():
-    header = (SRC / 'shaders/display.h').read_text()
+def pixel_program(name='display'):
+    header = (SRC / ('shaders/'+name+'.h')).read_text()
     blob = bytes(int(x, 16) for x in re.findall(r'0x([0-9a-f]{2})', header))
     assert blob[:4] == b'Gfx2'
     off = 32

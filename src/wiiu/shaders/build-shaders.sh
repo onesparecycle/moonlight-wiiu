@@ -9,6 +9,10 @@ cd "${0%/*}"
 ./latte-assembler assemble --vsh=display.vsh --psh=display.psh display.gsh
 xxd -i display.gsh > display.h
 
+# adaptive chroma
+./latte-assembler assemble --vsh=display.vsh --psh=gated.psh gated.gsh
+xxd -i gated.gsh > gated.h
+
 # font_texture
 ./latte-assembler assemble --vsh=font_texture.vsh --psh=font_texture.psh font_texture.gsh
 xxd -i font_texture.gsh > font_texture.h

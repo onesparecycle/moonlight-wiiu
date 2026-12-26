@@ -22,14 +22,14 @@ static void display_colors(void) {
   write_config("address=one.local\naddress=two.local\ncolor_range=full\n");
   config_parse(0,NULL,&c);
   assert(!c.warnings && !c.video_levels && !c.video_matrix && c.stream.colorRange==COLOR_RANGE_FULL);
-  assert(!c.chroma_linear);
-  c.chroma_linear=1;
+  assert(c.chroma_filter==2);
+  c.chroma_filter=1;
   c.video_levels=1;
   c.video_matrix=2;
   assert(config_save_ui(&c));
   clear(&c);
   config_parse(0,NULL,&c);
-  assert(!c.warnings && c.chroma_linear && c.video_levels==1 && c.video_matrix==2 && c.stream.colorRange==COLOR_RANGE_FULL);
+  assert(!c.warnings && c.chroma_filter==1 && c.video_levels==1 && c.video_matrix==2 && c.stream.colorRange==COLOR_RANGE_FULL);
   assert(config_set_protocol(&c,HOST_STEAM));
   c.video_levels=3;
   c.video_matrix=0;

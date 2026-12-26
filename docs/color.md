@@ -63,3 +63,13 @@ python3 tests/color/pattern.py
 The packaged shader test interprets its specific arithmetic instructions with values from the production C code. The optional H.264 test samples the center of 28 flat patches in an 854 × 480 synthetic frame at QP 12, for four range/matrix combinations. On FFmpeg 7.1.6 the largest absolute RGB channel error was 1 code value in each case. The legacy values were 36 and 50 for limited BT.601 and BT.709, 26 and 42 for full. These results describe the synthetic patch centers only. Validation of the WUT callback, actual GX2 output, frame timing, GamePad panel and TV is pending.
 
 After changing a shader, regenerate the paired header with the [decaf-emu](https://github.com/decaf-emu/decaf-emu/releases/tag/release) Latte assembler and `xxd` as described in `src/wiiu/shaders/build-shaders.sh`. The console build consumes the checked-in header.
+
+## RC3.9.3 · adaptive chroma
+
+The same display path handles Sunshine, Steam Remote Play and the Switch relay through Sunshine. Point sampling stays on Y. Adaptive uses point UV, linear UV and a linear Y sample centered on the current two-by-two block. The blend toward interpolated UV is min(1, ((Y − block_mean) / 32)²) in eight-bit code units. This keeps aligned blocks intact when luma is flat. Four texture reads per output pixel replace two. There is no extra frame buffer. The original pixel shader remains available if the adaptive shader cannot be loaded.
+
+Set chroma_filter to 2 for Adaptive (default), 1 for Linear or 0 for Point. Hold L or R on Resume to preview Point or Adaptive. Legacy levels force Point during ordinary playback. Use the [phone checklist](physical-lab.md) to compare render cost and clarity. No measured console throughput is claimed.
+
+Reproduce from the source root with Python 3, a C compiler, FFmpeg with libx264, Pillow and NumPy. Run tests/color/gated.py for packed instructions, cube.py for flat patch centers, scenes.py for QP 18 UI and stripes, and motion.py for a synthetic 3.5 Mbps target. The long four-neighbor luma-guided model in motion.py is an offline comparator. The console implements the cheaper gated variant only. Small differences across x264 runs are expected.
+
+Steam fallback reads the initial SDR signal from field 6 in CStartVideoDataMsg. It does not negotiate new capabilities or parse optional per-frame Steam headers. See the [public protocol schema](https://github.com/SteamDatabase/Protobufs/blob/master/steam/steammessages_remoteplay.proto) and [Chung, Liang and Wang on screen content reconstruction](https://pubmed.ncbi.nlm.nih.gov/30307864/) for context. The gate is an independent heuristic.

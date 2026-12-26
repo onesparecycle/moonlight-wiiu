@@ -72,7 +72,7 @@ typedef struct _CONFIGURATION {
   int debug_level;
   int overlay, logs, input_poll_ms, audio_samples, audio_queue_ms;
   int audio_ax, display_age_ms;
-  int video_levels, video_matrix, chroma_linear; // Wii U display only, separate from the stream request.
+  int video_levels, video_matrix, chroma_filter; // Wii U display only, separate from the stream request.
   int gamepad_only, latest_frame, rumble, video_buffer_kib, backlog_ms, adaptive_poll;
   int host_count, host_index, warnings, auto_discover;
   char hosts[MAX_HOSTS][256];
