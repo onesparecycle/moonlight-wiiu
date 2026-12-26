@@ -61,7 +61,7 @@ def write_zip(path, files):
         for name, data in sorted({**files, 'SHA256SUMS': sums.encode()}.items()):
             info = ZipInfo(name)
             info.create_system = 3
-            info.external_attr = (0o100755 if name.endswith('.sh') else 0o100644) << 16
+            info.external_attr = (0o100755 if name.endswith(('.sh','.command')) else 0o100644) << 16
             archive.writestr(info, data, compress_type=ZIP_DEFLATED, compresslevel=7)
     with ZipFile(path) as archive:
         check(archive.testzip() is None, 'ZIP CRC')

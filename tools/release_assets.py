@@ -29,8 +29,8 @@ def stage(tag,out):
     raw.write_bytes(sd['wuhb'])
     check(Path('warpu.rpx').read_bytes()==sd['rpx'],'HBL mismatch')
     verify(raw,Path('warpu.rpx'))
-    names='LICENSE CREDITS.md docs/qa.md docs/live.md'.split()
-    names+=['tools/'+x for x in 'autolab.py lab_target.py optics.py research.py input_lab.py warpu_live.py warpu_qa.py requirements-lab.txt'.split()]
+    names='LICENSE CREDITS.md docs/qa.md docs/live.md docs/mac-ojd.md WarpU-Studio.cmd WarpU-Studio.command'.split()
+    names+=['tools/'+x for x in 'studio.py lab_camera.py lab_worker.py ojd_compat.py autolab.py lab_target.py optics.py research.py input_lab.py warpu_live.py warpu_qa.py requirements-lab.txt'.split()]
     files={n:Path(n).read_bytes() for n in names}
     ok,png=cv.imencode('.png',lamp_card())
     check(ok,'lamp not generated')

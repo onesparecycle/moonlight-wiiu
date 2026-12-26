@@ -31,3 +31,23 @@ jobs:
           name: WarpU-Homebrew-Launcher
           path: WarpU-*-HBL.zip
           if-no-files-found: error
+  mac-bridge:
+    if: github.repository == 'onesparecycle/moonlight-wiiu' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: srikanthamsa/sunshine-macos-gamepads
+          ref: 99df5220ad9defc92b0243d2e879304379a80fd8
+          path: sunshine-ojd
+          persist-credentials: false
+      - name: Compile the opt-in v1alpha7 bridge and test it against a local fixture
+        run: |
+          python3 tools/ojd_compat.py sunshine-ojd --apply
+          cmake -S sunshine-ojd/third-party/nexus-ojd -B "$RUNNER_TEMP/bridge"
+          cmake --build "$RUNNER_TEMP/bridge" -j 3
+          ctest --test-dir "$RUNNER_TEMP/bridge" --output-on-failure --timeout 60
