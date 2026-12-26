@@ -35,7 +35,11 @@ jobs:
           if-no-files-found: error
   mac-bridge:
     if: github.repository == 'onesparecycle/moonlight-wiiu' && github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/release/') || github.ref == 'refs/heads/feature/decoder-benchmark')
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-26]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
