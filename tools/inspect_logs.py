@@ -110,7 +110,7 @@ def color_lines(e):
     """Use only the last recorded decoder selection. A request is not evidence."""
     if "effective_levels" not in e and "effective_matrix" not in e:
         return []
-    sources = {0: "host request", 1: "H.264 VUI", 2: "manual", 3: "Steam fallback", 4: "last valid VUI"}
+    sources = {0: "host request", 1: "H.264 VUI", 2: "manual", 3: "Steam fallback", 4: "last valid VUI", 5: "Steam StartVideoData"}
     levels = {1: "limited", 2: "full", 3: "RC3.9 legacy"}
     matrices = {0: "legacy", 1: "BT.601", 2: "BT.709"}
     parts = []

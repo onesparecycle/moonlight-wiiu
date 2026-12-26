@@ -62,6 +62,7 @@ typedef struct {
   GX2Texture uvTex;
   float color_uniforms[8];  // Snapshot of the completed picture's conversion.
   uint32_t frame_number;
+  unsigned steam_space, steam_generation;
   uint64_t queued_us; // Publication time after decode, protected by queueMutex.
   bool in_use;  // Protected by the frame queue mutex.
 } yuv_texture_t;

@@ -89,6 +89,19 @@ static void test_selection(void)
   assert(c.levels == VIDEO_LEVELS_LEGACY && c.matrix == VIDEO_MATRIX_AUTO);
   assert(cfg.requested_range == COLOR_RANGE_FULL && cfg.requested_space == COLORSPACE_REC_709);
 
+  for(int id=0;id<=6;id++){
+    cfg=(video_color_config_t){.steam=true,.steam_space=id};
+    c=video_color_resolve(&cfg,-1,-1);
+    if(id<1 || id>4) {assert(c.levels==VIDEO_LEVELS_LEGACY);continue;}
+    assert(c.matrix==(id<=2?VIDEO_MATRIX_601:VIDEO_MATRIX_709));
+    assert(c.levels==(id%2?VIDEO_LEVELS_LIMITED:VIDEO_LEVELS_FULL));
+    assert(c.matrix_source==VIDEO_SOURCE_START && c.levels_source==VIDEO_SOURCE_START);
+    c=video_color_resolve(&cfg,0,1);
+    assert(c.levels==VIDEO_LEVELS_LIMITED && c.matrix==VIDEO_MATRIX_709);
+    cfg.matrix=VIDEO_MATRIX_601;
+    c=video_color_resolve(&cfg,-1,1);
+    assert(c.matrix==VIDEO_MATRIX_601 && c.matrix_source==VIDEO_SOURCE_OVERRIDE);
+  }
   cfg = (video_color_config_t){.steam = true};
   c = video_color_resolve(&cfg, -1, -1);
   assert(c.levels == VIDEO_LEVELS_LEGACY && c.levels_source == VIDEO_SOURCE_STEAM);

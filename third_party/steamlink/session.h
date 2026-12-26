@@ -19,6 +19,7 @@ typedef struct {
     void (*audio_start)(void *ctx, int codec, int rate, int channels);
     void (*audio_frame)(void *ctx, const uint8_t *data, size_t len);
     void (*rumble)(void *ctx, uint16_t low, uint16_t high, uint32_t ms);
+    void (*video_colorspace)(void *ctx, int space); // Optional StartVideoData field 6
 } sl_callbacks;
 
 /* Gamepad state in SDL_GameController order: axes LX, LY, RX, RY, LT, RT; buttons bit = SDL button index. */

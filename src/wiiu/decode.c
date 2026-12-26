@@ -33,6 +33,7 @@ static unsigned late_streak;
 static uint64_t cooldown_until;
 static bool logged_layout;
 static video_color_t last_color;
+static unsigned last_generation;
 static float color_uniforms[8];
 static struct {
   int calls, count, width, height, pitch, status;
@@ -69,7 +70,16 @@ static void frame_callback(H264DecodeOutput *output)
 // the surface, and recompute them only when the conversion changes.
 static void snapshot_color(yuv_texture_t *completed)
 {
-  video_color_t color = video_color_follow(&media_config.color, picture.full_range_flag,
+  video_color_config_t cfg = media_config.color;
+  if (cfg.steam) {
+    cfg.steam_space = completed->steam_space;
+    if (completed->steam_generation != last_generation) {
+      last_generation = completed->steam_generation;
+      last_color = (video_color_t){0};
+      metrics_event("steam_space", cfg.steam_space);
+    }
+  }
+  video_color_t color = video_color_follow(&cfg, picture.full_range_flag,
                                            picture.matrix_coefficients, last_color);
   if (color.levels != last_color.levels || color.matrix != last_color.matrix)
     video_color_uniforms(color, color_uniforms);
@@ -219,6 +229,7 @@ static int wiiu_decoder_setup(int videoFormat, int width, int height, int redraw
   cooldown_until = late_streak = 0;
   logged_layout = false;
   last_color = (video_color_t){0};
+  last_generation = 0;
   delayed = NULL;
   int res = -1;
   decoder = memalign(H264_MEM_ALIGNMENT, H264_MEM_REQUIREMENT);
@@ -322,6 +333,8 @@ static int wiiu_decoder_submit_decode_unit(PDECODE_UNIT du) {
     goto failed;
   }
 
+  tex->steam_generation = media_config.color.steam_generation;
+  tex->steam_space = media_config.color.steam_space;
   tex->frame_number = du->frameNumber;
   if (!delayed && (!picture.calls || (picture.calls == 1 && picture.count == 0))) {
     delayed = tex;

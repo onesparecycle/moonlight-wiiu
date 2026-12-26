@@ -5,13 +5,14 @@
 
 enum { VIDEO_LEVELS_AUTO, VIDEO_LEVELS_LIMITED, VIDEO_LEVELS_FULL, VIDEO_LEVELS_LEGACY };
 enum { VIDEO_MATRIX_AUTO, VIDEO_MATRIX_601, VIDEO_MATRIX_709 };
-enum { VIDEO_SOURCE_REQUEST, VIDEO_SOURCE_VUI, VIDEO_SOURCE_OVERRIDE, VIDEO_SOURCE_STEAM, VIDEO_SOURCE_HELD };
+enum { VIDEO_SOURCE_REQUEST, VIDEO_SOURCE_VUI, VIDEO_SOURCE_OVERRIDE, VIDEO_SOURCE_STEAM, VIDEO_SOURCE_HELD, VIDEO_SOURCE_START };
 
 typedef struct {
   int requested_range, requested_space; // Moonlight encoder settings, ignored for Steam
   int levels, matrix;                    // Local display overrides
   bool chroma_linear; // Bilinear UV only. Luma stays point sampled.
   bool steam;
+  unsigned steam_space, steam_generation;
 } video_color_config_t;
 
 typedef struct {

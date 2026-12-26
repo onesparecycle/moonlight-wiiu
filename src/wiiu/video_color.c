@@ -25,6 +25,13 @@ video_color_t video_color_resolve(const video_color_config_t *config,
     .levels_source = config->steam ? VIDEO_SOURCE_STEAM : VIDEO_SOURCE_REQUEST,
     .matrix_source = config->steam ? VIDEO_SOURCE_STEAM : VIDEO_SOURCE_REQUEST,
   };
+  // Steam EStreamColorspace 1..4 carries SDR matrix and levels together.
+  // Never interpret HDR10 (5) or an unknown value as confirmed SDR.
+  if (config->steam && config->steam_space >= 1 && config->steam_space <= 4) {
+    color.levels = config->steam_space % 2 ? VIDEO_LEVELS_LIMITED : VIDEO_LEVELS_FULL;
+    color.matrix = config->steam_space <= 2 ? VIDEO_MATRIX_601 : VIDEO_MATRIX_709;
+    color.levels_source = color.matrix_source = VIDEO_SOURCE_START;
+  }
   if (config->levels == VIDEO_LEVELS_LIMITED || config->levels == VIDEO_LEVELS_FULL) {
     color.levels = config->levels;
     color.levels_source = VIDEO_SOURCE_OVERRIDE;

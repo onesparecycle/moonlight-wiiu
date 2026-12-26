@@ -578,17 +578,19 @@ static void on_control(sl_session *s, const uint8_t *msg, size_t len) {
             s->audio_ch = -1;
             break;
         case MSG_START_VIDEO: {
-            int ch = -1, codec = 0, w = 0, h = 0;
+            int ch = -1, codec = 0, w = 0, h = 0, space = 0;
             while (pbr_next(&r, &f) == 1) {
                 if (f.field == 1) ch = (int) f.v;
                 if (f.field == 2) codec = (int) f.v;
                 if (f.field == 4) w = (int) f.v;
                 if (f.field == 5) h = (int) f.v;
+                if (f.field == 6 && f.wire == 0 && f.v <= 5) space = (int) f.v;
             }
             LOG("<- StartVideoData channel=%d codec=%d %dx%d", ch, codec, w, h);
             if (ch > 0 && ch < CH_MAX) {
                 s->video_ch = ch;
                 s->seq_init = s->frame_started = false;
+                if (s->cb.video_colorspace) s->cb.video_colorspace(s->cb.ctx, space);
                 if (s->cb.video_start) s->cb.video_start(s->cb.ctx, codec, w, h);
             }
             break;

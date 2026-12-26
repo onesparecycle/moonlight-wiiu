@@ -20,6 +20,7 @@ bool bridge_init(SteamBridge *b, void *video, size_t video_bytes,
         return false;
     queue_init(&b->video, video, video_bytes);
     queue_init(&b->audio, audio, audio_bytes);
+    b->colorspace = b->generation = 0;
     b->width = b->height = 0;
     b->audio_enabled = false;
     b->first_ms = b->ready_ms = 0;
@@ -28,7 +29,7 @@ bool bridge_init(SteamBridge *b, void *video, size_t video_bytes,
 }
 
 static bool push(BridgeQueue *q, const uint8_t *data, size_t len,
-                 int width, int height, bool keyframe, uint64_t first, uint64_t ready)
+                 unsigned space, unsigned generation, int width, int height, bool keyframe, uint64_t first, uint64_t ready)
 {
     unsigned w = atomic_load_explicit(&q->written, memory_order_relaxed);
     unsigned r = atomic_load_explicit(&q->consumed, memory_order_acquire);
@@ -36,7 +37,7 @@ static bool push(BridgeQueue *q, const uint8_t *data, size_t len,
         return false;
     uint8_t *dest = q->storage + (w & 1u) * q->capacity;
     memcpy(dest, data, len);
-    q->packets[w & 1u] = (BridgePacket){dest, len, width, height, first, ready, keyframe};
+    q->packets[w & 1u] = (BridgePacket){dest, len, space, generation, width, height, first, ready, keyframe};
     atomic_store_explicit(&q->written, w + 1, memory_order_release);
     return true;
 }
@@ -53,6 +54,13 @@ void bridge_release(BridgeQueue *q)
 {
     unsigned r = atomic_load_explicit(&q->consumed, memory_order_relaxed);
     atomic_store_explicit(&q->consumed, r + 1, memory_order_release);
+}
+
+static void video_colorspace(void *ctx, int space)
+{
+    SteamBridge *b = ctx;
+    b->colorspace = space;
+    b->generation++;
 }
 
 static void video_start(void *ctx, int codec, int width, int height)
@@ -84,7 +92,7 @@ static void video_frame(void *ctx, const uint8_t *p, size_t n, bool key)
     SteamBridge *b = ctx;
     if (!b->width || n > b->video.capacity || !annex_b(p, n) ||
         (!key && atomic_load(&b->needs_keyframe)) ||
-        !push(&b->video, p, n, b->width, b->height, key, b->first_ms, b->ready_ms)) {
+        !push(&b->video, p, n, b->colorspace, b->generation, b->width, b->height, key, b->first_ms, b->ready_ms)) {
         atomic_fetch_add_explicit(&b->video.drops, 1, memory_order_relaxed);
         if (b->width) atomic_store(&b->needs_keyframe, 1);
         return;
@@ -101,14 +109,14 @@ static void audio_start(void *ctx, int codec, int rate, int channels)
 static void audio_frame(void *ctx, const uint8_t *p, size_t n)
 {
     SteamBridge *b = ctx;
-    if (!b->audio_enabled || !push(&b->audio, p, n, 0, 0, false, 0, 0))
+    if (!b->audio_enabled || !push(&b->audio, p, n, 0, 0, 0, 0, false, 0, 0))
         atomic_fetch_add_explicit(&b->audio.drops, 1, memory_order_relaxed);
 }
 
 sl_callbacks bridge_callbacks(SteamBridge *b)
 {
     return (sl_callbacks){
-        .ctx = b, .video_start = video_start, .video_timing = video_timing, .video_frame = video_frame,
+        .ctx = b, .video_colorspace = video_colorspace, .video_start = video_start, .video_timing = video_timing, .video_frame = video_frame,
         .audio_start = audio_start, .audio_frame = audio_frame
     };
 }

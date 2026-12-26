@@ -80,6 +80,8 @@ static bool decode(const BridgePacket *p) {
     uint64_t queued = now >= age ? now - age : 0;
     unsigned outstanding = atomic_load(&s.bridge.video.written) - atomic_load(&s.bridge.video.consumed);
     metrics_steam_pending(outstanding ? outstanding - 1 : 0);
+    media_config.color.steam_space = p->colorspace;
+    media_config.color.steam_generation = p->generation;
     DECODE_UNIT du = {
         .frameNumber = (int)++s.frame, .frameType = p->keyframe ? FRAME_TYPE_IDR : FRAME_TYPE_PFRAME,
         .receiveTimeMs = queued >= assembly ? queued - assembly : 0, .enqueueTimeMs = queued, .fullLength = entry.length, .bufferList = &entry

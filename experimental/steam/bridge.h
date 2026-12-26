@@ -10,6 +10,7 @@
 typedef struct {
     const uint8_t *data;
     size_t len;
+    unsigned colorspace, generation;
     int width, height;   // Video only
     uint64_t first_ms, ready_ms;
     bool keyframe;       // As reported by the session
@@ -25,6 +26,7 @@ typedef struct {
 typedef struct {
     BridgeQueue video, audio;
     atomic_uint needs_keyframe;  // Level signal. Rate-limit requests outside callbacks.
+    unsigned colorspace, generation;
     int width, height;           // Producer-only negotiation state
     bool audio_enabled;
     uint64_t first_ms, ready_ms;

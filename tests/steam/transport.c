@@ -49,7 +49,7 @@ static void *host_thread(void *arg) {
  pbw_init(&m);control(h,4,&m,0);pbw_free(&m);
  // Audio and video start control messages.
  pbw_init(&m);pb_uint(&m,2,4);pb_uint(&m,3,SL_CODEC_OPUS);pb_uint(&m,5,48000);pb_uint(&m,6,2);control(h,50,&m,0);pbw_free(&m);
- pbw_init(&m);pb_uint(&m,1,3);pb_uint(&m,2,SL_CODEC_H264);pb_uint(&m,4,854);pb_uint(&m,5,480);control(h,52,&m,0);pbw_free(&m);
+ pbw_init(&m);pb_uint(&m,1,3);pb_uint(&m,2,SL_CODEC_H264);pb_uint(&m,4,854);pb_uint(&m,5,480);pb_uint(&m,6,4);control(h,52,&m,0);pbw_free(&m);
  // Allow the client to apply the start messages before media arrives.
  usleep(100000);
  // DATA_PACKET audio and one complete H.264 keyframe. Header/frame ids are synthetic.
@@ -71,7 +71,7 @@ int main(void) {
  assert(p&&p->len==4&&p->data[0]==0xf8);bridge_release(&bridge.audio);
  p=NULL;
  for(int i=0;i<300&&!(p=bridge_peek(&bridge.video));i++) { usleep(10000); }
- assert(p&&p->keyframe&&p->width==854&&p->height==480&&p->len>=5);bridge_release(&bridge.video);
+ assert(p&&p->colorspace==4&&p->generation==1&&p->keyframe&&p->width==854&&p->height==480&&p->len>=5);bridge_release(&bridge.video);
  assert(audio_starts==1&&video_starts==1&&h.got_client&&h.got_auth);
  session_stop(s);pthread_join(t,NULL);close(h.fd);puts("PASS localhost Steam session handshake, encrypted negotiation, media callbacks, bridge delivery, shutdown");return 0;
 }
