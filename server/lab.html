@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WarpU · Lab 3.9.3</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101b22;color:#e8f4f6;font:17px/1.45 system-ui,sans-serif}
+main{max-width:980px;margin:auto;padding:3vw}b,em{color:#77e6da}h1{font-size:clamp(34px,6vw,65px);margin:0}h2{font-size:23px;margin-top:0}
+article{background:#1b303a;padding:22px;border-radius:20px;margin:17px 0}
+button,input::file-selector-button{background:#8ff0dc;color:#0c2431;border:none;border-radius:30px;font:inherit;font-weight:650;padding:9px 16px;cursor:pointer;margin:4px}
+canvas,video{display:block;width:100%;margin:12px auto;cursor:crosshair}input{max-width:95%}output{display:block;white-space:pre-wrap;overflow-wrap:anywhere;color:#9cebdd}
+#screen{position:fixed;inset:0;background:#252525;text-align:center;z-index:2}#screen canvas{margin:0;height:100%;width:100%;cursor:pointer}#screen button{position:absolute;top:3%;right:3%}
+[hidden]{display:none!important}
+</style>
+<main><b>WARP U　 /　 RC3.9.3</b><h1>Проверка GamePad</h1>
+<p>Откройте на компьютере. Всё работает локально. Файлы остаются на устройстве.</p>
+<article><h2>01　Задержка двух экранов</h2>
+<p>Запустите Desktop. Включите мишень, затем снимите оба экрана одним iPhone основной камерой 1× в режиме 1080p 240 кадр/с. Центры мишеней должны находиться на одной горизонтали. Снимайте 15–20 секунд. Яркость меняется ступенчато примерно раз в секунду.</p>
+<button id="pulse">Запустить мишень</button><button id="pattern">Цветные границы</button><button id="input">Тест кнопки</button>
+<p>В режиме кнопки нажимайте и отпускайте игровую кнопку на GamePad. Нужен активный браузер с Gamepad API. Если устройство не распознано, проверьте его на сервере. Пробел проверяет только клавиатуру. Щелчок по экрану завершает опыт.</p></article>
+<article><h2>02　Выбор точек в записи</h2><p>Откройте оригинал MOV или MP4. Если браузер не читает HEVC, выберите снимок полного кадра без обрезки. Щёлкните сначала по центру квадрата на мониторе, затем на GamePad. В команду подставьте имя оригинального видео.</p>
+<input id="clip" type="file" accept="image/*,video/*">
+<video id="movie" muted playsinline hidden></video><canvas id="still" hidden></canvas>
+<output id="cmd"></output></article>
+<article><h2>03　Парное сравнение цвета</h2><p>Откройте compare.html. На Wii U нажмите L + R + Plus, отпустите, затем → на «Продолжить». Снимите обе шкалы на одном фото GamePad строго спереди. Выберите фото и поочерёдно щёлкните по центрам одинаковых плашек слева и справа. Для следующей пары щёлкните ещё раз.</p>
+<input type="file" id="photo" accept="image/*"><canvas id="sample" hidden></canvas><output id="result">Сравниваем значения RGB фотографии. Это не измерение ΔE или калибровка дисплея.</output></article>
+</main>
+<div id="screen" hidden><canvas id="target" width="854" height="480"></canvas><button id="exit">Закрыть</button></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),screenBox=$('screen'),ctx=$('target').getContext('2d');
+let timer=0,mode='',held=false;
+function draw(on,caption){
+ ctx.fillStyle='#252525';ctx.fillRect(0,0,854,480);
+ ctx.fillStyle=on?'#ededed':'#090909';ctx.fillRect(299,112,256,256);
+ ctx.fillStyle='#99c7cb';ctx.font='20px system-ui';ctx.textAlign='center';ctx.fillText(caption,427,430);
+}
+function tick(t){
+ if(!mode)return;
+ if(mode==='pulse')draw(Math.floor(t/913)%2,'WarpU   /   240 fps');
+ if(mode==='input'){
+  const pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean);
+  draw(held||!!pad?.buttons.some(b=>b.pressed),held?'Space':pad?'GamePad':'Нажмите кнопку · ждём контроллер');
+ }
+ if(mode==='pattern'){
+  ctx.fillStyle='#333';ctx.fillRect(0,0,854,480);
+  [1,2,3,4,8].forEach((w,i)=>{
+   for(let x=0;x<854;x+=w){
+    ctx.fillStyle=x/w%2?'#ff3030':'#0057ff';ctx.fillRect(x,80+64*i,w,54);
+   }
+  });
+  ctx.fillStyle='white';ctx.font='20px system-ui';ctx.textAlign='center';ctx.fillText('854 × 480   /   1 · 2 · 3 · 4 · 8 px   /   L point · R linear',427,446);
+  return;
+ }
+ timer=requestAnimationFrame(tick);
+}
+for(const id of ['pulse','pattern','input'])$(id).onclick=()=>{
+ mode=id;screenBox.hidden=false;screenBox.requestFullscreen?.().catch(()=>{});tick(performance.now());
+};
+function stop(){mode='';held=false;cancelAnimationFrame(timer);screenBox.hidden=true;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});}
+screenBox.onclick=stop;
+document.onfullscreenchange=()=>{if(!document.fullscreenElement)stop()};
+document.onkeydown=e=>{if(e.code==='Escape')stop();if(mode&&e.code==='Space'){e.preventDefault();held=true}};
+document.onkeyup=e=>{if(e.code==='Space')held=false};
+window.onblur=()=>held=false;
+let pts=[],first=null,url='';
+function point(e){
+ const r=e.currentTarget.getBoundingClientRect();
+ return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height];
+}
+function mark(e){
+ if(pts.length===4)pts=[];
+ pts.push(...point(e));
+ $('cmd').textContent=pts.length===2?'Теперь GamePad':Math.abs(pts[1]-pts[3])>.06?'Совместите квадраты по высоте и переснимите.':
+ 'python3 tools/phone_delay.py "clip.MOV" --points '+pts.map(x=>x.toFixed(5)).join(' ');
+}
+$('movie').onclick=mark;$('still').onclick=mark;
+async function loadPhoto(f,id){
+ const img=await createImageBitmap(f),c=$(id);
+ const s=Math.min(1,2400/Math.max(img.width,img.height));
+ c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
+ c.getContext('2d').drawImage(img,0,0,c.width,c.height);img.close();c.hidden=false;
+}
+$('clip').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ pts=[];$('cmd').textContent='Выберите центр на мониторе';$('movie').hidden=$('still').hidden=true;
+ if(url)URL.revokeObjectURL(url);
+ if(f.type.startsWith('image/'))return loadPhoto(f,'still').catch(()=>$('cmd').textContent='Используйте JPEG.');
+ const m=$('movie');m.hidden=false;m.onerror=()=>$('cmd').textContent='Выберите снимок полного кадра.';
+ m.onloadedmetadata=()=>m.currentTime=Math.min(.5,m.duration/2);
+ m.src=url=URL.createObjectURL(f);
+};
+$('photo').onchange=e=>{first=null;$('sample').hidden=true;if(e.target.files[0])loadPhoto(e.target.files[0],'sample').catch(()=>$('result').textContent='Используйте JPEG.')};
+$('sample').onclick=e=>{
+ const c=$('sample'),[x,y]=point(e);
+ const pixels=c.getContext('2d').getImageData(Math.max(0,Math.min(c.width-9,Math.floor(x*c.width)-4)),Math.max(0,Math.min(c.height-9,Math.floor(y*c.height)-4)),9,9).data;
+ const rgb=[0,1,2].map(j=>Math.round(pixels.reduce((sum,v,i)=>sum+(i%4===j?v:0),0)/81));
+ if(!first){first=rgb;$('result').textContent='Поток '+rgb+' · выберите локальный эталон';return}
+ $('result').textContent='Поток '+first+'   /   Эталон '+rgb+'   /   Разница RGB '+first.map((v,j)=>v-rgb[j]);
+ first=null;
+};
+</script></html>
