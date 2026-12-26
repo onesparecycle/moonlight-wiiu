@@ -87,6 +87,7 @@ static void live_flows(void)
     shot("39-qa-ru");KEY(B);assert(!live_confirm && !live_active());KEY(X);KEY(A);
     assert(live_active() && live_qa() && live_push_allowed());press(0);
     KEY(B);KEY(B);
+    assert(!navigate("native"));
     assert(navigate("probe") && qa.sd==1);
     assert(navigate("lab") && navigate("right") && navigate("apply"));
     assert(qa.plan.latest_frame && !c.latest_frame);
@@ -97,6 +98,9 @@ static void live_flows(void)
     assert(menu_tune_host(&s) && menu_qa_running());
     state=STATE_STREAMING;
     snapshot.ms+=60;request="measure";menu_live_stream(&c);assert(accepted && !under_pressure);
+    snapshot.ms+=60;request="native";menu_live_stream(&c);assert(accepted);
+    snapshot.ms+=60;request="lim709";menu_live_stream(&c);assert(accepted);
+    snapshot.ms+=60;request="normal";menu_live_stream(&c);assert(accepted);
     ++reported.window;reported.p95_us=16000;
     for(int i=0;i<2;++i) {
         snapshot.ms+=60;menu_live_stream(&c);

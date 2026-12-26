@@ -262,6 +262,15 @@ void wiiu_stream_draw(void)
   int filter = ui.legacy ? 0 : ui.chroma ? (ui.chroma > 0 ? 2 : 0) :
                media_config.color.levels == VIDEO_LEVELS_LEGACY ? 0 : media_config.color.chroma_filter;
   const float *uniforms = ui.legacy ? video_legacy_uniforms : tex->color_uniforms;
+  float override_regs[8];
+  // Render-only overrides. Decoder metadata and subsequent frames stay intact.
+  if (ui.lab>=3 && ui.lab<=5) filter=ui.lab-3;
+  if (ui.lab>=6 && ui.lab<=9) {
+    video_color_uniforms((video_color_t){
+      .levels=ui.lab>=8 ? VIDEO_LEVELS_FULL : VIDEO_LEVELS_LIMITED,
+      .matrix=ui.lab%2 ? VIDEO_MATRIX_709 : VIDEO_MATRIX_601}, override_regs);
+    uniforms=override_regs;
+  }
   if (!media_config.gamepad_only || tvClears) {
     WHBGfxBeginRenderTV();
     WHBGfxClearColor(0.0f, 0.0f, 0.0f, 1.0f);

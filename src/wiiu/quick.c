@@ -22,7 +22,38 @@ struct quick_state {
 };
 _Static_assert(sizeof(struct quick_state) == sizeof(uint32_t), "quick controls state size");
 static _Atomic(struct quick_state) current = { CLOSED, RESUME, 100, SHOW_HUD };
-static atomic_uint session_generation;
+static atomic_uint session_generation, lab_mode;
+#include "lab_target.h"
+
+bool quick_lab(const char *action) {
+  for (unsigned i=0;i<sizeof lab_commands/sizeof *lab_commands;i++)
+    if (!strcmp(action,lab_commands[i])) {
+      atomic_store(&lab_mode,i);
+      return true;
+    }
+  return false;
+}
+
+static void lab_tag(int x,int y,int id) {
+  Font_Box(x-60,y-60,120,120,0,0xffffff);
+  Font_Box(x-48,y-48,96,96,0,0);
+  for (int j=0;j<16;j++) if (lab_bits[id] & (1u<<j))
+    Font_Box(x-32+j%4*16,y-32+j/4*16,16,16,0,0xffffff);
+}
+
+static void lab_canvas(unsigned mode) {
+  Font_BeginCanvas();
+  if (mode==1 || mode==11 || (mode>=12 && !(mode%2))) {
+    for (int i=0;i<60;i++)
+      Font_Box(i%10*128,i/10*120,128,120,0,mode>=12 ? optical_fields[(mode-12)/2] : lab_palette[i]);
+    lab_tag(64,60,0);
+    lab_tag(1216,60,1);
+    lab_tag(1216,660,2);
+    lab_tag(64,660,3);
+  }
+  lab_tag(576,60,mode+3);
+  Font_EndCanvas();
+}
 static const char *(*quick_lookup)(const char *);
 
 void quick_set_lookup(const char *(*lookup)(const char *)) {
@@ -36,6 +67,7 @@ static const char *quick_text(const char *label) {
 
 void quick_reset(bool steam, bool overlay_enabled) {
   struct quick_state initial = { CLOSED, RESUME, 100, (overlay_enabled ? SHOW_HUD : NO_HUD) | (steam ? STEAM : 0) };
+  atomic_store(&lab_mode,0);
   atomic_store(&current, initial);
   atomic_fetch_add(&session_generation, 1);
 }
@@ -268,6 +300,17 @@ static bool prepare_panel(struct quick_state state) {
 
 struct quick_frame quick_prepare_frame(void) {
   struct quick_state state = atomic_load(&current);
+  static unsigned cached, generation;
+  unsigned mode = atomic_load(&lab_mode);
+  if (mode && state.phase==CLOSED) {
+    unsigned gen = atomic_load(&session_generation);
+    prepare_panel(state); // invalidate cached quick panel
+    if (cached!=mode || generation!=gen) lab_canvas(mode);
+    cached=mode;
+    generation=gen;
+    return (struct quick_frame){ .panel=true, .lab=mode, .legacy=mode==10 };
+  }
+  cached=0;
   return (struct quick_frame){ .panel = prepare_panel(state), .hud = hud_visible(state), .legacy = state.phase == PREVIEW,
                               .chroma = state.phase == UV_ADAPTIVE ? 1 : state.phase == UV_POINT ? -1 : 0 };
 }

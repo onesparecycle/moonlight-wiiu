@@ -45,15 +45,21 @@ static uint32_t audioBytes, audioMs, audioTrims;
 static int nextFrameOnWait;
 static int volume = 100, quickDraws;
 static bool panel, preview;
+static int optical;
 static int prepareCount, hudCount, levelsEvents, matrixEvents;
 static const float *tvUniforms, *drcUniforms;
 int quick_volume(void) { return volume; }
 struct quick_frame quick_prepare_frame(void) {
   ++prepareCount;
-  return (struct quick_frame){.panel = panel && !preview, .hud = !preview, .legacy = preview};
+  return (struct quick_frame){.panel = panel && !preview, .hud = !preview, .legacy = preview, .lab = optical};
 }
-#define draw_video(tex,drc,uniforms,hud,linear) do { assert((linear)==(preview ? 0 : media_config.color.chroma_filter)); mock_draw(drc,uniforms,hud); } while (0)
+#define draw_video(tex,drc,uniforms,hud,linear) do { assert((linear)==(optical>=3 && optical<=5 ? optical-3 : preview ? 0 : media_config.color.chroma_filter)); mock_draw(drc,uniforms,hud); } while (0)
 static void mock_draw(bool drc, const float *uniforms, bool hud) {
+  if (optical>=6 && optical<=9) {
+    float expect[8];
+    video_color_uniforms((video_color_t){.levels=optical<8 ? 1:2,.matrix=optical%2+1},expect);
+    assert(!memcmp(expect,uniforms,sizeof expect));
+  }
   if (drc) { ++drawDRC; drcUniforms = uniforms; }
   else { ++drawTV; tvUniforms = uniforms; }
   if (hud) ++hudCount;
@@ -248,6 +254,12 @@ static void test_presentation(void)
     assert(hudCount == 2 * i && quickDraws == 6 + 2 * i);
   }
   panel = false;
+  for (optical=3; optical<=9; optical++) {
+    sample = wiiu_acquire_texture(textures);
+    wiiu_queue_frame(sample);
+    wiiu_stream_draw();
+  }
+  optical=0;
   for (int latest = 0; latest <= 1; ++latest) {
     wiiu_media_options(8, 1024, 60, latest, latest, false, false);
     wiiu_reset_frames();

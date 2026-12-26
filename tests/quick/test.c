@@ -36,8 +36,8 @@ void Font_EndCanvas(void) {
 void Font_Box(int x, int y, int width, int height, int radius, uint32_t rgb) {
   (void)radius;
   (void)rgb;
-  assert(canvas && x > 0 && y > 0 && width > 0 && height > 0);
-  assert(x + width < FONT_BUFFER_WIDTH && y + height < FONT_BUFFER_HEIGHT);
+  assert(canvas && x >= 0 && y >= 0 && width > 0 && height > 0);
+  assert(x + width <= FONT_BUFFER_WIDTH && y + height <= FONT_BUFFER_HEIGHT);
 }
 
 void Font_Label(int x, int y, int size, int width, uint32_t rgb, const char *text) {
@@ -260,6 +260,13 @@ static void concurrent_render(void) {
 }
 
 int main(void) {
+  quick_reset(false,true);
+  assert(!quick_lab("unknown") && quick_lab("native"));
+  assert(quick_prepare_frame().lab==1 && quick_prepare_frame().panel && canvases==1);
+  assert(quick_lab("legacy") && quick_prepare_frame().legacy);
+  quick_reset(false,true);
+  assert(!quick_prepare_frame().lab);
+  canvases=0;
   panel_controls();
   quick_reset(false,false);
   open_panel();

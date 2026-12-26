@@ -132,7 +132,9 @@ static int required_mode(const char *action)
     };
     static const char *const qa[]={
         "apply","start","stop","restore","measure","smooth","response","quality",
-        "inspect","probe","results","testpad"
+        "inspect","probe","results","testpad",
+        "normal","native","base","point","linear","gated","lim601","lim709","full601","full709","legacy","endref",
+        "ndark","sdark","ngray","sgray","nred","sred","ngreen","sgreen","nblue","sblue"
     };
     if (!strcmp(action,"status")) return 0;
     for (size_t i=0;i<sizeof menu/sizeof menu[0];i++)

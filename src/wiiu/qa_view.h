@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "quick.h"
 // Full test permission owns an isolated draft. Never pass it to the SD
 // settings writer. The same host, app and current-game checks guard every run.
 static struct {
@@ -88,7 +89,7 @@ static bool qa_stream_action(const char *action)
         state=STATE_STOP_STREAM;
         return true;
     }
-    return !strcmp(action,"inspect");
+    return !strcmp(action,"inspect") || quick_lab(action);
 }
 
 static bool qa_action(const char *action,PCONFIGURATION c)

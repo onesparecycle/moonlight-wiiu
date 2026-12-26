@@ -261,6 +261,7 @@ uint32_t wiiu_input_buttons_triggered(void) {
 
 static int remembered;
 static int pending_request;
+bool quick_lab(const char *action) { return !strcmp(action,"normal"); }
 void quick_set_lookup(const char *(*lookup)(const char *)) { (void)lookup; }
 void quick_reset(bool is_steam, bool overlay_enabled) { pending_request=0; }
 int quick_stop(void) { return pending_request; }

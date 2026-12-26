@@ -19,10 +19,11 @@ bool quick_blocked(void);
 
 // Both displays use the same snapshot, including the preview and overlays.
 // When panel is true, the shared font texture is ready to draw.
-struct quick_frame { bool panel, hud, legacy; int chroma; /* -1 point, 0 configured, +1 adaptive */ };
+struct quick_frame { bool panel, hud, legacy; int lab; int chroma; /* -1 point, 0 configured, +1 adaptive */ };
 struct quick_frame quick_prepare_frame(void);
 
 // Individual queries for panel-only clients and tests.
+bool quick_lab(const char *action);
 bool quick_prepare(void);
 bool quick_legacy_preview(void);
 

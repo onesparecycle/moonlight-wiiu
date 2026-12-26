@@ -24,6 +24,7 @@ static uint32_t live_now(void)
 
 void menu_live_shutdown(void)
 {
+    quick_lab("normal");
     live_worker_stop();
     live_telemetry=false;
     previous_window=pressure_windows=max_pressure_p95=0;
