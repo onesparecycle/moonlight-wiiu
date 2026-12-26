@@ -11,7 +11,7 @@ enum LabID {
     F_TOUCH,F_SLOP,F_SWAP,F_HUD,F_LOG,
     F_NET,F_PACKET,F_BUFFER,F_RATE,F_COLOR,
     F_AUTO,F_QUIT,F_BROWSE,F_SIZE,F_PROTOCOL,
-    F_LEVELS,F_MATRIX,F_COUNT
+    F_LEVELS,F_MATRIX,F_CHROMA,F_COUNT
 };
 enum { LAB_ROWS=5, LAB_PAGES=(F_COUNT+LAB_ROWS-1)/LAB_ROWS };
 static int lab,draft_disabled,draft_slop,draft_channels,draft_quit,draft_protocol;
@@ -72,7 +72,8 @@ static const LabField lab_fields[F_COUNT]={
     FIELD("Resolution","width / height","854 x 480 fits the GamePad. Larger frames take longer to decode.",draft.stream.width,widths,"",NULL),
     FIELD("Host protocol","protocol","Steam needs its own pairing file. First change separates flat host settings.",draft_protocol,binary,"",protocol_names),
     FIELD("Display levels","video_levels","Match the video range on Wii U. Try this if blacks look gray or lose detail.",draft.video_levels,levels,"",level_names),
-    FIELD("Color matrix","video_matrix","Choose how Wii U converts video colors. Try this if hues look wrong.",draft.video_matrix,tri,"",matrix_names)
+    FIELD("Color matrix","video_matrix","Choose how Wii U converts video colors. Try this if hues look wrong.",draft.video_matrix,tri,"",matrix_names),
+    FLAG("Smooth chroma","chroma_linear","Experimental. Smooth color only. Hold L or R on Resume to compare.",draft.chroma_linear)
 };
 #undef FIELD
 #undef FLAG

@@ -273,6 +273,13 @@ int main(void) {
   open_panel();
   PRESS(Y);
   assert(!restarts && quick_prepare());
+  PRESS(L);
+  assert(quick_prepare_frame().chroma==-1 && !quick_prepare() && !quick_hud_visible());
+  assert(quick_input(0,0) && quick_prepare_frame().chroma==0);
+  PRESS(R);
+  assert(quick_prepare_frame().chroma==1 && !quick_prepare());
+  assert(quick_input(VPAD_BUTTON_X,VPAD_BUTTON_X) && !quick_legacy_preview());
+  assert(quick_input(0,0) && quick_prepare());
   PRESS(RIGHT);
   assert(quick_prepare() && !quick_hud_visible() && !quit_label);
   PRESS(X);assert(!quick_legacy_preview() && !quick_stop());

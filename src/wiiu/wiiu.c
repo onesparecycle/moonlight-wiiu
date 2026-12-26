@@ -21,7 +21,7 @@
 #define ATTRIB_SIZE (8 * 2 * sizeof(float))
 #define ATTRIB_STRIDE (4 * sizeof(float))
 
-static GX2Sampler screenSamp;
+static GX2Sampler screenSamp, uvLinear;
 static WHBGfxShaderGroup shaderGroup;
 
 static float* tvAttribs;
@@ -84,6 +84,8 @@ void wiiu_stream_init(uint32_t width, uint32_t height)
 
   GX2InitSampler(&screenSamp, GX2_TEX_CLAMP_MODE_WRAP, GX2_TEX_XY_FILTER_MODE_POINT);
 
+  // Clamp so the bilinear footprint at the edge cannot wrap to the opposite side.
+  GX2InitSampler(&uvLinear, GX2_TEX_CLAMP_MODE_CLAMP, GX2_TEX_XY_FILTER_MODE_LINEAR);
   GX2ColorBuffer* cb = WHBGfxGetTVColourBuffer();
   tvScreenSize[0] = 1.0f / (float) cb->surface.width;
   tvScreenSize[1] = 1.0f / (float) cb->surface.height;
@@ -182,12 +184,12 @@ void wiiu_queue_frame(yuv_texture_t* tex)
     metrics_drop(dropped);
 }
 
-static void draw_video(yuv_texture_t* tex, bool drc, const float *uniforms, bool hud)
+static void draw_video(yuv_texture_t* tex, bool drc, const float *uniforms, bool hud, bool linear)
 {
   GX2SetPixelTexture(&tex->yTex, 0);
   GX2SetPixelTexture(&tex->uvTex, 1);
   GX2SetPixelSampler(&screenSamp, 0);
-  GX2SetPixelSampler(&screenSamp, 1);
+  GX2SetPixelSampler(linear ? &uvLinear : &screenSamp, 1);
   GX2SetFetchShader(&shaderGroup.fetchShader);
   GX2SetVertexShader(shaderGroup.vertexShader);
   GX2SetPixelShader(shaderGroup.pixelShader);
@@ -247,12 +249,14 @@ void wiiu_stream_draw(void)
   OSFastMutex_Unlock(&queueMutex);
   if (stale) metrics_drop(stale);
 
+  // Resolve once for both displays. Legacy always reproduces point sampling.
+  bool linear = !ui.legacy && (ui.chroma ? ui.chroma > 0 : media_config.color.chroma_linear);
   const float *uniforms = ui.legacy ? video_legacy_uniforms : tex->color_uniforms;
   if (!media_config.gamepad_only || tvClears) {
     WHBGfxBeginRenderTV();
     WHBGfxClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     if (!media_config.gamepad_only) {
-      draw_video(tex, false, uniforms, ui.hud);
+      draw_video(tex, false, uniforms, ui.hud, linear);
       if (ui.panel) Font_Draw();
     } else
       --tvClears; // Blank stale menu contents on all scan buffers once.
@@ -261,7 +265,7 @@ void wiiu_stream_draw(void)
 
   WHBGfxBeginRenderDRC();
   WHBGfxClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-  draw_video(tex, true, uniforms, ui.hud);
+  draw_video(tex, true, uniforms, ui.hud, linear);
   if (ui.panel) Font_Draw();
   WHBGfxFinishRenderDRC();
   WHBGfxFinishRender();

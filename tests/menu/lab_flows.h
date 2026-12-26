@@ -38,9 +38,9 @@ static void lab_flows(void)
     tap(160,280); assert(lab==F_MATRIX && visible("video_matrix"));
     tap(160,544); assert(lab==F_MATRIX);
     KEY(R); assert(lab==F_AGE);
-    KEY(UP);KEY(UP); assert(lab==F_MATRIX);
+    KEY(UP);KEY(UP);assert(lab==F_CHROMA);KEY(UP); assert(lab==F_MATRIX);
     KEY(UP);KEY(UP); assert(lab==F_PROTOCOL);
-    KEY(R); assert(lab==F_MATRIX);
+    KEY(R); assert(lab==F_CHROMA);KEY(UP);
     ui_prefs.ru=true;
     draft_protocol=HOST_STEAM;
     KEY(UP); assert(visible("Авто") && strstr(tr(lab_note(lab).why),"Steam"));
@@ -53,7 +53,8 @@ static void lab_flows(void)
     KEY(B);assert(page==HOME && !memcmp(&c,&original,sizeof c));
     KEY(PLUS);KEY(L);KEY(DOWN);KEY(DOWN);KEY(DOWN);KEY(X);
     assert(page==LAB && lab==F_LEVELS);
-    KEY(RIGHT);KEY(RIGHT);KEY(DOWN);KEY(RIGHT);KEY(A);
+    KEY(RIGHT);KEY(RIGHT);KEY(DOWN);KEY(RIGHT);KEY(DOWN);KEY(RIGHT);KEY(A);
+    assert(c.chroma_linear);
     assert(page==HOME && c.video_levels==VIDEO_LEVELS_FULL && c.video_matrix==VIDEO_MATRIX_601);
     assert(c.stream.colorRange==original.stream.colorRange);
     KEY(PLUS); KEY(X); KEY(RIGHT); KEY(DOWN); KEY(RIGHT);

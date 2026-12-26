@@ -52,7 +52,7 @@ struct quick_frame quick_prepare_frame(void) {
   ++prepareCount;
   return (struct quick_frame){.panel = panel && !preview, .hud = !preview, .legacy = preview};
 }
-#define draw_video(tex,drc,uniforms,hud) mock_draw(drc,uniforms,hud)
+#define draw_video(tex,drc,uniforms,hud,linear) do { assert((linear)==(!preview && media_config.color.chroma_linear)); mock_draw(drc,uniforms,hud); } while (0)
 static void mock_draw(bool drc, const float *uniforms, bool hud) {
   if (drc) { ++drawDRC; drcUniforms = uniforms; }
   else { ++drawTV; tvUniforms = uniforms; }
@@ -235,6 +235,7 @@ static void test_presentation(void)
   wiiu_stream_draw();
   assert(quickDraws==6 && lastFrame==77);
   for (int i = 0; i < 2; ++i) {
+    media_config.color.chroma_linear = true;
     preview = i == 0;
     sample = wiiu_acquire_texture(textures);
     wiiu_queue_frame(sample);

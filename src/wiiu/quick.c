@@ -8,7 +8,7 @@
 #include <string.h>
 #include <vpad/input.h>
 
-enum phase { CLOSED, OPENING, PANEL, CHART, PREVIEW, CONFIRM_QUIT, CLOSING, DISCONNECT, QUIT };
+enum phase { CLOSED, OPENING, PANEL, CHART, PREVIEW, UV_POINT, UV_LINEAR, CONFIRM_QUIT, CLOSING, DISCONNECT, QUIT };
 enum row { RESUME, HUD, VOLUME, DISCONNECT_ROW, QUIT_ROW, ROW_COUNT };
 enum flags { SHOW_HUD = 1, STEAM = 2, NO_HUD = 4 };
 
@@ -98,6 +98,10 @@ bool quick_input(uint32_t hold, uint32_t trigger) {
         break;
       }
       if (trigger & VPAD_BUTTON_X) return true;
+      if (next.row == RESUME && (trigger == VPAD_BUTTON_L || trigger == VPAD_BUTTON_R)) {
+        next.phase = trigger == VPAD_BUTTON_L ? UV_POINT : UV_LINEAR;
+        break;
+      }
       if (!trigger) return true;
       handle_panel(&next, trigger);
       break;
@@ -105,8 +109,11 @@ bool quick_input(uint32_t hold, uint32_t trigger) {
       if (!(trigger & (VPAD_BUTTON_B | VPAD_BUTTON_LEFT))) return true;
       next.phase = OPENING;
       break;
+    case UV_POINT:
+    case UV_LINEAR:
     case PREVIEW:
-      if (hold & VPAD_BUTTON_X) return true;
+      if (hold & (next.phase == UV_POINT ? VPAD_BUTTON_L :
+                  next.phase == UV_LINEAR ? VPAD_BUTTON_R : VPAD_BUTTON_X)) return true;
       // Restore the same row immediately. If other buttons are still down,
       // reuse the opening gate to swallow them until everything is up.
       next.phase = (hold || trigger) ? OPENING : PANEL;
@@ -133,7 +140,7 @@ int quick_volume(void) { return atomic_load(&current).volume; }
 bool quick_legacy_preview(void) { return atomic_load(&current).phase == PREVIEW; }
 
 static bool hud_visible(struct quick_state state) {
-  return state.phase != CHART && state.phase != PREVIEW && (state.flags & SHOW_HUD);
+  return state.phase != UV_POINT && state.phase != UV_LINEAR && state.phase != CHART && state.phase != PREVIEW && (state.flags & SHOW_HUD);
 }
 
 bool quick_hud_visible(void) { return hud_visible(atomic_load(&current)); }
@@ -191,7 +198,9 @@ static void draw_panel(struct quick_state state, enum DsuStatus dsu, int progres
   int hints = PANEL_Y + (progress == TRIAL_OFF ? 530 : 544);
   Font_Label(x + 32, hints, 25, PANEL_WIDTH - 64, UI_MUTED,
              quick_text(state.row == VOLUME ? "L/R or Left/Right  Adjust    B  Resume" : "Up/Down  Move    A  Select    B  Resume"));
-  Font_Label(x + 32, hints + 36, 25, PANEL_WIDTH - 64, UI_MUTED, quick_text("Hold X for RC3.9 colors"));
+  Font_Label(x + 32, hints + 36, 24, state.row == RESUME ? 267 : PANEL_WIDTH - 64, UI_MUTED, quick_text("Hold X for RC3.9 colors"));
+  if (state.row == RESUME)
+    Font_Label(x + 307, hints + 36, 24, 255, UI_ACCENT, quick_text("L point / R linear"));
 }
 
 // Native RGB overlay bypasses stream conversion. Leave the left side
@@ -259,7 +268,8 @@ static bool prepare_panel(struct quick_state state) {
 
 struct quick_frame quick_prepare_frame(void) {
   struct quick_state state = atomic_load(&current);
-  return (struct quick_frame){ .panel = prepare_panel(state), .hud = hud_visible(state), .legacy = state.phase == PREVIEW };
+  return (struct quick_frame){ .panel = prepare_panel(state), .hud = hud_visible(state), .legacy = state.phase == PREVIEW,
+                              .chroma = state.phase == UV_LINEAR ? 1 : state.phase == UV_POINT ? -1 : 0 };
 }
 
 bool quick_prepare(void) { return quick_prepare_frame().panel; }

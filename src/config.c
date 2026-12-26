@@ -111,7 +111,8 @@ enum option_type { NUMBER, ZERO_OR_RANGE, BITRATE, POWER_OF_TWO, BOOLEAN, REMOTE
   X(audio_ax, c->audio_ax, BOOLEAN, 0, 0, 0, 1) \
   X(display_age_ms, c->display_age_ms, ZERO_OR_RANGE, 0, 1, 250, 1) \
   X(video_levels, c->video_levels, LEVELS, VIDEO_LEVELS_AUTO, 0, 0, 1) \
-  X(video_matrix, c->video_matrix, MATRIX, VIDEO_MATRIX_AUTO, 0, 0, 1)
+  X(video_matrix, c->video_matrix, MATRIX, VIDEO_MATRIX_AUTO, 0, 0, 1) \
+  X(chroma_linear, c->chroma_linear, BOOLEAN, 0, 0, 0, 1)
 
 #define OPTION_ENUM(key, field, type, initial, min, max, step) OPT_##key,
 enum option_id { OPTIONS(OPTION_ENUM) OPTION_COUNT };
