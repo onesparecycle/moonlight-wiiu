@@ -1,5 +1,9 @@
 name: WarpU console packages
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches-ignore: ['publish/warpu-rc*']
+    tags-ignore: ['warpu-rc*']
 permissions:
   contents: read
 jobs:

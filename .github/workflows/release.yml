@@ -1,0 +1,97 @@
+name: WarpU release
+on:
+  push:
+    branches: ['publish/warpu-rc*']
+    tags: ['warpu-rc*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warpu-publish-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'onesparecycle/moonlight-wiiu' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: version
+        shell: bash
+        run: |
+          set -eu
+          tag="${GITHUB_REF_NAME#publish/}"
+          [[ "$tag" =~ ^warpu-rc[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test -s "docs/releases/$tag.md"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test packaging and optical fixtures
+        run: |
+          python -m pip install -r tools/requirements-lab.txt
+          sh tests/proc/run.sh
+          python tests/hbl/test.py
+          python tests/quick/routes.py
+          python tests/autolab/input.py
+          python tests/autolab/research_test.py
+          python tests/autolab/test.py
+      - name: Build and verify both loaders
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/project" -w /project \
+            garyodernichts/moonlightbuilder@sha256:ea2e20e7316bc11305cfbf53c1650489204b4280ed0f0ae528ac1c22b4278b9b \
+            make -j4 dist dist-hbl
+          python tools/package_sd.py
+          python tools/release_assets.py "$TAG" release-bundle/assets
+          cp "docs/releases/$TAG.md" release-bundle/notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-release
+          path: release-bundle/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-release
+          path: kit
+      - name: Verify the draft before publishing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^warpu-rc[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          (cd kit/assets && sha256sum --check SHA256SUMS.txt)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists. Review it manually. No files replaced."
+            exit 1
+          fi
+          existing=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .object.sha")
+          if [[ -n "$existing" ]]; then
+            test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          fi
+          gh release create "$TAG" --target "$GITHUB_SHA" --draft --prerelease \
+            --title "WarpU RC${TAG#warpu-rc} · Optical Lab" --notes-file kit/notes.md kit/assets/*
+          gh release download "$TAG" --dir verification
+          diff -qr kit/assets verification
+          gh release edit "$TAG" --draft=false --prerelease
+          test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          gh release view "$TAG" --json url,tagName,isDraft,isPrerelease
