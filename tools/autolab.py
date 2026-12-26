@@ -9,6 +9,7 @@ from pathlib import Path
 import socket
 import time
 
+from optics import Lamp, Pacing, spatial, summarize_spatial, MTF
 import av
 import cv2 as cv
 import numpy as np
@@ -70,6 +71,15 @@ def event_id(board):
     return sum(1<<i for i,v in enumerate(d[:7]) if v>0)
 
 
+def trigger_id(board):
+    # Four differential bits drawn on the GamePad by the input trial.
+    left = board[100:260,14:50,1].reshape(4,40,36)[:,10:30].mean((1,2))
+    right = board[100:260,590:626,1].reshape(4,40,36)[:,10:30].mean((1,2))
+    if min(abs(left-right))<65:
+        return None
+    return 64+sum(1<<i for i,v in enumerate(left>right) if v)
+
+
 def colors(board):
     cells = board.reshape(6,60,10,64,3).transpose(0,2,1,3,4).reshape(60,60,64,3)
     return np.median(cells[CELLS,16:44,18:46,::-1],axis=(1,2))
@@ -79,17 +89,11 @@ def stats(values):
     return dict(zip(('median','p95','max'),map(float,np.percentile(values,[50,95,100]))))
 
 
-class Capture:
+class CaptureEdges:
     def __init__(self):
         self.samples = defaultdict(list)
         self.edges = [{},{}]
         self.prev = [None,None]
-        self.frames = 0
-        self.last = self.scan = -100.
-        self.steps = []
-        self.boards = []
-        self.rejected = 0
-
     def edge(self,k,event,t,mode):
         prev = self.prev[k]
         if event is None:
@@ -104,6 +108,21 @@ class Capture:
                 self.edges[k][event] = (prev[1],mode)
             self.prev[k] = (event,prev[1],t,False)
 
+class Capture(CaptureEdges):
+    def __init__(self):
+        super().__init__()
+        self.pulses = CaptureEdges()
+        self.input_test = False
+        self.lamp=Lamp()
+        self.cadence=Pacing()
+        self.experiment=None
+        self.detail=defaultdict(list)
+        self.frames = 0
+        self.last = self.scan = -100.
+        self.steps = []
+        self.boards = []
+        self.rejected = 0
+
     def add(self,t,frame):
         if self.frames:
             if t<=self.last:
@@ -115,6 +134,36 @@ class Capture:
         if scanned:
             self.boards = locate(frame)
             self.scan = t
+        tagged=[b for b in self.boards if b[2]]
+        if len(tagged)==1:
+            xy,H,mode=tagged[0]
+            if mode=='cadence':
+                self.experiment='cadence'
+                if len(self.boards)==2 and self.boards[1][2]==mode:
+                    for k,(_,warp,_) in enumerate(self.boards):
+                        self.cadence.add(k,t,event_id(rectify(frame,warp)))
+                else:
+                    self.rejected+=1
+                return
+            if mode in MTF:
+                self.experiment='spatial'
+                if scanned:
+                    try:
+                        self.detail[mode].append(spatial(rectify(frame,H)))
+                    except ValueError:
+                        self.rejected+=1
+                return
+            if mode=='physical':
+                self.experiment='physical'
+                self.lamp.add(t,frame,scanned)
+        trigger = [b for b in self.boards if b[2] in ('padlab','physical')]
+        if len(trigger)==1:
+            self.input_test = True
+            board = rectify(frame,trigger[0][1])
+            self.pulses.edge(0,trigger_id(board),t,'local')
+            self.pulses.edge(1,event_id(board),t,'response')
+            return
+        self.pulses.prev = [None,None]
         if not self.boards:
             self.rejected += 1
             self.prev = [None,None]
@@ -144,7 +193,36 @@ class Capture:
         step = float(np.median(self.steps))
         out = dict(frames=self.frames,no_target=self.rejected,frame_ms=step*1000,
                    gaps=sum(1 for s in self.steps if s>step*1.6),latency_ms={})
-        if .003<=step<=.010 and out['gaps']<.01*self.frames:
+        timing_ok = .003<=step<=.010 and out['gaps']<.01*self.frames
+        if self.experiment=='cadence':
+            d=self.cadence.report(step)
+            out.update(cadence=d,complete=bool(timing_ok and d['valid']))
+            return out
+        if self.experiment=='spatial':
+            d=summarize_spatial(self.detail)
+            out.update(spatial=d,complete=len(d)==3)
+            return out
+        if self.input_test:
+            local,remote = self.pulses.edges
+            if self.experiment=='physical':
+                optical=self.lamp.report(remote,step) if timing_ok else None
+                out['physical']=True
+                if optical:
+                    out['lamp_ms']=dict(stats(list(optical.values())),events=optical)
+            delays = {}
+            for i in range(65,77):
+                if not all(j in group for j in (i-1,i) for group in (local,remote)):
+                    continue
+                d = remote[i][0]-local[i][0]
+                if (timing_ok and 0<=d<.50 and
+                        all(.25<group[i][0]-group[i-1][0]<(65 if self.experiment=="physical" else 1.6) for group in (local,remote))):
+                    delays[i-64] = round(d*1000,3)
+            out['complete'] = len(delays)>=8 or 'lamp_ms' in out
+            out['input_marker_ms'] = dict(events=delays)
+            if len(delays)>=8:
+                out['input_marker_ms'].update(stats(list(delays.values())))
+            return out
+        if timing_ok:
             host,pad = self.edges
             for n,name in enumerate(FILTERS):
                 delays = {}
@@ -294,6 +372,47 @@ def save(report,prefix):
             '<h1>WarpU · Optical Lab</h1>',
             f"Camera interval {report['frame_ms']:.2f} ms · {report['gaps']} gaps · {report['no_target']} frames without target",
             '<h2>Monitor → GamePad</h2>']
+    if 'cadence' in report or 'spatial' in report:
+        page[-1] = '<h2>Optical frame pacing</h2>' if 'cadence' in report else '<h2>Relative spatial response</h2>'
+        if not report['complete']:
+            page.append('<p>Partial data. Repeat with all corners visible and locked focus.</p>')
+        if 'cadence' in report:
+            d=report['cadence']
+            if 'matched' in d:
+                page.append(f'<p>Matched {d["matched"]} / {d["host_ids"]} · unseen IDs {d["missing_ids"]} · longer holds in ms {d["longer_holds_ms"]}</p>')
+                page.append('<p>Unreadable frames can resemble losses. Compare with the camera sampling interval.</p>')
+                for i,v in enumerate(d['interval_ms']):
+                    page.append(f'<i title="{i}: {v} ms" style="display:inline-block;width:6px;margin:1px;height:{min(180,v*3)}px;background:{"#ff9b67" if v>25 else "#61e5e0"}"></i>')
+            else:
+                page.append(d['reason'])
+        else:
+            for name,d in report['spatial'].items():
+                page.append(f'<h3>{name} · MTF50 {d["mtf50_cyc_per_sample"]:.3f} cycles/sample (cap 0.5)</h3>')
+                for k in ('chroma_contrast','text_rms'):
+                    page.append(f'<p>{k} · '+', '.join(f'{v:.2f}' for v in d[k])+'</p>')
+                for i,v in enumerate(d['mtf']):
+                    page.append(f'<i title="{i/32:.3f} cycles/sample" style="display:inline-block;width:16px;margin:1px;height:{100*v}px;background:#61e5e0"></i>')
+        Path(prefix+'.html').write_text(''.join(page),encoding='utf8')
+        return
+    if 'input_marker_ms' in report:
+        page[-1] = '<h2>GamePad · local X marker → streamed response</h2>'
+        if report.get('physical'):
+            if 'lamp_ms' in report:
+                lamp=report['lamp_ms']
+                page.append(f'<h3>External LED → GamePad response · {lamp["median"]:.1f} ms median · {lamp["p95"]:.1f} ms p95</h3>')
+            else:
+                page.append('<p>External LED timing unavailable. Showing registered input marker only.</p>')
+        d = report['input_marker_ms']
+        page.append(f'<p>{len(d["events"])}/12 matched events</p>')
+        if 'median' in d:
+            page.append(f'<b>Median {d["median"]:.1f} ms · p95 {d["p95"]:.1f} ms · max {d["max"]:.1f} ms</b>')
+        else:
+            page.append('Insufficient pairs. Check frame rate, markers and input routing.')
+        page.append('<p>Optical difference on one panel. Excludes the time until the local marker becomes visible. No mechanical button or absolute input-to-photon timing.</p>')
+        for i,v in d['events'].items():
+            page.append(f'<p>X {i} · {v:.1f} ms</p>')
+        Path(prefix+'.html').write_text(''.join(page),encoding='utf8')
+        return
     if not report['complete']:
         page.append('<p>Partial capture. Check original 120/240 fps timestamps, four corners per display, monitor left and GamePad right at equal height. Missing data is excluded.</p>')
     for name in FILTERS:

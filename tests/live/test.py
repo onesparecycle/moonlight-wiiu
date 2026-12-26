@@ -63,7 +63,7 @@ for ip in ("127.0.0.2", "172.32.0.1", "example.invalid", "10.1.1.01"):
         continue
     raise AssertionError("unexpected destination")
 
-QA = "apply start stop restore measure smooth response quality inspect probe results testpad normal native base point linear gated lim601 lim709 full601 full709 legacy endref ndark sdark ngray sgray nred sred ngreen sgreen nblue sblue".split()
+QA = "apply start stop restore measure smooth response quality inspect probe results testpad normal native base point linear gated lim601 lim709 full601 full709 legacy endref ndark sdark ngray sgray nred sred ngreen sgreen nblue sblue padlab tap cadence physical mtfpoint mtfline mtfgate".split()
 with server(0) as code, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
     sock.connect(ADDRESS)
     key = bytes.fromhex(code.replace("-", ""))

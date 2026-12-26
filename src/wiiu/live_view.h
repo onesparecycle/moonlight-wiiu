@@ -64,7 +64,7 @@ static void live_input(PCONFIGURATION c,PSERVER_DATA s,uint32_t buttons)
         live_confirm=!tune_requirement(c,s) && c->address && *c->address;
         live_failed=!live_confirm;
     } else if ((live_requested!=2 && (buttons&VPAD_BUTTON_X)) ||
-               (live_confirm && (buttons&VPAD_BUTTON_A))) {
+               (live_confirm && (buttons&(VPAD_BUTTON_A|VPAD_BUTTON_ZL)))) {
         if (live_requested==2 && tune_requirement(c,s)) { live_confirm=false; live_failed=true; return; }
         live_confirm=false;
         IpNetwork net={0};
@@ -80,7 +80,10 @@ static void live_input(PCONFIGURATION c,PSERVER_DATA s,uint32_t buttons)
         }
         if (!live_failed) {
             ip_format(net.local,live_ip);
-            if (live_qa()) qa_arm(c,s);
+            if (live_qa()) {
+                qa_arm(c,s);
+                qa.allow_taps=(buttons&VPAD_BUTTON_ZL)!=0;
+            }
         }
     }
 }
@@ -115,9 +118,9 @@ static void live_draw(PCONFIGURATION c,PSERVER_DATA s)
             "Allow an SD check, temporary settings and Desktop starts on this paired PC? Use a trusted LAN.");
         raw_centered(103,410,27,1074,TAG,c->address);
         paragraph(117,482,24,1040,INK,ru ?
-            "На 10 минут. Прогресс игры не сохраняется автоматически. Отключение в меню игры завершит тест." :
-            "For 10 minutes. Settings revert automatically. Disconnect in Quick controls to end the test.");
-        const struct key_hint keys[]={{"B","Cancel"},{"A",ru ? "Разрешить тест" : "Authorize test"}};
+            "На 10 минут. ZL также разрешит до 12 нажатий X на ПК. Закройте игры." :
+            "10 minutes. ZL also allows up to 12 X presses on the PC. Close games first.");
+        const struct key_hint keys[]={{"B","Cancel"},{"A",ru ? "Тест" : "Test"},{"ZL",ru ? "Тест + X" : "Test + X"}};
         footer(keys,COUNT(keys));
     } else {
         paragraph(117,322,25,1040,INK,ru ?

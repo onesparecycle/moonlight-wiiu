@@ -265,6 +265,7 @@ void wiiu_stream_draw(void)
   float override_regs[8];
   // Render-only overrides. Decoder metadata and subsequent frames stay intact.
   if (ui.lab>=3 && ui.lab<=5) filter=ui.lab-3;
+  if (ui.lab>=25 && ui.lab<=27) filter=ui.lab-25;
   if (ui.lab>=6 && ui.lab<=9) {
     video_color_uniforms((video_color_t){
       .levels=ui.lab>=8 ? VIDEO_LEVELS_FULL : VIDEO_LEVELS_LIMITED,

@@ -25,9 +25,41 @@ static _Atomic(struct quick_state) current = { CLOSED, RESUME, 100, SHOW_HUD };
 static atomic_uint session_generation, lab_mode;
 #include "lab_target.h"
 
+// Single producer on Live's main thread. Only the normal input worker
+// consumes a pulse. A busy controller cancels rather than defers a press.
+static atomic_uint pending_tap, tap_id;
+static uint64_t release_ms;
+static bool previous_x;
+
+void quick_physical(bool down) {
+  if (down && !previous_x && atomic_load(&lab_mode)==24 && atomic_load(&tap_id)<12)
+    atomic_fetch_add(&tap_id,1);
+  previous_x=down;
+}
+
+bool quick_pulse(uint64_t ms, bool neutral) {
+  unsigned next=atomic_exchange(&pending_tap,0);
+  if (!neutral || atomic_load(&lab_mode)!=22) {
+    release_ms=0;
+    return false;
+  }
+  if (next) {
+    release_ms=ms+80;
+    atomic_store(&tap_id,next);
+  }
+  return ms<release_ms;
+}
+
 bool quick_lab(const char *action) {
+  if (!strcmp(action,"tap")) {
+    unsigned next=atomic_load(&tap_id)+1, empty=0;
+    return atomic_load(&lab_mode)==22 && next<=12 &&
+      atomic_compare_exchange_strong(&pending_tap,&empty,next);
+  }
   for (unsigned i=0;i<sizeof lab_commands/sizeof *lab_commands;i++)
     if (!strcmp(action,lab_commands[i])) {
+      atomic_store(&pending_tap,0);
+      if (i==22 || i==24) atomic_store(&tap_id,0);
       atomic_store(&lab_mode,i);
       return true;
     }
@@ -41,15 +73,23 @@ static void lab_tag(int x,int y,int id) {
     Font_Box(x-32+j%4*16,y-32+j/4*16,16,16,0,0xffffff);
 }
 
-static void lab_canvas(unsigned mode) {
+static void lab_canvas(unsigned mode, unsigned id) {
   Font_BeginCanvas();
-  if (mode==1 || mode==11 || (mode>=12 && !(mode%2))) {
+  if (mode==1 || mode==11 || (mode>=12 && mode<22 && !(mode%2))) {
     for (int i=0;i<60;i++)
       Font_Box(i%10*128,i/10*120,128,120,0,mode>=12 ? optical_fields[(mode-12)/2] : lab_palette[i]);
     lab_tag(64,60,0);
     lab_tag(1216,60,1);
     lab_tag(1216,660,2);
     lab_tag(64,660,3);
+  }
+  if (mode==22 || mode==24) {
+    // Complementary 4-bit event ID on either side of the streamed bars.
+    for (unsigned i=0;i<4;i++) {
+      unsigned color=(id>>i)&1 ? 0xffffff : 0;
+      Font_Box(8,200+i*80,112,80,0,color);
+      Font_Box(1160,200+i*80,112,80,0,0xffffff^color);
+    }
   }
   lab_tag(576,60,mode+3);
   Font_EndCanvas();
@@ -67,6 +107,10 @@ static const char *quick_text(const char *label) {
 
 void quick_reset(bool steam, bool overlay_enabled) {
   struct quick_state initial = { CLOSED, RESUME, 100, (overlay_enabled ? SHOW_HUD : NO_HUD) | (steam ? STEAM : 0) };
+  atomic_store(&pending_tap,0);
+  atomic_store(&tap_id,0);
+  release_ms=0;
+  previous_x=false;
   atomic_store(&lab_mode,0);
   atomic_store(&current, initial);
   atomic_fetch_add(&session_generation, 1);
@@ -305,8 +349,10 @@ struct quick_frame quick_prepare_frame(void) {
   if (mode && state.phase==CLOSED) {
     unsigned gen = atomic_load(&session_generation);
     prepare_panel(state); // invalidate cached quick panel
-    if (cached!=mode || generation!=gen) lab_canvas(mode);
-    cached=mode;
+    unsigned id=(mode==22 || mode==24) ? atomic_load(&tap_id) : 0;
+    unsigned key=mode|(id<<8);
+    if (cached!=key || generation!=gen) lab_canvas(mode,id);
+    cached=key;
     generation=gen;
     return (struct quick_frame){ .panel=true, .lab=mode, .legacy=mode==10 };
   }

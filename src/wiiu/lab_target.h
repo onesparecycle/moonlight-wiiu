@@ -34,6 +34,12 @@ static const unsigned short lab_bits[] = {
   0xab33,
   0x41bb,
   0xe27f,
+  0x8e29,
+  0x2735,
+  0x2aa5,
+  0xc484,
+  0xf62c,
+  0xa822,
 };
 static const char *const lab_commands[] = {
   "normal",
@@ -58,4 +64,10 @@ static const char *const lab_commands[] = {
   "sgreen",
   "nblue",
   "sblue",
+  "padlab",
+  "cadence",
+  "physical",
+  "mtfpoint",
+  "mtfline",
+  "mtfgate",
 };

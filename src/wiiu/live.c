@@ -134,7 +134,7 @@ static int required_mode(const char *action)
         "apply","start","stop","restore","measure","smooth","response","quality",
         "inspect","probe","results","testpad",
         "normal","native","base","point","linear","gated","lim601","lim709","full601","full709","legacy","endref",
-        "ndark","sdark","ngray","sgray","nred","sred","ngreen","sgreen","nblue","sblue"
+        "ndark","sdark","ngray","sgray","nred","sred","ngreen","sgreen","nblue","sblue","padlab","tap","cadence","physical","mtfpoint","mtfline","mtfgate"
     };
     if (!strcmp(action,"status")) return 0;
     for (size_t i=0;i<sizeof menu/sizeof menu[0];i++)

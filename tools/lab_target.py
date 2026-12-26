@@ -9,7 +9,7 @@ BADGE = (576,60)
 MODES = 'native base point linear gated lim601 lim709 full601 full709 legacy endref'.split()
 FIELDS = dict(dark=0x303030, gray=0x909090, red=0xcc3030, green=0x30cc30, blue=0x3030cc)
 FIELD_MODES = [prefix+name for name in FIELDS for prefix in ('n','s')]
-TAGS = MODES+FIELD_MODES
+TAGS = MODES+FIELD_MODES+['padlab']+'cadence physical mtfpoint mtfline mtfgate'.split()
 PALETTE = [
     0x808080,0,0x080808,0x101010,0x808080,0x181818,0x202020,0x303030,0x404040,0x808080,
     0x808080,0xff0000,0x00ff00,0x0000ff,0xffff00,0x00ffff,0xff00ff,0xf08030,0x8844cc,0x808080,

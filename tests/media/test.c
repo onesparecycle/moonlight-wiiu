@@ -53,7 +53,7 @@ struct quick_frame quick_prepare_frame(void) {
   ++prepareCount;
   return (struct quick_frame){.panel = panel && !preview, .hud = !preview, .legacy = preview, .lab = optical};
 }
-#define draw_video(tex,drc,uniforms,hud,linear) do { assert((linear)==(optical>=3 && optical<=5 ? optical-3 : preview ? 0 : media_config.color.chroma_filter)); mock_draw(drc,uniforms,hud); } while (0)
+#define draw_video(tex,drc,uniforms,hud,linear) do { assert((linear)==(optical>=25 ? optical-25 : optical>=3 && optical<=5 ? optical-3 : preview ? 0 : media_config.color.chroma_filter)); mock_draw(drc,uniforms,hud); } while (0)
 static void mock_draw(bool drc, const float *uniforms, bool hud) {
   if (optical>=6 && optical<=9) {
     float expect[8];
@@ -255,6 +255,11 @@ static void test_presentation(void)
   }
   panel = false;
   for (optical=3; optical<=9; optical++) {
+    sample = wiiu_acquire_texture(textures);
+    wiiu_queue_frame(sample);
+    wiiu_stream_draw();
+  }
+  for (optical=25;optical<=27;optical++) {
     sample = wiiu_acquire_texture(textures);
     wiiu_queue_frame(sample);
     wiiu_stream_draw();

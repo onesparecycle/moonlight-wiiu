@@ -6,7 +6,9 @@
 static struct {
     CONFIGURATION plan;
     TrialResult result;
-    bool running,started,requested_stop;
+    bool running,started,requested_stop,allow_taps;
+    unsigned taps;
+    uint32_t last_tap;
     int desktop,runs,sd,link,swap,mouse,slop,old_swap,old_mouse,old_slop;
     char uuid[96];
 } qa;
@@ -83,6 +85,15 @@ static void qa_finish(void)
 static bool qa_stream_action(const char *action)
 {
     if (!qa_allowed() || !qa.running || !qa.started || state!=STATE_STREAMING) return false;
+    if (!strcmp(action,"tap")) {
+        uint32_t now=live_now();
+        if (!qa.allow_taps || qa.taps>=12 || (qa.taps && now-qa.last_tap<500) ||
+            !quick_lab(action)) return false;
+        ++qa.taps;
+        qa.last_tap=now;
+        return true;
+    }
+    if (!strcmp(action,"padlab") && (!qa.allow_taps || qa.taps)) return false;
     if (!strcmp(action,"measure")) { metrics_restart_trial();return true; }
     if (!strcmp(action,"stop")) {
         qa.requested_stop=true;

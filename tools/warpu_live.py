@@ -21,7 +21,7 @@ FOLLOW_GAP = 3
 QA_ACTIONS = ("apply", "start", "stop", "restore", "measure", "smooth", "response",
               "quality", "inspect", "probe", "results", "testpad",
         "normal", "native", "base", "point", "linear", "gated", "lim601", "lim709", "full601", "full709", "legacy", "endref",
-        "ndark", "sdark", "ngray", "sgray", "nred", "sred", "ngreen", "sgreen", "nblue", "sblue")
+        "ndark", "sdark", "ngray", "sgray", "nred", "sred", "ngreen", "sgreen", "nblue", "sblue", "padlab","tap","cadence","physical","mtfpoint","mtfline","mtfgate")
 ACTIONS = ("status", "up", "down", "left", "right", "l", "r", "x", "y", "b",
            "settings", "report", "help", "doctor", "lab", "games") + QA_ACTIONS
 

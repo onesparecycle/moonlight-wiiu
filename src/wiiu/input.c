@@ -310,6 +310,7 @@ void wiiu_input_update(void) {
   // Consume the panel locally on every route. Neutral reports release
   // earlier button, stick and pointer state, including external controllers.
   if (fresh ? quick_input(vpad.hold, vpad.trigger) : quick_blocked()) {
+    quick_pulse(0,false);
     memset(exitTimers, 0, sizeof exitTimers);
     if (relay) {
       dsu_pad_reset();
@@ -378,6 +379,9 @@ void wiiu_input_update(void) {
     CHECKBTN(VPAD_BUTTON_HOME,    SPECIAL_FLAG);
 #undef CHECKBTN
 
+    quick_physical((buttonFlags & X_FLAG)!=0);
+    if (quick_pulse(millis(), !vpad.hold && !vpad.tpNormal.touched))
+      buttonFlags |= X_FLAG;
     send_pad(0, buttonFlags,
       (vpad.hold & VPAD_BUTTON_ZL) ? 0xFF : 0,
       (vpad.hold & VPAD_BUTTON_ZR) ? 0xFF : 0,

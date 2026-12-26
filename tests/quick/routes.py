@@ -73,9 +73,11 @@ static int KPADReadEx(KPADChan channel, KPADStatus *out, int count, KPADError *e
     return 1;
 }
 
+static int captured_flags;
 int LiSendMultiControllerEvent(short slot, short mask, int buttons, uint8_t lt, uint8_t rt,
                                short lx, short ly, short rx, short ry) {
     assert(slot >= 0 && slot < 4 && (mask & (1u << slot)));
+    if (!slot) captured_flags=buttons;
     seen.pads |= 1u << slot;
     if (buttons || lt || rt || lx || ly || rx || ry) seen.active_pads |= 1u << slot;
     return 0;
@@ -223,6 +225,16 @@ static void exercise(enum route route) {
 }
 
 int main(void) {
+    setup(MOONLIGHT);
+    assert(!quick_lab("tap") && quick_lab("padlab"));
+    fresh=true; pad=(VPADStatus){0}; now=100;
+    for (int i=0;i<12;i++) {
+        assert(quick_lab("tap") && !quick_lab("tap"));
+        now+=600; wiiu_input_update(); assert(captured_flags==X_FLAG);
+        now+=80; wiiu_input_update(); assert(!captured_flags);
+    }
+    assert(!quick_lab("tap"));
+    quick_reset(false,true); assert(!quick_lab("tap"));
     for (enum route route = MOONLIGHT; route <= STEAM_VIEW_ONLY; ++route) exercise(route);
     puts("Quick controls release and suppress Steam, DSU, external pads and pointer routes");
 }

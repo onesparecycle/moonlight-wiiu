@@ -98,6 +98,11 @@ static void live_flows(void)
     assert(menu_tune_host(&s) && menu_qa_running());
     state=STATE_STREAMING;
     snapshot.ms+=60;request="measure";menu_live_stream(&c);assert(accepted && !under_pressure);
+    snapshot.ms+=60;request="padlab";menu_live_stream(&c);assert(!accepted);
+    qa.allow_taps=true;
+    snapshot.ms+=60;request="padlab";menu_live_stream(&c);assert(accepted);
+    snapshot.ms+=60;request="tap";menu_live_stream(&c);assert(accepted);
+    snapshot.ms+=60;request="tap";menu_live_stream(&c);assert(!accepted);
     snapshot.ms+=60;request="native";menu_live_stream(&c);assert(accepted);
     snapshot.ms+=60;request="lim709";menu_live_stream(&c);assert(accepted);
     snapshot.ms+=60;request="normal";menu_live_stream(&c);assert(accepted);

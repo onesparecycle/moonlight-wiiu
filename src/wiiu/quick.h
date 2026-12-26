@@ -23,6 +23,8 @@ struct quick_frame { bool panel, hud, legacy; int lab; int chroma; /* -1 point, 
 struct quick_frame quick_prepare_frame(void);
 
 // Individual queries for panel-only clients and tests.
+void quick_physical(bool down);
+bool quick_pulse(uint64_t ms, bool neutral);
 bool quick_lab(const char *action);
 bool quick_prepare(void);
 bool quick_legacy_preview(void);
