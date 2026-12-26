@@ -1,4 +1,4 @@
-# WarpU RC3.9.2 · SDR on the GamePad
+# WarpU RC3.9.3 · SDR on the GamePad
 
 [Русская инструкция](color-ru.md) · [Offline test chart](../server/color.html) · [Quick controls](quick.md)
 
@@ -33,7 +33,7 @@ Open [compare.html](../server/compare.html) full screen in SDR. In Quick control
 | `video_levels` | `auto` (default), `limited`, `full`, `legacy` | How WarpU interprets incoming samples on both active displays. Legacy uses the former coefficients and ignores matrix selection. |
 | `video_matrix` | `auto` (default), `bt601`, `bt709` | The SDR Y′CbCr to R′G′B′ conversion used for this picture. |
 
-A display override wins for its own field. Otherwise the decoder callback reads explicit H.264 VUI range and matrix data when present. Matrix codes 5 and 6 use BT.601 weights, code 1 uses BT.709. Absent fields retain the last valid value independently until decoder setup runs again. An explicit unsupported value clears that field’s history. Unknown fields without history fall back to the corresponding Sunshine request. With Steam, two unknowns preserve the old conversion. If only levels are known, the fallback matrix is BT.601. If only the matrix is known, the fallback levels are full. No HDR or BT.2020 conversion is claimed.
+A display override wins for its own field. Otherwise the decoder callback reads explicit H.264 VUI range and matrix data when present. Matrix codes 5 and 6 use BT.601 weights, code 1 uses BT.709. Absent fields retain the last valid value independently until decoder setup runs again. An explicit unsupported value clears that field’s history. Unknown fields without history fall back to the corresponding Sunshine request. For Steam, a supported StartVideoData SDR hint fills unknown fields after VUI. Without such a hint, two unknowns preserve the old conversion. If only levels are known, the fallback matrix is BT.601. If only the matrix is known, the fallback levels are full. No HDR or BT.2020 conversion is claimed.
 
 The decoder attaches eight constants to each completed texture. Both display passes use that texture's conversion. This preserves delayed pictures across metadata changes without a CPU pass over pixels. A temporary X preview uses the same stream and leaves settings intact.
 
@@ -41,7 +41,7 @@ The decoder attaches eight constants to each completed texture. Both display pas
 
 With logs enabled, copy the session files to the computer and run `python3 tools/inspect_logs.py path/to/logs --html report.html` from Desktop. The report shows the last recorded decoder selection and its source. It flags a difference between the requested and selected range. A temporary X preview does not rewrite these values. Older logs can lack color records.
 
-In the events CSV, `color_range` and `color_space` use the Moonlight request enums (0 limited / 1 full, 0 BT.601 / 1 BT.709). `effective_levels` uses 1 limited, 2 full, 3 legacy. `effective_matrix` uses 0 legacy, 1 BT.601, 2 BT.709. Sources in `levels_source` and `matrix_source` are 0 request, 1 H.264 VUI, 2 manual override, 3 Steam fallback, 4 last valid VUI. The list records changes, so inspect the sequence if colors alternate.
+In the events CSV, `color_range` and `color_space` use the Moonlight request enums (0 limited / 1 full, 0 BT.601 / 1 BT.709). `effective_levels` uses 1 limited, 2 full, 3 legacy. `effective_matrix` uses 0 legacy, 1 BT.601, 2 BT.709. Sources in `levels_source` and `matrix_source` are 0 request, 1 H.264 VUI, 2 manual override, 3 Steam fallback, 4 last valid VUI, 5 Steam StartVideoData. The list records changes, so inspect the sequence if colors alternate.
 
 ## Why this build exists
 
