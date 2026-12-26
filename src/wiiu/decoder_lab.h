@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+typedef struct {
+    const char *name;
+    unsigned width,height,fps,bytes,crc;
+} DecoderCase;
+typedef struct {
+    const char *mode,*error;
+    char filename[48];
+    unsigned index,count,frames,failed,completed;
+    int fps_tenths, p99_us;
+    bool running;
+} DecoderLab;
+extern DecoderLab bench;
+extern const DecoderCase bench_cases[];
+void bench_start(unsigned depth);
+void bench_tick(void);
+void bench_stop(void);
+void bench_draw(void *texture, unsigned phase);
+unsigned bench_tv_height(void);
+int bench_submit(char *data, int length, int number, unsigned *execute_us, void **out);

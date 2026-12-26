@@ -98,6 +98,7 @@ class Studio(W.QWidget):
             return l
         top=row()
         label(top,'WarpU   /   Optical Lab','title',1)
+        button(top,'Декодер CSV',self.decoder_file)
         button(top,'Инструкция',self.guide)
         self.movie=button(top,'Открыть MOV / MP4',self.movie_file)
         control=row()
@@ -252,6 +253,19 @@ class Studio(W.QWidget):
 
     def folder(self):
         G.QDesktopServices.openUrl(C.QUrl.fromLocalFile(str(self.directory())))
+
+    def decoder_file(self):
+        path,_=W.QFileDialog.getOpenFileName(self,'WarpU Decoder Lab','','CSV (decoder-*.csv *.CSV)')
+        if not path:
+            return
+        from decoder_report import save
+        try:
+            prefix=self.directory()/datetime.now().strftime('Decoder-%Y%m%d-%H%M%S-%f')
+            page=save(path,prefix)
+            G.QDesktopServices.openUrl(C.QUrl.fromLocalFile(str(page)))
+            self.status.setText(str(page))
+        except (ValueError,OSError) as exc:
+            self.status.setText('Ошибка CSV · '+str(exc))
 
     def movie_file(self):
         path,_=W.QFileDialog.getOpenFileName(self,'Запись камеры','','Видео (*.mov *.MOV *.mp4 *.MP4 *.mkv)')

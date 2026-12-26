@@ -1,0 +1,260 @@
+diff --git a/third-party/nexus-ojd/include/nexus/ojd/protocol.hpp b/third-party/nexus-ojd/include/nexus/ojd/protocol.hpp
+index 475c4fa..9aa5f9e 100644
+--- a/third-party/nexus-ojd/include/nexus/ojd/protocol.hpp
++++ b/third-party/nexus-ojd/include/nexus/ojd/protocol.hpp
+@@ -4,7 +4,7 @@
+ // the documented single-line JSON form, which keeps this testable and lets the
+ // transport stay trivial.
+ //
+-// Reference: OJD docs/sdk/endpoint.md, apiVersion openjoystickdriver/v1alpha2.
++// Reference: OJD docs/sdk/endpoint.md, apiVersion openjoystickdriver/v1alpha7.
+ #pragma once
+
+ #include <cstddef>
+@@ -22,7 +22,7 @@ struct Reply;
+
+ /// The only endpoint version this client speaks. OJD accepts exactly the values
+ /// it lists in details.supportedAPIVersions; an alpha may bump this.
+-inline constexpr std::string_view kApiVersion{"openjoystickdriver/v1alpha2"};
++inline constexpr std::string_view kApiVersion{"openjoystickdriver/v1alpha7"};
+
+ /// Virtual gamepad personas OJD can present. They name no operating system.
+ enum class Persona {
+diff --git a/third-party/nexus-ojd/include/nexus/ojd/reply.hpp b/third-party/nexus-ojd/include/nexus/ojd/reply.hpp
+index 110b954..86a9baf 100644
+--- a/third-party/nexus-ojd/include/nexus/ojd/reply.hpp
++++ b/third-party/nexus-ojd/include/nexus/ojd/reply.hpp
+@@ -7,6 +7,7 @@
+ // pad or misreading a refusal as success.
+ #pragma once
+
++#include <cstdint>
+ #include <optional>
+ #include <string>
+ #include <string_view>
+@@ -16,6 +17,7 @@ namespace nexus::ojd {
+
+ /// The reply shapes this client acts on.
+ struct Reply {
++  std::string api_version;
+   std::string kind;                 ///< "Challenge", "Welcome", "FeedSession", "Status", ...
+   std::string version;              ///< OJD instance version, set on Welcome.
+   std::string nonce;                ///< Set on Challenge.
+diff --git a/third-party/nexus-ojd/src/feed_client.cpp b/third-party/nexus-ojd/src/feed_client.cpp
+index 3a1a2b7..35277be 100644
+--- a/third-party/nexus-ojd/src/feed_client.cpp
++++ b/third-party/nexus-ojd/src/feed_client.cpp
+@@ -186,6 +186,10 @@ ConnectResult FeedClient::connect(const FeedConfig &config) {
+     return {ConnectError::handshake_failed, "no Challenge received", {}};
+   }
+
++  if (challenge->api_version != kApiVersion) {
++    close_socket();
++    return {ConnectError::unsupported_api, "Expected openjoystickdriver/v1alpha7 on challenge", {}};
++  }
+   // 2. Hello
+   const std::string hello = config.token.empty()
+                                 ? build_hello_signature_grant()
+@@ -207,6 +211,10 @@ ConnectResult FeedClient::connect(const FeedConfig &config) {
+     close_socket();
+     return result;
+   }
++  if (welcome->api_version != kApiVersion) {
++    close_socket();
++    return {ConnectError::unsupported_api, "Expected openjoystickdriver/v1alpha7 on welcome", {}};
++  }
+   if (welcome->kind != "Welcome") {
+     close_socket();
+     return {ConnectError::handshake_failed, "unexpected reply: " + welcome->kind, {}};
+@@ -234,6 +242,10 @@ ConnectResult FeedClient::connect(const FeedConfig &config) {
+     close_socket();
+     return result;
+   }
++  if (session->api_version != kApiVersion) {
++    close_socket();
++    return {ConnectError::unsupported_api, "Expected openjoystickdriver/v1alpha7 on session", {}};
++  }
+   if (session->kind != "FeedSession") {
+     close_socket();
+     return {ConnectError::feed_refused, "unexpected reply: " + session->kind, {}};
+diff --git a/third-party/nexus-ojd/src/reply.cpp b/third-party/nexus-ojd/src/reply.cpp
+index b38ccee..ba788f9 100644
+--- a/third-party/nexus-ojd/src/reply.cpp
++++ b/third-party/nexus-ojd/src/reply.cpp
+@@ -143,6 +143,7 @@ class Parser {
+   }
+
+   bool parse_value(const std::string &key, Reply &reply) {
++    if (key == "apiVersion") return parse_string(reply.api_version);
+     if (key == "kind") {
+       return parse_string(reply.kind);
+     }
+diff --git a/third-party/nexus-ojd/tests/ojd_client_test.cpp b/third-party/nexus-ojd/tests/ojd_client_test.cpp
+index fc7c120..365ea55 100644
+--- a/third-party/nexus-ojd/tests/ojd_client_test.cpp
++++ b/third-party/nexus-ojd/tests/ojd_client_test.cpp
+@@ -122,7 +122,7 @@ void test_token_proof_shape() {
+ void test_hello_token_message() {
+   const auto hello = build_hello_token("driver", "ojd_secret", "bm9uY2U");
+   check(hello.find("\"kind\":\"Hello\"") != std::string::npos, "hello has kind");
+-  check(hello.find("openjoystickdriver/v1alpha2") != std::string::npos, "hello has apiVersion");
++  check(hello.find("openjoystickdriver/v1alpha7") != std::string::npos, "hello has apiVersion");
+   check(hello.find("\"scopes\":[\"Control\"]") != std::string::npos, "hello requests Control");
+   check(hello.find("\"tokenName\":\"driver\"") != std::string::npos, "hello names token");
+   check(hello.find("ojd_secret") == std::string::npos, "token itself is never sent");
+@@ -151,7 +151,7 @@ void test_frame_message() {
+
+ void test_frame_neutral() {
+   const auto text = build_frame(Frame{});
+-  check_eq(text, std::string{"{\"apiVersion\":\"openjoystickdriver/v1alpha2\",\"kind\":\"Frame\"}"},
++  check_eq(text, std::string{"{\"apiVersion\":\"openjoystickdriver/v1alpha7\",\"kind\":\"Frame\"}"},
+            "empty frame is just apiVersion and kind");
+ }
+
+@@ -191,7 +191,7 @@ void test_json_escaping() {
+
+ void test_parse_challenge() {
+   const auto reply = parse_reply(
+-      R"({"apiVersion":"openjoystickdriver/v1alpha2","kind":"Challenge","nonce":"ABC-123"})");
++      R"({"apiVersion":"openjoystickdriver/v1alpha7","kind":"Challenge","nonce":"ABC-123"})");
+   check(reply.has_value(), "challenge parses");
+   if (reply) {
+     check_eq(reply->kind, std::string{"Challenge"}, "challenge kind");
+@@ -201,11 +201,11 @@ void test_parse_challenge() {
+
+ void test_parse_welcome() {
+   const auto reply = parse_reply(
+-      R"({"apiVersion":"openjoystickdriver/v1alpha2","kind":"Welcome","version":"0.6.0-alpha.2","scopes":["Control"]})");
++      R"({"apiVersion":"openjoystickdriver/v1alpha7","kind":"Welcome","version":"0.9.3","scopes":["Control"]})");
+   check(reply.has_value(), "welcome parses");
+   if (reply) {
+     check_eq(reply->kind, std::string{"Welcome"}, "welcome kind");
+-    check_eq(reply->version, std::string{"0.6.0-alpha.2"}, "welcome version");
++    check_eq(reply->version, std::string{"0.9.3"}, "welcome version");
+     check(reply->has_scope("Control"), "welcome grants Control");
+     check(reply->has_scope("control"), "scope compare is case-insensitive");
+     check(!reply->has_scope("Read"), "read not granted");
+@@ -214,7 +214,7 @@ void test_parse_welcome() {
+
+ void test_parse_status_failure() {
+   const auto reply = parse_reply(
+-      R"({"apiVersion":"openjoystickdriver/v1alpha2","code":"E1002","kind":"Status","message":"The program has no grant.","status":"Failure"})");
++      R"({"apiVersion":"openjoystickdriver/v1alpha7","code":"E1002","kind":"Status","message":"The program has no grant.","status":"Failure"})");
+   check(reply.has_value(), "status parses");
+   if (reply) {
+     check(reply->is_failure(), "status is failure");
+@@ -224,12 +224,12 @@ void test_parse_status_failure() {
+
+ void test_parse_version_error_details() {
+   const auto reply = parse_reply(
+-      R"({"apiVersion":"x","kind":"Status","status":"Failure","code":"E1009","message":"bad","details":{"supportedAPIVersions":["openjoystickdriver/v1alpha2"]}})");
++      R"({"apiVersion":"x","kind":"Status","status":"Failure","code":"E1009","message":"bad","details":{"supportedAPIVersions":["openjoystickdriver/v1alpha7"]}})");
+   check(reply.has_value(), "version error parses");
+   if (reply) {
+     check_eq(reply->supported_versions.size(), std::size_t{1}, "supported versions captured");
+     if (!reply->supported_versions.empty()) {
+-      check_eq(reply->supported_versions[0], std::string{"openjoystickdriver/v1alpha2"},
++      check_eq(reply->supported_versions[0], std::string{"openjoystickdriver/v1alpha7"},
+                "supported version value");
+     }
+   }
+@@ -449,6 +449,7 @@ class FakeEndpoint {
+   }
+
+   const std::string &path() const { return path_; }
++  bool legacy = false;
+   void set_refuse_feed(std::string code) { refuse_code_ = std::move(code); }
+   void set_no_control_scope(bool value) { omit_control_ = value; }
+   std::size_t frames_received() const { return frames_.load(); }
+@@ -527,27 +528,32 @@ class FakeEndpoint {
+     timeout.tv_usec = 50'000;
+     ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+
+-    send_line(fd, R"({"apiVersion":"openjoystickdriver/v1alpha2","kind":"Challenge","nonce":")" +
++    if (legacy) {
++      send_line(fd, R"({"apiVersion":"openjoystickdriver/v1alpha2","kind":"Challenge","nonce":"old"})");
++      hello_ = read_line(fd);
++      return;
++    }
++    send_line(fd, R"({"apiVersion":"openjoystickdriver/v1alpha7","kind":"Challenge","nonce":")" +
+                       nonce_ + R"("})");
+
+     const std::string hello = read_line(fd);
+     hello_ = hello;
+
+     const std::string scopes = omit_control_ ? R"(["Read"])" : R"(["Control"])";
+-    send_line(fd, R"({"apiVersion":"openjoystickdriver/v1alpha2","kind":"Welcome","version":"0.6.0-alpha.2","scopes":)" +
++    send_line(fd, R"({"apiVersion":"openjoystickdriver/v1alpha7","kind":"Welcome","version":"0.9.3","scopes":)" +
+                       scopes + "}");
+
+     const std::string feed = read_line(fd);
+     feed_request_ = feed;
+
+     if (!refuse_code_.empty()) {
+-      send_line(fd, R"({"apiVersion":"openjoystickdriver/v1alpha2","kind":"Status","status":"Failure","code":")" +
++      send_line(fd, R"({"apiVersion":"openjoystickdriver/v1alpha7","kind":"Status","status":"Failure","code":")" +
+                         refuse_code_ + R"(","message":"refused"})");
+       return;
+     }
+
+     send_line(fd,
+-              R"({"apiVersion":"openjoystickdriver/v1alpha2","kind":"FeedSession","as":"SDLCompatible"})");
++              R"({"apiVersion":"openjoystickdriver/v1alpha7","kind":"FeedSession","as":"SDLCompatible"})");
+
+     while (!stop_) {
+       const std::string line = read_line(fd);
+@@ -558,7 +564,7 @@ class FakeEndpoint {
+       } else if (line.find("\"kind\":\"KeepAlive\"") != std::string::npos) {
+         keepalive_ = true;
+       } else if (line.find("\"kind\":\"Drain\"") != std::string::npos) {
+-        send_line(fd, R"({"apiVersion":"openjoystickdriver/v1alpha2","kind":"Drained"})");
++        send_line(fd, R"({"apiVersion":"openjoystickdriver/v1alpha7","kind":"Drained"})");
+         return;
+       }
+     }
+@@ -583,7 +589,7 @@ class FakeEndpoint {
+ void test_parse_rumble_command() {
+   // Exact line shape OJD sends (verified against a real endpoint).
+   const auto reply = parse_reply(
+-      R"({"apiVersion":"openjoystickdriver/v1alpha2","durationMilliseconds":250,"intensities":{"highFrequency":65535,"leftHaptic":0,"leftTrigger":0,"lowFrequency":65535,"rightHaptic":0,"rightTrigger":0},"kind":"RumbleCommand","type":"SetRumble"})");
++      R"({"apiVersion":"openjoystickdriver/v1alpha7","durationMilliseconds":250,"intensities":{"highFrequency":65535,"leftHaptic":0,"leftTrigger":0,"lowFrequency":65535,"rightHaptic":0,"rightTrigger":0},"kind":"RumbleCommand","type":"SetRumble"})");
+   check(reply.has_value(), "rumble line parses");
+   if (!reply) return;
+
+@@ -601,7 +607,7 @@ void test_parse_rumble_command() {
+
+ void test_parse_stop_rumble() {
+   const auto reply = parse_reply(
+-      R"({"apiVersion":"openjoystickdriver/v1alpha2","kind":"RumbleCommand","type":"StopRumble"})");
++      R"({"apiVersion":"openjoystickdriver/v1alpha7","kind":"RumbleCommand","type":"StopRumble"})");
+   check(reply.has_value(), "stop rumble parses");
+   if (reply) {
+     const auto command = parse_rumble_command(*reply);
+@@ -634,6 +640,19 @@ void test_rumble_clamps_out_of_range() {
+   }
+ }
+
++void test_legacy_rejected() {
++  FakeEndpoint endpoint;
++  endpoint.legacy = true;
++  check(endpoint.start(), "legacy fixture starts");
++  FeedClient client;
++  FeedConfig config;
++  config.socket_path = endpoint.path();
++  auto result = client.connect(config);
++  endpoint.stop();
++  check(result.error == ConnectError::unsupported_api, "reject v1alpha2");
++  check(endpoint.hello_.empty(), "no Hello sent to old server");
++}
++
+ void test_handshake_success() {
+   FakeEndpoint endpoint;
+   check(endpoint.start(), "fake endpoint starts");
+@@ -776,6 +795,7 @@ int main() {
+   RUN(test_parse_rumble_command);
+   RUN(test_parse_stop_rumble);
+   RUN(test_rumble_clamps_out_of_range);
++  RUN(test_legacy_rejected);
+   RUN(test_handshake_success);
+   RUN(test_handshake_not_granted);
+   RUN(test_handshake_feed_refused);

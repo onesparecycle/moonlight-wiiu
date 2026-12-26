@@ -29,6 +29,12 @@ int wiiu_proc_uses_hbl_return(void) { return mock_hbl; }
 IpPlatformInput ip_platform_input(void) { return snapshot; }
 bool ip_platform_local(IpNetwork *net) { *net=mock_net; return net->local[0]!=0; }
 #include "ip_view.c"
+#include "decoder_lab.h"
+DecoderLab bench;
+const DecoderCase bench_cases[]={{"test",854,480,60,0,0}};
+void bench_start(unsigned depth) { bench.running=true; }
+void bench_stop(void) { bench.running=false; }
+void bench_tick(void) {}
 #include "menu.c"
 #include "quick.c"
 #undef strdup
@@ -150,6 +156,10 @@ int main(int argc,char **argv) {
     menu_pair("0378",c.address); shot("pairing"); assert(visible("0") && visible("3") && visible("7") && visible("8"));
     state=STATE_CONNECTED; s.paired=true;
     press(0); shot("ready"); assert(visible("Play") && visible("Apps"));
+    KEY(DOWN); KEY(ZR); KEY(PLUS); press(0);
+    assert(decoder_page && !live_active());
+    KEY(X); assert(bench.running); KEY(B); assert(!bench.running);
+    KEY(B); KEY(B); KEY(B); assert(page==HOME && !decoder_page);
     locale_flows();
     KEY(PLUS); KEY(Y); assert(page==RECOVERY);
     shot("39-recovery"); KEY(UP); KEY(A); assert(rescue_message && !rescue_confirm);

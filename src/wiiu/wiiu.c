@@ -1,4 +1,5 @@
 #include "wiiu.h"
+#include "decoder_lab.h"
 #include "metrics.h"
 #include "quick.h"
 #include <coreinit/event.h>
@@ -13,6 +14,8 @@
 #include <whb/gfx.h>
 #include <coreinit/fastmutex.h>
 #include <gx2/mem.h>
+#include <gx2/event.h>
+#include <gx2/state.h>
 #include <gx2/draw.h>
 #include <gx2/registers.h>
 
@@ -326,4 +329,33 @@ void wiiu_setup_renderstate(void)
     GX2_BLEND_COMBINE_MODE_ADD
   );
   GX2SetDepthOnlyControl(FALSE, FALSE, GX2_COMPARE_FUNC_ALWAYS);
+}
+
+// Serialized display tests include WHB synchronization. No menu, HUD or audio.
+unsigned bench_tv_height(void)
+{
+  return WHBGfxGetTVColourBuffer()->surface.height;
+}
+
+void bench_draw(void *texture, unsigned phase)
+{
+  yuv_texture_t *tex = texture;
+  WHBGfxBeginRender();
+  WHBGfxBeginRenderTV();
+  WHBGfxClearColor(0,0,0,1);
+  draw_video(tex,false,tex->color_uniforms,false,0);
+  if (phase==1) {
+    // Render to the back buffer and fence it without copying to scanout.
+    GX2Flush();
+    GX2DrawDone();
+    return;
+  }
+  WHBGfxFinishRenderTV();
+  if (phase==3) {
+    WHBGfxBeginRenderDRC();
+    WHBGfxClearColor(0,0,0,1);
+    draw_video(tex,true,tex->color_uniforms,false,0);
+    WHBGfxFinishRenderDRC();
+  }
+  WHBGfxFinishRender();
 }

@@ -1694,6 +1694,7 @@ static uint32_t touch_input(PCONFIGURATION c, PSERVER_DATA server, int x, int y)
 }
 
 #ifdef WARPU_LIVE
+#include "decoder_view.h"
 #include "live_view.h"
 #endif
 
@@ -1704,6 +1705,11 @@ void menu_update(PCONFIGURATION c, GS_CLIENT client, PSERVER_DATA server)
     int x=0, y=0;
     bool tap = menu_touch_take(&x,&y);
 #ifdef WARPU_LIVE
+    if (decoder_page) {
+        if (tap && !bench.running) buttons |= touch_input(c,server,x,y);
+        decoder_update(buttons);
+        return;
+    }
     // A real button or touch always wins. It also takes back draft ownership.
     if (buttons || tap) {
         // The GamePad can always take back control. A QA draft must never

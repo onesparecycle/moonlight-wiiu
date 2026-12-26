@@ -9,6 +9,18 @@ from pathlib import Path
 import socket
 import time
 
+# Decoder CSV analysis has no optical or third-party dependencies.
+if __name__=='__main__':
+    import sys
+    if sys.argv[1:2]==['decoder']:
+        from decoder_report import save as save_decoder
+        cli=argparse.ArgumentParser(prog='autolab decoder')
+        cli.add_argument('csv',type=Path)
+        cli.add_argument('--out',default='WarpU-Decoder')
+        opts=cli.parse_args(sys.argv[2:])
+        print(save_decoder(opts.csv,opts.out))
+        raise SystemExit(0)
+
 from optics import Lamp, Pacing, spatial, summarize_spatial, MTF
 import av
 import cv2 as cv
@@ -449,6 +461,7 @@ def save(report,prefix):
 if __name__=='__main__':
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest='cmd',required=True)
+    sub.add_parser('decoder',help='Analyze local decoder CSV')
     sub.add_parser('run').add_argument('ip',type=private_ip)
     p = sub.add_parser('analyze')
     p.add_argument('movie',type=Path)

@@ -15,23 +15,17 @@ def prepare(root,apply=False):
     head=subprocess.check_output(['git','-C',root,'rev-parse','HEAD'],text=True).strip()
     if head!=FORK:
         raise ValueError('Expected sunshine-macos-gamepads revision '+FORK)
-    files={}
-    for name in ('include/nexus/ojd/protocol.hpp','include/nexus/ojd/reply.hpp','tests/ojd_client_test.cpp'):
+    patch=Path(__file__).with_name('ojd-0.9.3.patch').resolve()
+    for name in ('include/nexus/ojd/protocol.hpp','include/nexus/ojd/reply.hpp',
+                 'tests/ojd_client_test.cpp','src/reply.cpp','src/feed_client.cpp'):
         relative='third-party/nexus-ojd/'+name
         p=root/relative
         if p.resolve()!=p or subprocess.check_output(['git','-C',root,'show','HEAD:'+relative])!=p.read_bytes():
             raise ValueError('Use an unmodified source tree')
-        src=p.read_text()
-        if name.endswith('reply.hpp'):
-            changed=src.replace('#include <optional>','#include <cstdint>\n#include <optional>',1)
-        else:
-            changed=src.replace(OLD,NEW)
-        if src==changed:
-            raise ValueError('Unexpected source layout')
-        files[p]=changed
+    cmd=['git','-C',root,'apply']
+    subprocess.run(cmd+['--check',patch],check=True)
     if apply:
-        for p,value in files.items():
-            p.write_text(value)
+        subprocess.run(cmd+[patch],check=True)
     print('Applied' if apply else 'Ready to apply',OLD,'->',NEW,'for OJD 0.9.3. Rebuild and test on macOS.')
 
 

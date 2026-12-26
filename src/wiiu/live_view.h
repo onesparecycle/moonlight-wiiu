@@ -24,6 +24,7 @@ static uint32_t live_now(void)
 
 void menu_live_shutdown(void)
 {
+    if (decoder_page) { bench_stop(); decoder_page=false; }
     quick_lab("normal");
     live_worker_stop();
     live_telemetry=false;
@@ -54,6 +55,8 @@ static void live_input(PCONFIGURATION c,PSERVER_DATA s,uint32_t buttons)
     else if (buttons&VPAD_BUTTON_B) page=ABOUT;
     else if (live_active()) {
         if (buttons&VPAD_BUTTON_Y) menu_live_shutdown();
+    } else if ((buttons&VPAD_BUTTON_PLUS) && !live_confirm) {
+        decoder_page=true;
     } else if ((buttons&VPAD_BUTTON_Y) && !live_confirm) {
         live_telemetry=!live_telemetry;
     } else if (buttons&(VPAD_BUTTON_RIGHT|VPAD_BUTTON_LEFT|VPAD_BUTTON_R)) {
@@ -137,7 +140,7 @@ static void live_draw(PCONFIGURATION c,PSERVER_DATA s)
             (ru ? "На компьютере откройте tools/warpu_live.py. Код появится только на GamePad." :
                   "Run tools/warpu_live.py on your computer. The code appears only on the GamePad."));
         const struct key_hint keys[]={{"B","Back"},{"R",ru ? "Режим" : "Mode"},
-            {"Y",ru ? "Телеметрия" : "Telemetry"},{"X",ru ? "Включить" : "Enable"}};
+            {"+",ru ? "Декодер" : "Decoder"},{"Y",ru ? "Телеметрия" : "Telemetry"},{"X",ru ? "Включить" : "Enable"}};
         footer(keys,COUNT(keys));
     }
 }

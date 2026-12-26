@@ -1,6 +1,7 @@
 #include "wiiu.h"
 
 #include "metrics.h"
+#include "decoder_lab.h"
 
 #include <wut.h>
 #include <h264/decode.h>
@@ -22,6 +23,8 @@
 
 #define DECODER_BUFFER_SIZE (512 * 1024)
 
+static unsigned *bench_timer;
+static void **bench_output;
 static yuv_texture_t textures[NUM_BUFFERS];
 
 static void* decoder;
@@ -345,7 +348,9 @@ static int wiiu_decoder_submit_decode_unit(PDECODE_UNIT du) {
     goto failed;
   }
   memset(&picture, 0, sizeof picture);
+  uint64_t before = bench_timer ? metrics_us() : 0;
   res = H264DECExecute(decoder, tex->yTex.surface.image);
+  if (bench_timer) *bench_timer = metrics_us() - before;
   // Some successful executions return a low-byte status. Treat known
   // malformed parameter sets and slice headers as recoverable decoder errors.
   if ((res & ~0xff) != 0 || res == H264_ERROR_INVALID_PPS ||
@@ -372,7 +377,8 @@ static int wiiu_decoder_submit_decode_unit(PDECODE_UNIT du) {
   delayed = delayed ? tex : NULL;
   snapshot_color(completed);
   metrics_decode(du, start_ms, start_us, 0);
-  wiiu_queue_frame(completed);
+  if (bench_output) *bench_output = completed;
+  else wiiu_queue_frame(completed);
   return DR_OK;
 
 bad_length:
@@ -389,3 +395,18 @@ DECODER_RENDERER_CALLBACKS decoder_callbacks_wiiu = {
   .submitDecodeUnit = wiiu_decoder_submit_decode_unit,
   .capabilities = 0,
 };
+
+// Only called by the local lab with no streaming session or worker active.
+// Return the confirmed image to the caller, bypassing the presentation queue.
+int bench_submit(char *data, int length, int number, unsigned *execute_us, void **out)
+{
+  LENTRY entry = {.length=length,.data=data};
+  DECODE_UNIT du = {.bufferList=&entry,.fullLength=length,.frameNumber=number};
+  *out = NULL;
+  bench_timer = execute_us;
+  bench_output = out;
+  int rc = wiiu_decoder_submit_decode_unit(&du);
+  bench_timer = NULL;
+  bench_output = NULL;
+  return rc;
+}

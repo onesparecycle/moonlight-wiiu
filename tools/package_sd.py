@@ -98,6 +98,9 @@ def main():
     check_rpx(rpx.read_bytes())
     for mode, stage, binary in [('Aroma', 'dist', wuhb), ('HBL', 'dist-hbl', rpx)]:
         sd = payload(ROOT / stage, mode)
+        for key in list(source):
+            if re.fullmatch(r'Desktop/samples/decoder/[0-9]+p[0-9]+-c[01]s[124]r[13]\.wdb', key):
+                sd[APP+'decoder/'+Path(key).name] = source[key]
         check(sd[APP + STEM + binary.suffix] == binary.read_bytes(), 'wrong executable')
         check(sd[APP + 'warpu.conf.example'] == source['Desktop/warpu.conf'], 'wrong config')
         if mode == 'HBL':
@@ -106,7 +109,8 @@ def main():
             check_card(sd[APP+'meta.xml'], sd[APP+'icon.png'])
         output = ROOT / ('WarpU-' + VERSION + '-' + mode + '.zip')
         intro = source['Desktop/docs/sd-' + mode.lower() + '.txt']
-        write_zip(output, {**source, **sd, 'START-HERE.txt': intro})
+        desktop = {k:v for k,v in source.items() if not k.startswith('Desktop/samples/decoder/')}
+        write_zip(output, {**desktop, **sd, 'START-HERE.txt': intro})
         print(digest(output.read_bytes()), output.name)
 
 

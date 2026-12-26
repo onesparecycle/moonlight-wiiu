@@ -1,4 +1,5 @@
-WarpU RC3.9.6  /  Homebrew Launcher  /  RPX test
+WarpU RC3.9.7  /  Homebrew Launcher  /  RPX test
+Auto Lab  /  Down > ZR > Plus > X  /  copy decoder/ with the executable
 
 Desktop/WarpU-Studio.cmd  (Windows)  /  Desktop/WarpU-Studio.command  (macOS)
 RU / EN  Desktop/docs/autolab.md  ·  Desktop/tools/autolab.py
