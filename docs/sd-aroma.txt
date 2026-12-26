@@ -1,5 +1,6 @@
-WarpU RC3.9.5  /  Aroma  /  WUHB test
+WarpU RC3.9.6  /  Aroma  /  WUHB test
 
+Desktop/WarpU-Studio.cmd  (Windows)  /  Desktop/WarpU-Studio.command  (macOS)
 RU / EN  Desktop/docs/autolab.md  ·  Desktop/tools/autolab.py
 RU / EN  Desktop/docs/physical-lab.md  ·  Desktop/server/lab.html
 RU  Сравнение цвета на Wii U — Desktop/docs/color-ru.md
