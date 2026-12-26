@@ -67,14 +67,25 @@ def display(image,seconds):
             break
 
 
-def run(driver,mode,camera):
-    cam=None
+def consensus(primary,secondary):
+    primary=dict(primary)
+    primary['second_camera']=secondary
+    if not secondary['confirmed'] or secondary['selected']!=primary['selected']:
+        primary.update(selected='base',confirmed=False)
+        primary.pop('settings',None)
+    return primary
+
+
+def run(driver,mode,camera,secondary=None):
+    from lab_camera import open_camera
+    cameras=[]
     try:
         if mode=='optimize':
-            cam=cv.VideoCapture(camera)
-            if not cam.isOpened():
-                raise Failure('Live camera unavailable. Check camera index and permissions.')
-            cam.set(cv.CAP_PROP_BUFFERSIZE,1)
+            cameras.append(open_camera(camera))
+            if secondary is not None:
+                if secondary==camera:
+                    raise Failure('Select different cameras')
+                cameras.append(open_camera(secondary))
         if driver.ready()['ms']>460000:
             raise Failure('Open a fresh session.')
         cv.namedWindow('WarpU',cv.WINDOW_NORMAL)
@@ -112,30 +123,47 @@ def run(driver,mode,camera):
                 display(pattern,3)
             result=dict(filters=MTF)
         else:
+            recordings=[]
             def measure(name):
                 change(name)
                 t0=time.monotonic()
-                samples=[]
+                groups=[[] for _ in cameras]
                 while time.monotonic()-t0<6:
-                    ok,image=cam.read()
-                    if cv.waitKey(1)==27:
-                        raise KeyboardInterrupt
-                    if not ok or time.monotonic()-t0<.6:
-                        continue
-                    matches=[H for _,H,tag in locate(image) if tag==name]
-                    if len(matches)==1:
-                        samples.append(colors(rectify(image,matches[0])))
-                    if len(samples)==10:
+                    for cam,samples in zip(cameras,groups):
+                        ok,image=cam.read()
+                        if cv.waitKey(1)==27:
+                            raise KeyboardInterrupt
+                        if not ok or time.monotonic()-t0<.6 or len(samples)>=10:
+                            continue
+                        matches=[H for _,H,tag in locate(image) if tag==name]
+                        if len(matches)==1:
+                            samples.append(colors(rectify(image,matches[0])))
+                    if all(len(g)==10 for g in groups):
                         break
-                return samples
+                recordings.append((name,groups))
+                return groups[0]
             result=optimize(measure)
+            if secondary is not None:
+                # Replay the same paired exposures. If the second camera would
+                # choose another finalist there is no independent confirmation.
+                other=iter(recordings)
+                def replay(name):
+                    actual,groups=next(other)
+                    if actual!=name:
+                        raise Failure('Camera candidates disagree')
+                    return groups[1]
+                try:
+                    second=optimize(replay)
+                except Failure as e:
+                    second=dict(confirmed=False,selected='base',reason=str(e))
+                result=consensus(result,second)
             change(result['selected'])
             display(chart,2)
         change('normal')
         driver.stop()
         return result
     finally:
-        if cam is not None:
+        for cam in cameras:
             cam.release()
         cv.destroyAllWindows()
         driver.cleanup()

@@ -325,8 +325,9 @@ def run_trial(driver,show):
         driver.cleanup()
 
 
-def present(ip):
-    key = read_key(None)
+def present(ip,key=None):
+    if key is None:
+        key = read_key(None)
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
         sock.connect((ip,PORT))
         driver = Driver(Client(sock,key),lambda r:None)

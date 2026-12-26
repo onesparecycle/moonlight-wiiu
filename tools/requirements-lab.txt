@@ -2,3 +2,5 @@ numpy>=2,<2.3
 opencv-python==4.12.0.88
 av>=14,<20
 pygame-ce==2.5.9
+PySide6-Essentials==6.10.3
+cv2-enumerate-cameras==1.4.0
