@@ -463,7 +463,8 @@ static void summarize(Logs *log, Window *w, uint64_t now, uint64_t span, bool do
   session.live=(LiveWindow){
     .window=session.live.window+1,.fps=fps,.decode_us=dec,.p95_us=dec95,.draw_us=draw,
     .queue_us=(uint64_t)w->queue*1000/frames,.audio_ms=w->audio_peak,
-    .drops=w->dropped,.errors=w->errors,.loss=lost
+    .drops=w->dropped,.errors=w->errors,.loss=lost,
+    .submitted=w->submitted,.decoded=w->decode.n,.assembly_us=(uint64_t)w->assembly*1000/frames,.span_ms=span/1000
   };
   OSFastMutex_Unlock(&session.lock);
   if (!session.overlay) return;

@@ -22,6 +22,12 @@ int metrics_trial_progress(void) {return TRIAL_TOTAL;}
 #include <vpad/input.h>
 #include <errors.h>
 #include <assert.h>
+#include "wiiu/decoder_lab.h"
+DecoderLab bench;
+const DecoderCase bench_cases[]={{"test",854,480,60,0,0}};
+void bench_start(unsigned depth) { (void)depth; assert(0); }
+void bench_stop(void) { bench.running=false; }
+void bench_tick(void) { assert(0); }
 #include <stdlib.h>
 #include <string.h>
 

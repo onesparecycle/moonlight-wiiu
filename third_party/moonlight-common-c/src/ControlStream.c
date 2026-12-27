@@ -1306,7 +1306,14 @@ static void controlReceiveThreadFunc(void* context) {
     }
 }
 
+#ifdef __WIIU__
+#include "../../../src/wiiu/home_feedback.h"
+#endif
+
 static void lossStatsThreadFunc(void* context) {
+#ifdef __WIIU__
+    uint32_t lastHomeWindow = 0;
+#endif
     BYTE_BUFFER byteBuffer;
 
     if (usePeriodicPing) {
@@ -1340,6 +1347,16 @@ static void lossStatsThreadFunc(void* context) {
 
                     free(queuedFrameStatus);
                 }
+#ifdef __WIIU__
+                if (encryptedControlStream && StreamConfig.homeTrialID) {
+                    unsigned char report[56];
+                    if (home_feedback_pack(metrics_window(), StreamConfig.homeTrialID, &lastHomeWindow, report)) {
+                        // Best effort only. The regular ping below flushes the channel.
+                        (void)sendMessageEnet(0x55a1, sizeof(report), report,
+                                              CTRL_CHANNEL_GENERIC, ENET_PACKET_FLAG_UNSEQUENCED, true);
+                    }
+                }
+#endif
             }
 
             // Send the message (and don't expect a response)

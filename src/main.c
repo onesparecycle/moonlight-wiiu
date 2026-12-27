@@ -144,6 +144,8 @@ static int stream(GS_CLIENT client, PSERVER_DATA server, PCONFIGURATION config,
   int gamepads = (config->viewonly || relay) ? 0 : wiiu_input_num_controllers();
   int mask = (1 << gamepads) - 1;
   config->stream.supportedVideoFormats = VIDEO_FORMAT_H264;
+  server->requestHomeFeedback = config->home_feedback && (config->logs || config->overlay);
+  config->stream.homeTrialID = 0;
   server->requestHomeTV = home_tv_request(server->homeModeV1, config->home_check_tv, config->gamepad_only,
                                            config->stream.width, config->stream.height, config->stream.fps);
   metrics_event("home_mode_v1", server->homeModeV1);
@@ -154,6 +156,7 @@ static int stream(GS_CLIENT client, PSERVER_DATA server, PCONFIGURATION config,
     return ret;
   }
 
+  if (config->stream.homeTrialID) metrics_event("home_trial_id", config->stream.homeTrialID);
   metrics_event("home_tv_driver_test", server->homeTVTest);
   connection_reset_termination();
   struct startup op = {server, config};

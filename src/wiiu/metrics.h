@@ -14,9 +14,10 @@ void metrics_end_playback(void);
 void metrics_stop(void);
 void metrics_draw(bool drc);
 
-// Stable, numeric window copied on the main thread. No callback does network I/O.
+// Mutex-protected snapshot for main and control threads. No callback does network I/O.
 typedef struct {
   uint32_t window,fps,decode_us,p95_us,draw_us,queue_us,audio_ms,drops,errors,loss;
+  uint32_t submitted,decoded,assembly_us,span_ms;
 } LiveWindow;
 LiveWindow metrics_window(void);
 

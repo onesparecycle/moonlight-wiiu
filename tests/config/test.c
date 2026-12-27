@@ -1,4 +1,5 @@
 #include "config.h"
+#include "wiiu/home_feedback.h"
 #include "../../libgamestream/home_mode.h"
 #include <assert.h>
 #include <stdio.h>
@@ -34,6 +35,18 @@ static void display_colors(void) {
   assert(!home_tv_request(true,true,false,1920,1080,30));
   assert(home_tv_result("supported")==1 && home_tv_result("unsupported")==0);
   assert(home_tv_result(NULL)==-1 && home_tv_result("unknown")==-1);
+  assert(!c.home_feedback && home_trial_id("2147483647")==2147483647);
+  assert(!home_trial_id("2147483648") && !home_trial_id("1x") && !home_trial_id("0") && !home_trial_id(NULL));
+  uint32_t last=0;
+  unsigned char report[56];
+  LiveWindow w={.window=4,.fps=59,.span_ms=1000};
+  assert(!home_feedback_pack(w,42,&last,report));
+  w.submitted=60;
+  assert(!home_feedback_pack(w,0,&last,report));
+  assert(home_feedback_pack(w,0x12345678,&last,report));
+  assert(report[0]==1 && report[4]==0x78 && report[7]==0x12 && report[8]==4 && report[12]==59 && report[52]==232 && report[53]==3);
+  assert(!home_feedback_pack(w,42,&last,report));
+  c.home_feedback=1;
   c.home_check_tv=1;
   c.chroma_filter=1;
   c.video_levels=1;
@@ -41,7 +54,7 @@ static void display_colors(void) {
   assert(config_save_ui(&c));
   clear(&c);
   config_parse(0,NULL,&c);
-  assert(!c.warnings && c.home_check_tv && c.chroma_filter==1 && c.video_levels==1 && c.video_matrix==2 && c.stream.colorRange==COLOR_RANGE_FULL);
+  assert(!c.warnings && c.home_check_tv && c.home_feedback && c.chroma_filter==1 && c.video_levels==1 && c.video_matrix==2 && c.stream.colorRange==COLOR_RANGE_FULL);
   assert(config_set_protocol(&c,HOST_STEAM));
   c.video_levels=3;
   c.video_matrix=0;

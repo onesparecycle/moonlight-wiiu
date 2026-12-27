@@ -11,7 +11,7 @@ enum LabID {
     F_TOUCH,F_SLOP,F_SWAP,F_HUD,F_LOG,
     F_NET,F_PACKET,F_BUFFER,F_RATE,F_COLOR,
     F_AUTO,F_QUIT,F_BROWSE,F_SIZE,F_PROTOCOL,
-    F_LEVELS,F_MATRIX,F_CHROMA,F_HOME_TV,F_COUNT
+    F_LEVELS,F_MATRIX,F_CHROMA,F_HOME_TV,F_FEEDBACK,F_COUNT
 };
 enum { LAB_ROWS=5, LAB_PAGES=(F_COUNT+LAB_ROWS-1)/LAB_ROWS };
 static int lab,draft_disabled,draft_slop,draft_channels,draft_quit,draft_protocol;
@@ -75,7 +75,8 @@ static const LabField lab_fields[F_COUNT]={
     FIELD("Display levels","video_levels","Match the video range on Wii U. Try this if blacks look gray or lose detail.",draft.video_levels,levels,"",level_names),
     FIELD("Color matrix","video_matrix","Choose how Wii U converts video colors. Try this if hues look wrong.",draft.video_matrix,tri,"",matrix_names),
     FIELD("Smooth chroma","chroma_filter","Experimental. Smooth color only. Hold L or R on Resume to compare.",draft.chroma_filter,tri,"",filter_names),
-    FLAG("Check PC TV mode","home_check_tv","WarpU Home tests 720p60 or 1080p60 on the PC. No mode change.",draft.home_check_tv)
+    FLAG("Check PC TV mode","home_check_tv","WarpU Home tests 720p60 or 1080p60 on the PC. No mode change.",draft.home_check_tv),
+    FLAG("Home feedback","home_feedback","Share performance counters with the paired PC once a second.",draft.home_feedback)
 };
 #undef FIELD
 #undef FLAG
@@ -95,6 +96,9 @@ static LabNote lab_note(int id)
 #define EXPLAIN(s) return (LabNote){.why=s}
 #define FIX(s,f,v,x) return (LabNote){s,f,&(v),x,false}
 #define STOP(s,f,v,x) return (LabNote){s,f,&(v),x,true}
+    if (id==F_FEEDBACK && steam) EXPLAIN("Requires WarpU Home. Steam ignores this setting.");
+    if (id==F_FEEDBACK && !draft.logs && !draft.overlay)
+        FIX("Enable logging or overlay to collect metrics.","Enable compact overlay",draft.overlay,1);
     if (id==F_HOME_TV && steam) EXPLAIN("Requires WarpU Home. Steam ignores this setting.");
     if (id==F_HOME_TV && draft.gamepad_only) EXPLAIN("GamePad only is on. The PC display test is skipped.");
     if ((id==F_LEVELS || id==F_MATRIX) && draft.video_levels==VIDEO_LEVELS_LEGACY)

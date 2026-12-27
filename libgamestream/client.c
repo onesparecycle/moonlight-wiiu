@@ -75,6 +75,7 @@ static int load_server_status(GS_CLIENT hnd, PSERVER_DATA server) {
     int i;
 
     server->homeModeV1 = false;
+    server->homeFeedbackV1 = false;
     i = 0;
     do {
         char *pairedText = NULL;
@@ -178,6 +179,11 @@ static int load_server_status(GS_CLIENT hnd, PSERVER_DATA server) {
         char *version = NULL;
         if (i == 0 && server->paired && xml_search(data->memory, data->size, "WarpUHomeMode", &version) == GS_OK) {
             server->homeModeV1 = home_capable(true, server->paired, server->isGfe, version);
+            free(version);
+        }
+        version = NULL;
+        if (i == 0 && server->paired && xml_search(data->memory, data->size, "WarpUFeedback", &version) == GS_OK) {
+            server->homeFeedbackV1 = home_capable(true, server->paired, server->isGfe, version);
             free(version);
         }
 
@@ -722,6 +728,9 @@ int gs_start_app(GS_CLIENT hnd, PSERVER_DATA server, STREAM_CONFIGURATION *confi
     append_param(url, sizeof(url), "mode", "%dx%dx%d", config->width, config->height, fps);
     append_param(url, sizeof(url), "additionalStates", "1");
     append_param(url, sizeof(url), "sops", "%d", sops);
+    config->homeTrialID = 0;
+    bool requestFeedback = server->homeFeedbackV1 && server->requestHomeFeedback && server->paired && !is_gfe;
+    if (requestFeedback) append_param(url, sizeof(url), "warpuFeedback", "%d", 1);
     server->homeTVTest = -1;
     bool requestTV = server->homeModeV1 && server->requestHomeTV && server->paired && !is_gfe && !sops;
     if (requestTV) append_param(url, sizeof(url), "warpuOutput", "%s", "tv-test-v1");
@@ -759,6 +768,13 @@ int gs_start_app(GS_CLIENT hnd, PSERVER_DATA server, STREAM_CONFIGURATION *confi
         goto cleanup;
     }
 
+    if (requestFeedback) {
+        char *trial = NULL;
+        if (xml_search(data->memory, data->size, "WarpUTrialID", &trial) == GS_OK) {
+            config->homeTrialID = home_trial_id(trial);
+            free(trial);
+        }
+    }
     if (requestTV) {
         char *ack = NULL;
         if (xml_search(data->memory, data->size, "WarpUHomeTV", &ack) == GS_OK) {

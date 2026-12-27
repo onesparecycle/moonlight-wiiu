@@ -36,11 +36,11 @@ static void lab_flows(void)
     shot("color");
     ui_prefs.ru=true; KEY(DOWN); KEY(UP); shot("color-auto-ru"); ui_prefs.ru=false;
     tap(160,280); assert(lab==F_MATRIX && visible("video_matrix"));
-    tap(160,544); assert(lab==F_MATRIX);
+    tap(160,544); assert(lab==F_FEEDBACK); tap(160,280);
     KEY(R); assert(lab==F_AGE);
-    KEY(UP);KEY(UP);assert(lab==F_HOME_TV);shot("home-tv-check");KEY(UP);assert(lab==F_CHROMA);KEY(UP); assert(lab==F_MATRIX);
+    KEY(UP);KEY(UP);assert(lab==F_FEEDBACK);shot("home-feedback");KEY(UP);assert(lab==F_HOME_TV);shot("home-tv-check");KEY(UP);assert(lab==F_CHROMA);KEY(UP); assert(lab==F_MATRIX);
     KEY(UP);KEY(UP); assert(lab==F_PROTOCOL);
-    KEY(R); assert(lab==F_HOME_TV);KEY(UP);KEY(UP);
+    KEY(R); assert(lab==F_FEEDBACK);KEY(UP);KEY(UP);KEY(UP);
     ui_prefs.ru=true;
     draft_protocol=HOST_STEAM;
     KEY(UP); assert(visible("Авто") && strstr(tr(lab_note(lab).why),"Steam"));

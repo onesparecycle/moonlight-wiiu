@@ -40,6 +40,7 @@ typedef struct _SERVER_DATA {
     bool isGfe;
     bool homeModeV1, requestHomeTV;
     int homeTVTest;
+    bool homeFeedbackV1, requestHomeFeedback;
     int currentGame;
     int serverMajorVersion;
     const char *gsVersion;

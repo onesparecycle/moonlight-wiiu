@@ -18,3 +18,14 @@ static inline int home_tv_result(const char *ack) {
     if (ack && strcmp(ack, "unsupported") == 0) return 0;
     return -1;
 }
+
+// Non-secret per-launch correlation label, unrelated to pairing or input keys.
+static inline int home_trial_id(const char *text) {
+    if (!text || *text<'1' || *text>'9') return 0;
+    int result=0;
+    for (;*text;++text) {
+        if (*text<'0' || *text>'9' || result>(2147483647-(*text-'0'))/10) return 0;
+        result=result*10+(*text-'0');
+    }
+    return result;
+}
