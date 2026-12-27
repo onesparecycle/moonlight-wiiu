@@ -67,6 +67,13 @@ static void first_run(void) {
 
 static void settings(void) {
     CONFIGURATION initial=c;
+    KEY(PLUS); KEY(ZR);
+    assert(draft.stream.width==1280 && draft.stream.height==720 && draft.stream.fps==60 && draft.stream.bitrate==7000 && !draft.gamepad_only);
+    shot("home-tv");
+    KEY(ZL);
+    assert(draft.stream.width==854 && draft.stream.height==480 && draft.stream.fps==60 && draft.stream.bitrate==3500 && draft.gamepad_only);
+    shot("home-gamepad");
+    KEY(B); assert(!memcmp(&c,&initial,sizeof c));
     KEY(PLUS); KEY(X); assert(page==LAB); KEY(X); assert(page==OPTIONS && row==0);
     KEY(L); assert(row==12);
     KEY(R); KEY(UP); assert(row==17); KEY(DOWN);

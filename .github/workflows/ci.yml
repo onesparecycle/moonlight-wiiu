@@ -7,6 +7,21 @@ on:
 permissions:
   contents: read
 jobs:
+  menu:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libfreetype-dev libexpat1-dev fonts-dejavu-core imagemagick
+          bash tests/menu/run.sh previews
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WarpU-menu
+          path: previews/home-*.png
+          if-no-files-found: error
   packages:
     runs-on: ubuntu-latest
     steps:

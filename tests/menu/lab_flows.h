@@ -38,9 +38,9 @@ static void lab_flows(void)
     tap(160,280); assert(lab==F_MATRIX && visible("video_matrix"));
     tap(160,544); assert(lab==F_MATRIX);
     KEY(R); assert(lab==F_AGE);
-    KEY(UP);KEY(UP);assert(lab==F_CHROMA);KEY(UP); assert(lab==F_MATRIX);
+    KEY(UP);KEY(UP);assert(lab==F_HOME_TV);shot("home-tv-check");KEY(UP);assert(lab==F_CHROMA);KEY(UP); assert(lab==F_MATRIX);
     KEY(UP);KEY(UP); assert(lab==F_PROTOCOL);
-    KEY(R); assert(lab==F_CHROMA);KEY(UP);
+    KEY(R); assert(lab==F_HOME_TV);KEY(UP);KEY(UP);
     ui_prefs.ru=true;
     draft_protocol=HOST_STEAM;
     KEY(UP); assert(visible("Авто") && strstr(tr(lab_note(lab).why),"Steam"));

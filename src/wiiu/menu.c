@@ -751,7 +751,7 @@ struct option {
 static const int widths[] = {640,848,854,1280,1920};
 static const int heights[] = {360,480,480,720,1080};
 static const int rates[] = {30,60};
-static const int bitrate[] = {1000,1500,2000,2500,3000,3500,4000,4500,5000,6000,8000,10000,12000,15000,20000};
+static const int bitrate[] = {1000,1500,2000,2500,3000,3500,4000,4500,5000,6000,7000,8000,10000,12000,15000,20000};
 static const int packets[] = {1024,1200,1280,1392};
 static const int tri[] = {0,1,2};
 static const int binary[] = {0,1};
@@ -769,7 +769,7 @@ static const int queues[] = {0,20,30,40,60,80,100,150,200,300,500};
     { name, hint, &draft.target, values, COUNT(values), unit, labels }
 
 static struct option options[] = {
-    OPT("Resolution", "854 x 480 matches the GamePad display.", stream.width, widths, "", NULL),
+    OPT("Resolution", "ZL: GamePad 480p60 at 3.5 Mbps. ZR: TV 720p60 at 7 Mbps.", stream.width, widths, "", NULL),
     OPT("Frame rate", "Use 60 for motion or try 30 to reduce decoder load.", stream.fps, rates, "fps", NULL),
     OPT("Video bitrate", "Start near 3500 kbps at 480p60. Raise one step at a time.", stream.bitrate, bitrate, "kbps", NULL),
     OPT("Packet size", "1392 suits wired LAN. Try 1024 on a low MTU link.", stream.packetSize, packets, "bytes", NULL),
@@ -786,8 +786,7 @@ static struct option options[] = {
     {"Touch input", "Touchpad moves the cursor. Pointer clicks under the stylus. Touchscreen sends touch events.", &draft_touch, tri, 3, "", touch},
     OPT("Video range", "Ask Sunshine for full or limited levels. X opens display color settings on Wii U.", stream.colorRange, binary, "", ranges),
     {"Play audio on host", "Ask the host to keep playing audio while streaming.", &draft_audio, binary, 2, "", onoff},
-    {"Auto-start", "Start streaming on launch if the selected host is paired.", &draft_auto, binary, 2, "", onoff},
-    OPT("Check PC TV mode", "WarpU Home logs a PC display test for 720p60 or 1080p60. No mode change.", home_check_tv, binary, "", onoff)
+    {"Auto-start", "Start streaming on launch if the selected host is paired.", &draft_auto, binary, 2, "", onoff}
 };
 
 #include "lab_view.h"
@@ -811,6 +810,7 @@ static void draw_options(void)
         "Share one GamePad by DSU on a trusted LAN. Direct input is off.",
         "Experimental motion over DSU. Use only on a trusted LAN. Direct input is off."
     };
+    _Static_assert(COUNT(options)==6*COUNT(pages),"Basic settings need six rows per page");
     header(pages[row / 6]);
     menu_action(ui_rect(62,17,260,54),UI_NORMAL,23,"X","Feature lab");
     menu_action(ui_rect(946,17,272,54),UI_NORMAL,23,"Y","Recovery");
@@ -845,7 +845,15 @@ static void draw_options(void)
 
 static void options_input(PCONFIGURATION c, uint32_t buttons)
 {
-    if (buttons & VPAD_BUTTON_X) {
+    if (!row && (buttons==VPAD_BUTTON_ZL || buttons==VPAD_BUTTON_ZR)) {
+        bool tv=buttons==VPAD_BUTTON_ZR;
+        draft.stream.width=tv ? 1280 : 854;
+        draft.stream.height=tv ? 720 : 480;
+        draft.stream.fps=60;
+        draft.stream.bitrate=tv ? 7000 : 3500;
+        draft.gamepad_only=!tv;
+    }
+    else if (buttons & VPAD_BUTTON_X) {
         if (options[row].value==&draft.stream.colorRange) lab=F_LEVELS;
         page=LAB;
     }
