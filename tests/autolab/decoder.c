@@ -30,19 +30,19 @@ int bench_submit(char *data,int len,int n,unsigned *exec,void **out) {
 #include "decoder_lab.c"
 int main(void) {
     bench_start(1);
-    assert(bench.running && bench.count==28);
+    assert(bench.running && bench.count==52);
     while(bench.running) bench_tick();
-    assert(!bench.error && bench.completed==28 && !bench.failed);
-    assert(frames==28*240 && released==frames && !opened_count);
-    for(int i=1;i<=3;i++) assert(drawn[i]==1200);
+    assert(!bench.error && bench.completed==52 && !bench.failed);
+    assert(frames==52*240 && released==frames && !opened_count);
+    for(int i=1;i<=3;i++) assert(drawn[i]==2640);
     bench_start(0);
-    assert(bench.count==20);
+    assert(bench.count==44);
     bench_tick(); bench_tick(); bench_stop();
     assert(!opened_count && !bench.running);
     error_at=11;
     bench_start(0);
     while(bench.running) bench_tick();
-    assert(bench.failed==20 && !opened_count);
+    assert(bench.failed==44 && !opened_count);
     error_at=0;
     // A pre-existing report must survive a gap in the sequence.
     FILE *old=fopen("decoder-005.csv","w");

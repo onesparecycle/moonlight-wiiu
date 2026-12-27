@@ -7,7 +7,7 @@ static bool decoder_page,bench_cancelled;
 static void decoder_draw(void)
 {
     bool ru=ui_prefs.ru;
-    header("Auto Lab  /  Decoder");
+    header("Auto Lab  /  Decoder 52");
     ui_face(ui_rect(62,115,1156,465),26,UI_NORMAL);
     centered(85,184,32,1110,TAG,bench.running ? "H.264   /   RAM" :
         bench.error ? bench.error : bench_cancelled ? (ru ? "Остановлено" : "Stopped") :
@@ -39,14 +39,14 @@ static void decoder_draw(void)
                   "Open the SD report in WarpU Studio from wiiu/apps/warpu."));
     } else {
         paragraph(115,265,26,1050,INK,ru ?
-            "Без ПК и камеры. Сначала декодер, затем GX2, ТВ и ТВ с GamePad. От 480p60 до 1080p60." :
-            "No PC or camera. Decoder, GX2, TV, then TV with GamePad. From 480p60 to 1080p60.");
+            "Без ПК и камеры. Сначала декодер, затем GX2, ТВ и ТВ с GamePad. От 360p30 до 1080p60." :
+            "No PC or camera. Decoder, GX2, TV, then TV with GamePad. From 360p30 to 1080p60.");
         paragraph(115,420,24,1050,MUTED,ru ?
             "X добавит CAVLC, срезы и опорные кадры. Y запустит три расширенных прогона. Нужна SD с папкой decoder." :
             "X adds CAVLC, slices and references. Y runs three extended passes. Requires decoder folder on SD.");
     }
-    const struct key_hint keys[]={{"B",bench.running ? "Stop" : "Back"},{"A",ru ? "Базовый" : "Standard"},
-                                  {"X",ru ? "Расширенный" : "Extended"},{"Y","3x"}};
+    const struct key_hint keys[]={{"B",bench.running ? "Stop" : "Back"},{"A",ru ? "Базовый 44" : "Standard 44"},
+                                  {"X",ru ? "Полный 52" : "Full 52"},{"Y","3x"}};
     footer(keys,bench.running ? 1 : COUNT(keys));
 }
 

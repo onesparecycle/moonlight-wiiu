@@ -12,8 +12,9 @@ with tempfile.TemporaryDirectory() as d:
                     '-o',p/'bench'],check=True)
     subprocess.run([p/'bench'],cwd=p,check=True,timeout=30)
     a=decoder_report.analyze(p/'decoder-001.csv')
-    assert a['baseline_complete'] and len(a['cases'])==28
+    assert a['baseline_complete'] and len(a['cases'])==52
     assert a['cases'][0]['wall_fps']==100 and a['cases'][0]['execute_us']['p95']==9000
+    assert a['cases'][0]['clip']=='360p30-c1s1r1'
     assert a['cases'][-1]['over_budget']==180
     assert (p/'decoder-005.csv').read_bytes()==b'keep'
     assert decoder_report.compare([p/f'decoder-{i:03}.csv' for i in (4,6,7)])['complete']

@@ -31,9 +31,9 @@ bool ip_platform_local(IpNetwork *net) { *net=mock_net; return net->local[0]!=0;
 #include "ip_view.c"
 #include "decoder_lab.h"
 DecoderLab bench;
-const DecoderCase bench_cases[]={{"test",854,480,60,0,0}};
+const DecoderCase bench_cases[]={{"360p30-c1s1r1",640,360,30,0,0}};
 void bench_start(unsigned depth) {
-    bench=(DecoderLab){.running=true,.mode="decode",.pass=1,.passes=depth==BENCH_REPEAT ? 3u : 1u,.files={1}};
+    bench=(DecoderLab){.running=true,.mode="decode",.count=depth ? 52 : 44,.pass=1,.passes=depth==BENCH_REPEAT ? 3u : 1u,.files={1}};
 }
 void bench_stop(void) { bench.running=false; }
 void bench_tick(void) {}
