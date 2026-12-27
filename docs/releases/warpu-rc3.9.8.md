@@ -6,3 +6,24 @@
 - Frame pacing reports distinguish uncertain IDs from probable skips. Use original 120/240 fps video for timing. Avoid contrast transitions if sensitive to flashing patterns.
 
 Use a trusted LAN, paired Desktop and fresh Full WarpU test permission. Keep the code private and close Live after use. Camera images stay local. The study does not persist settings. A second camera is optional in the separate quick optimizer. The synthetic rehearsal cannot certify a physical GamePad, camera, host or network.
+
+### Downloads
+
+| File | Purpose |
+| --- | --- |
+| WarpU-RC3.9.8-Aroma.zip | Full SD kit for the Wii U Menu under Aroma, with Studio and 19 clips |
+| WarpU-RC3.9.8-HBL.zip | Full SD kit with RPX, launcher metadata, Studio and 19 clips |
+| warpu-rc3.9.8.wuhb | Standalone executable for Aroma |
+| WarpU-Optical-Lab-RC3.9.8.zip | Windows and macOS companion, including the Russian UI and guide |
+| WarpU-Lab-RC3.9.8.md | Setup, measurement and recovery instructions |
+| WarpU-Field-Lab-Demo.html | Offline report from a synthetic run. Download and open locally |
+| WarpU-Studio-RC3.9.8.png | Studio preview with no camera connected |
+| WarpU-lamp.png | Optional optical marker for a physical input experiment |
+| WarpU-RC3.9.8-Git.zip | Incremental Git history from the Home RC3 client at 86eeede |
+| SHA256SUMS.txt | SHA-256 for all nine assets above |
+
+### Первый запуск
+
+Скачайте один полный комплект для Aroma или HBL. Сохраните warpu.conf, keys и runtime. Для теста декодера перенесите все 19 клипов из этого архива. В меню консоли выключите Live и нажмите вниз → ZR → плюс → Y. После завершения выберите три CSV вместе в Studio.
+
+На компьютере откройте Desktop и запустите WarpU-Studio.cmd или WarpU-Studio.command. «Репетиция» работает без камеры и консоли. «Проверка GamePad» сравнивает локальный эталон и стрим на одной панели. Для неё достаточно одной камеры. Измерения на физической Wii U пока не проведены.
