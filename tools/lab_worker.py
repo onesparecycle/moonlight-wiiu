@@ -9,6 +9,9 @@ from warpu_qa import Client, Driver, Failure, PORT, private_ip
 
 def execute(req):
     mode=req['mode']
+    if mode in ('field','demo'):
+        from field_lab import execute as study
+        return study(req)
     if mode=='movie':
         from autolab import analyze,save
         report=analyze(Path(req['path']))
