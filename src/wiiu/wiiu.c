@@ -218,9 +218,14 @@ void wiiu_stream_draw(void)
   bool haveFrame = readyCount != 0;
   OSFastMutex_Unlock(&queueMutex);
   struct quick_frame ui = quick_prepare_frame();
+  // Never label the point fallback as a measured gated sample.
+  if ((ui.lab == 5 || ui.lab == 27) && !gatedShader) ui.panel = false;
+  // A static chart can stop generating video. Keep the last complete
+  // scanout until the next real frame instead of drawing a badge on black.
+  // Local controls leave lab mode and can still recover a stalled session.
   // An empty queue between two normal frames is not a stall. Preserve the
   // previous scanout unless the video really stopped for over 100 ms.
-  if (!haveFrame && ui.panel && metrics_us() - last_video > 100000) {
+  if (!haveFrame && ui.panel && !ui.lab && metrics_us() - last_video > 100000) {
     // Allow local disconnects even when the host has stopped sending frames.
     WHBGfxBeginRender();
     if (!media_config.gamepad_only) {
