@@ -786,7 +786,8 @@ static struct option options[] = {
     {"Touch input", "Touchpad moves the cursor. Pointer clicks under the stylus. Touchscreen sends touch events.", &draft_touch, tri, 3, "", touch},
     OPT("Video range", "Ask Sunshine for full or limited levels. X opens display color settings on Wii U.", stream.colorRange, binary, "", ranges),
     {"Play audio on host", "Ask the host to keep playing audio while streaming.", &draft_audio, binary, 2, "", onoff},
-    {"Auto-start", "Start streaming on launch if the selected host is paired.", &draft_auto, binary, 2, "", onoff}
+    {"Auto-start", "Start streaming on launch if the selected host is paired.", &draft_auto, binary, 2, "", onoff},
+    OPT("Check PC TV mode", "WarpU Home logs a PC display test for 720p60 or 1080p60. No mode change.", home_check_tv, binary, "", onoff)
 };
 
 #include "lab_view.h"

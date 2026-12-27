@@ -1,4 +1,5 @@
 #include "config.h"
+#include "../../libgamestream/home_mode.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,14 +23,25 @@ static void display_colors(void) {
   write_config("address=one.local\naddress=two.local\ncolor_range=full\n");
   config_parse(0,NULL,&c);
   assert(!c.warnings && !c.video_levels && !c.video_matrix && c.stream.colorRange==COLOR_RANGE_FULL);
-  assert(c.chroma_filter==2);
+  assert(c.chroma_filter==2 && !c.home_check_tv);
+  assert(home_capable(true,true,false,"1"));
+  assert(!home_capable(false,true,false,"1") && !home_capable(true,false,false,"1"));
+  assert(!home_capable(true,true,true,"1") && !home_capable(true,true,false,"2"));
+  assert(!home_capable(true,true,false,NULL));
+  assert(home_tv_request(true,true,false,1280,720,60) && home_tv_request(true,true,false,1920,1080,60));
+  assert(!home_tv_request(false,true,false,1280,720,60) && !home_tv_request(true,false,false,1280,720,60));
+  assert(!home_tv_request(true,true,true,1280,720,60) && !home_tv_request(true,true,false,854,480,60));
+  assert(!home_tv_request(true,true,false,1920,1080,30));
+  assert(home_tv_result("supported")==1 && home_tv_result("unsupported")==0);
+  assert(home_tv_result(NULL)==-1 && home_tv_result("unknown")==-1);
+  c.home_check_tv=1;
   c.chroma_filter=1;
   c.video_levels=1;
   c.video_matrix=2;
   assert(config_save_ui(&c));
   clear(&c);
   config_parse(0,NULL,&c);
-  assert(!c.warnings && c.chroma_filter==1 && c.video_levels==1 && c.video_matrix==2 && c.stream.colorRange==COLOR_RANGE_FULL);
+  assert(!c.warnings && c.home_check_tv && c.chroma_filter==1 && c.video_levels==1 && c.video_matrix==2 && c.stream.colorRange==COLOR_RANGE_FULL);
   assert(config_set_protocol(&c,HOST_STEAM));
   c.video_levels=3;
   c.video_matrix=0;

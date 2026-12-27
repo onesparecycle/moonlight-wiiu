@@ -67,11 +67,14 @@ static bool construct_url(GS_CLIENT, char *url, size_t ulen, bool secure, const 
 
 static bool append_param(char *url, size_t ulen, const char *param, const char *value_fmt, ...);
 
+#include "home_mode.h"
+
 static int load_server_status(GS_CLIENT hnd, PSERVER_DATA server) {
     int ret;
     char url[4096];
     int i;
 
+    server->homeModeV1 = false;
     i = 0;
     do {
         char *pairedText = NULL;
@@ -171,6 +174,12 @@ static int load_server_status(GS_CLIENT hnd, PSERVER_DATA server) {
         // codename in the state field and no version of Sunshine does. We can use this to bypass
         // some assumptions about Nvidia hardware that don't apply to Sunshine hosts.
         server->isGfe = strstr(stateText, "MJOLNIR") != NULL;
+
+        char *version = NULL;
+        if (i == 0 && server->paired && xml_search(data->memory, data->size, "WarpUHomeMode", &version) == GS_OK) {
+            server->homeModeV1 = home_capable(true, server->paired, server->isGfe, version);
+            free(version);
+        }
 
         if (strstr(stateText, "_SERVER_BUSY") == NULL) {
             // After GFE 2.8, current game remains set even after streaming
@@ -713,6 +722,9 @@ int gs_start_app(GS_CLIENT hnd, PSERVER_DATA server, STREAM_CONFIGURATION *confi
     append_param(url, sizeof(url), "mode", "%dx%dx%d", config->width, config->height, fps);
     append_param(url, sizeof(url), "additionalStates", "1");
     append_param(url, sizeof(url), "sops", "%d", sops);
+    server->homeTVTest = -1;
+    bool requestTV = server->homeModeV1 && server->requestHomeTV && server->paired && !is_gfe && !sops;
+    if (requestTV) append_param(url, sizeof(url), "warpuOutput", "%s", "tv-test-v1");
     append_param(url, sizeof(url), "rikey", "%s", rikey_hex);
     append_param(url, sizeof(url), "rikeyid", "%d", rikeyid);
     append_param(url, sizeof(url), "surroundAudioInfo", "%d", surround_info);
@@ -747,6 +759,13 @@ int gs_start_app(GS_CLIENT hnd, PSERVER_DATA server, STREAM_CONFIGURATION *confi
         goto cleanup;
     }
 
+    if (requestTV) {
+        char *ack = NULL;
+        if (xml_search(data->memory, data->size, "WarpUHomeTV", &ack) == GS_OK) {
+            server->homeTVTest = home_tv_result(ack);
+            free(ack);
+        }
+    }
     server->currentGame = appId;
     free(result);
     result = NULL;

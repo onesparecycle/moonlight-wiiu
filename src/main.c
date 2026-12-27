@@ -130,6 +130,8 @@ static int connect_stream(void *data) {
                            NULL, 0, op->config->audio_device, 0);
 }
 
+#include "../libgamestream/home_mode.h"
+
 static int stream(GS_CLIENT client, PSERVER_DATA server, PCONFIGURATION config,
                   int selected_id, bool relay, int *started_id) {
   int appId = selected_id ? selected_id : get_app_id(client, server, config->app);
@@ -142,12 +144,17 @@ static int stream(GS_CLIENT client, PSERVER_DATA server, PCONFIGURATION config,
   int gamepads = (config->viewonly || relay) ? 0 : wiiu_input_num_controllers();
   int mask = (1 << gamepads) - 1;
   config->stream.supportedVideoFormats = VIDEO_FORMAT_H264;
+  server->requestHomeTV = home_tv_request(server->homeModeV1, config->home_check_tv, config->gamepad_only,
+                                           config->stream.width, config->stream.height, config->stream.fps);
+  metrics_event("home_mode_v1", server->homeModeV1);
+  metrics_event("home_tv_requested", server->requestHomeTV);
   int ret = gs_start_app(client, server, &config->stream, appId, server->isGfe, config->sops, config->localaudio, mask);
   if (ret != GS_OK) {
     snprintf(message_buffer, sizeof(message_buffer), "Launch failed (%d). Check the host application.", ret);
     return ret;
   }
 
+  metrics_event("home_tv_driver_test", server->homeTVTest);
   connection_reset_termination();
   struct startup op = {server, config};
   ret = job_run(connect_stream, &op, true);

@@ -38,6 +38,8 @@ typedef struct _SERVER_DATA {
     bool supportsHdr;
     bool unsupported;
     bool isGfe;
+    bool homeModeV1, requestHomeTV;
+    int homeTVTest;
     int currentGame;
     int serverMajorVersion;
     const char *gsVersion;

@@ -28,7 +28,7 @@
 #define MAX_PRESETS 8
 #define PROFILE_ID_LENGTH 32
 #define PROFILE_NAME_LENGTH 64
-#define PROFILE_OPTION_COUNT 35
+#define PROFILE_OPTION_COUNT 36
 
 enum codecs { CODEC_UNSPECIFIED, CODEC_H264, CODEC_HEVC, CODEC_AV1 };
 
@@ -86,6 +86,7 @@ typedef struct _CONFIGURATION {
   char* config_file;
   char key_dir[4096];
   bool sops;
+  int home_check_tv;
   bool localaudio;
   bool fullscreen;
   int rotate;
