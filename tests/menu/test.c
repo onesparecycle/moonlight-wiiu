@@ -32,7 +32,9 @@ bool ip_platform_local(IpNetwork *net) { *net=mock_net; return net->local[0]!=0;
 #include "decoder_lab.h"
 DecoderLab bench;
 const DecoderCase bench_cases[]={{"test",854,480,60,0,0}};
-void bench_start(unsigned depth) { bench.running=true; }
+void bench_start(unsigned depth) {
+    bench=(DecoderLab){.running=true,.mode="decode",.pass=1,.passes=depth==BENCH_REPEAT ? 3u : 1u,.files={1}};
+}
 void bench_stop(void) { bench.running=false; }
 void bench_tick(void) {}
 #include "menu.c"
@@ -158,7 +160,10 @@ int main(int argc,char **argv) {
     press(0); shot("ready"); assert(visible("Play") && visible("Apps"));
     KEY(DOWN); KEY(ZR); KEY(PLUS); press(0);
     assert(decoder_page && !live_active());
-    KEY(X); assert(bench.running); KEY(B); assert(!bench.running);
+    shot("home-decoder");
+    KEY(Y); assert(bench.running && bench.passes==3); shot("home-repeat");
+    KEY(B); assert(!bench.running && bench_cancelled);
+    KEY(X); assert(bench.running && bench.passes==1); KEY(B); assert(!bench.running);
     KEY(B); KEY(B); KEY(B); assert(page==HOME && !decoder_page);
     locale_flows();
     KEY(PLUS); KEY(Y); assert(page==RECOVERY);

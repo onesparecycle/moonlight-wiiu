@@ -1,13 +1,37 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Read only local WarpU decoder reports. No camera or network required."""
+import argparse
 import csv
+import hashlib
 import json
 from pathlib import Path
 import re
 from math import ceil
+from statistics import median
 
 HEADER = 'clip,mode,tv_height,run,frame,bytes,execute_us,prepare_us,total_us,wall_us,status'.split(',')
-BASE = {'480p60','720p60','900p60','1080p30','1080p60'}
+BASE = ('480p60', '720p60', '900p60', '1080p30', '1080p60')
+EXPANDED = ('360p30', '360p60', '480p30', '480p60', '540p30', '540p60',
+            '720p30', '720p60', '900p60', '1080p30', '1080p60')
+MODES = ('decode', 'gx2', 'tv', 'mirror')
+DEFAULT = '-c1s1r1'
+VARIANTS = ('-c0s1r1', '-c1s2r1', '-c1s4r1', '-c1s1r3')
+
+
+def _suite(profiles, extended):
+    # decoder_lab.c iterates all clips once per phase. X adds variants only to decode.
+    order = []
+    for mode in MODES:
+        for profile in profiles:
+            order.append((profile + DEFAULT, mode))
+            if extended and mode == 'decode' and profile in ('720p60', '1080p60'):
+                order.extend((profile + variant, mode) for variant in VARIANTS)
+    return order
+
+
+SUITES = [(profiles, _suite(profiles, extended))
+          for profiles in (BASE, EXPANDED) for extended in (False, True)]
+CASES = {key for _, suite in SUITES for key in suite}
 
 
 def stats(times):
@@ -15,37 +39,58 @@ def stats(times):
     return {f'p{q}':ordered[ceil(q*len(times)/100)-1] for q in (50,95,99,100)}
 
 
-def analyze(path):
+def _read(path):
     groups = {}
-    if Path(path).stat().st_size > 2**20:
+    sizes = {}
+    digest = hashlib.sha256()
+    previous = None
+    if Path(path).stat().st_size > 4 * 2**20:
         raise ValueError('CSV too large')
-    with Path(path).open(encoding='ascii', newline='') as f:
-        rows = csv.DictReader(f)
+    with Path(path).open(encoding='utf-8-sig', newline='') as f:
+        rows = csv.DictReader(f, strict=True)
         if rows.fieldnames != HEADER:
             raise ValueError('Expected WarpU decoder CSV')
         for r in rows:
             clip, mode = r['clip'], r['mode']
-            if None in r or None in r.values() or mode not in ('decode','gx2','tv','mirror') or not re.fullmatch(
-                    r'(480p60|720p60|900p60|1080p30|1080p60)-c[01]s[124]r[13]',clip):
+            if None in r or None in r.values() or (clip, mode) not in CASES:
                 raise ValueError('Invalid decoder case')
             if r['status'] not in ('ok','setup','missing','decode'):
                 raise ValueError('Invalid decoder status')
+            if any(not re.fullmatch('[0-9]{1,11}', r[k]) for k in HEADER[2:-1]):
+                raise ValueError('Invalid counter')
             values = [int(r[k]) for k in HEADER[2:-1]]
             if not all(0<=v<=10**10 for v in values):
                 raise ValueError('Invalid counter')
-            groups.setdefault((clip,mode),[]).append((*values,r['status']))
+            key = (clip, mode)
+            if (previous != key and key in groups) or len(groups.get(key, ())) >= 180:
+                raise ValueError('Repeated decoder case')
+            previous = key
+            row = (*values, r['status'])
+            groups.setdefault(key, []).append(row)
+            # Ignore paths, quoting, line endings and numeric padding when spotting copies.
+            digest.update(repr((key, row)).encode('ascii'))
+    order = list(groups)
+    matches = [(p, suite) for p, suite in SUITES if suite[:len(order)] == order]
+    if not matches:
+        raise ValueError('Нарушен порядок тестов. Используйте исходный CSV с карты SD.')
     result = []
     for (clip,mode), data in groups.items():
         fps = int(clip.split('-')[0].split('p')[1])
         entry = dict(clip=clip, mode=mode, target=fps, tv_height=data[0][0])
         result.append(entry)
         if len(data)==1 and data[0][-1]!='ok':
-            entry.update(status=data[0][-1], failed_at=data[0][2])
+            tv, run, frame, size, exc, prep, total, wall, status = data[0]
+            if any((run, size, exc, prep, total, wall)) or frame >= 240:
+                raise ValueError('Invalid failure marker')
+            entry.update(status=status, failed_at=frame)
             continue
         if len(data)!=180 or any((run,frame)!=(1+i//60,i%60) or status!='ok' or
                 tv!=data[0][0] or not size or not (0<=exc<=prep<=total) or not total or
                 wall!=data[0][7] for i,(tv,run,frame,size,exc,prep,total,wall,status) in enumerate(data)):
             raise ValueError('Incomplete case '+clip)
+        frames = tuple(v[3] for v in data)
+        if frames != sizes.setdefault(clip, frames[:60]) * 3 or max(frames) > 512*1024:
+            raise ValueError('Изменились размеры кадров ' + clip)
         wall = data[0][7]
         total = [v[6] for v in data]
         if wall < sum(total):
@@ -55,8 +100,19 @@ def analyze(path):
                      execute_us=stats([v[4] for v in data]), prepare_us=stats([v[5] for v in data]),
                      total_us=stats(total), over_budget=sum(t*fps>1000000 for t in total),
                      passes_fps=[round(60e6/sum(total[i:i+60]),2) for i in range(0,180,60)])
-    expected = {(c+'-c1s1r1',m) for c in BASE for m in ('decode','gx2','tv','mirror')}
-    return dict(baseline_complete=expected<=groups.keys(), cases=result)
+    report = dict(baseline_complete=any(order == suite for _, suite in matches), cases=result)
+    return report, digest.hexdigest(), sizes, matches
+
+
+def _load(path):
+    try:
+        return _read(path)
+    except csv.Error as exc:
+        raise ValueError('Повреждён CSV декодера') from exc
+
+
+def analyze(path):
+    return _load(path)[0]
 
 
 def save(path, prefix):
@@ -86,3 +142,187 @@ th,h2{color:#69decb}p{max-width:80ch}b{color:#ffcb78}</style><h1>WarpU · Decode
     page = Path(str(prefix)+'.html')
     page.write_text(''.join(lines),encoding='utf8')
     return page
+
+
+def _summary(clip, mode, samples):
+    """The unit of replication is one file, never a 60-frame pass within it."""
+    statuses = [s['status'] if s else 'absent' for s in samples]
+    item = dict(clip=clip, mode=mode, statuses=statuses)
+    if any(s != 'ok' for s in statuses):
+        return dict(item, state='error' if set(statuses) - {'ok', 'absent'} else 'incomplete')
+    target = samples[0]['target']
+    wall = [s['wall_fps'] for s in samples]
+    # Compare P99s within each run. Never subtract unrelated percentiles.
+    item.update(target=target, min_wall_fps=min(wall), max_wall_fps=max(wall),
+                median_wall_fps=round(median(wall), 2),
+                min_service_fps=min(s['service_fps'] for s in samples),
+                worst_p99_us={k: max(s[k]['p99'] for s in samples)
+                              for k in ('execute_us', 'prepare_us', 'total_us')},
+                over_budget=sum(s['over_budget'] for s in samples))
+    # A synced 59.94 Hz display is not a failed 60 fps test. Display phases
+    # include VSync, so do not equate step P99 there with the decode budget.
+    slow = [v < .99 * target for v in wall]
+    tails = [s['total_us']['p99'] * target > 1e6 for s in samples]
+    if all(slow):
+        state = 'slow'
+    elif any(slow):
+        state = 'variable'
+    elif mode in ('decode', 'gx2') and any(tails):
+        state = 'tail' if all(tails) else 'variable'
+    else:
+        state = 'within'
+    item['state'] = state
+    if state in ('slow', 'tail'):
+        if state == 'slow' and item['min_service_fps'] >= .99 * target:
+            item['check'] = 'loop'
+        elif all(s['execute_us']['p99'] * target > 1e6 for s in samples):
+            item['check'] = 'execute'
+        elif all(s['prepare_us']['p99'] * target > 1e6 for s in samples):
+            item['check'] = 'prepare'
+        else:
+            item['check'] = mode
+    return item
+
+
+STATES = {
+    'incomplete': 'Повторите полную серию в том же режиме.',
+    'error': 'Есть ошибка. Проверьте столбец статусов и повторите тест.',
+    'variable': 'Результаты расходятся. Повторите при тех же условиях.',
+    'slow': 'Во всех прогонах частота ниже порога.',
+    'tail': 'Во всех прогонах P99 шага выходит за бюджет.',
+    'within': 'В пределах критерия для этой фазы.',
+}
+CHECKS = {
+    'loop': 'Проверьте время между шагами. Внутри шага средняя скорость достаточна.',
+    'execute': 'Проверьте пики времени H264DECExecute.',
+    'prepare': 'Проверьте путь до готовой текстуры, включая H264DEC.',
+    'decode': 'Проверьте путь декодирования без вывода.',
+    'gx2': 'Проверьте отрисовку и ожидание GX2.',
+    'tv': 'Проверьте вывод на ТВ и синхронизацию.',
+    'mirror': 'Проверьте дополнительную отрисовку GamePad и синхронизацию.',
+}
+
+
+def compare(paths):
+    """Summarize compatible A or X captures from the standard or Decoder 52 kit."""
+    paths = list(paths)
+    if len(paths) < 3:
+        raise ValueError('Нужно не менее трёх независимых CSV.')
+    runs, sources, frames, heights = [], set(), {}, set()
+    suites = None
+    for i, path in enumerate(paths, 1):
+        try:
+            run, source, sizes, matches = _load(path)
+        except ValueError as exc:
+            raise ValueError(f'Прогон {i} · {exc}') from exc
+        if not run['cases']:
+            raise ValueError(f'Прогон {i} пуст. Выполните серию до конца.')
+        if source in sources:
+            raise ValueError(f'Прогон {i} повторяет предыдущий CSV. Нужна другая запись.')
+        sources.add(source)
+        heights.update(c['tv_height'] for c in run['cases'])
+        if len(heights) != 1 or 0 in heights:
+            raise ValueError('Изменился или неизвестен размер буфера ТВ. Зафиксируйте режим ТВ.')
+        suites = matches if suites is None else [s for s in suites if s in matches]
+        if not suites:
+            raise ValueError('Смешаны разные пакеты или базовые и расширенные тесты. Сравните их отдельно.')
+        for name, sequence in sizes.items():
+            if frames.setdefault(name, sequence) != sequence:
+                raise ValueError('Разные размеры кадров ' + name + '. Проверьте набор клипов.')
+        runs.append(dict(run, normalized_sha256=source))
+    profiles, order = suites[0]
+    tv_height = heights.pop()
+    complete = all(run['baseline_complete'] for run in runs)
+    summary = []
+    for i, (clip, mode) in enumerate(order):
+        samples = [r['cases'][i] if len(r['cases']) > i else None for r in runs]
+        summary.append(_summary(clip, mode, samples))
+    results = []
+    for profile in profiles:
+        stages = [s for s in summary if s['clip'] == profile + DEFAULT]
+        issue = next((s for s in stages if s['state'] != 'within'), None)
+        if not complete:
+            results.append(dict(profile=profile, state='incomplete', first_stage=None))
+        elif issue:
+            results.append(dict(profile=profile, state=issue['state'], first_stage=issue['mode'],
+                                check=issue.get('check')))
+        else:
+            results.append(dict(profile=profile, state='within', first_stage=None))
+        results[-1]['source_above_tv'] = int(profile.split('p')[0]) > tv_height
+    return dict(schema='warpu.decoder.compare.v1', tv_height=tv_height, captures=len(runs),
+                suite_size=len(order) if len(suites) == 1 else None, complete=complete,
+                criteria=dict(min_fps_ratio=.99, check_step_p99=['decode','gx2']),
+                runs=runs, summary=summary, profiles=results)
+
+
+def save_comparison(paths, prefix):
+    report = compare(paths)
+    count = report['captures']
+    lines = ['''<!doctype html><html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WarpU · Сравнение декодера</title>
+<style>body{background:#102637;color:#edfaff;font:16px/1.5 system-ui;margin:4%}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{padding:.5em;text-align:right;border-bottom:1px solid #396072}
+th:first-child,td:first-child{text-align:left}section{overflow:auto}
+th,h2,.within{color:#69decb}p{max-width:85ch}strong,.alert{color:#ffcb78}</style>
+<h1>WarpU · Сравнение декодера</h1>''',
+             f"<p>Прогонов {count} · буфер ТВ {report['tv_height']}p · "
+             f"тестов в серии {report['suite_size'] or 'неизвестно'}</p>"]
+    if not report['complete']:
+        lines.append('<p><strong>Неполная серия. Выводы по профилям отложены. '
+                     'Показаны данные для проверки сохранённых этапов.</strong></p>')
+    else:
+        lines.append('<h2>Где впервые возникло отклонение</h2>')
+        for item in report['profiles']:
+            phase = item['first_stage'] or 'все фазы'
+            text = STATES[item['state']] + ' ' + CHECKS.get(item.get('check'), '')
+            css = 'within' if item['state'] == 'within' else 'alert'
+            scaling = ' · уменьшение для ТВ' if item['source_above_tv'] else ''
+            lines.append(f"<p><b class='{css}'>{item['profile']}{scaling} · {phase}</b> {text}</p>")
+    lines.append('''<p>Порог частоты по часам равен 99% цели с допуском на 59,94 Гц.
+У decode и gx2 дополнительно проверяется P99 полного шага в каждом прогоне.
+У tv и mirror шаг включает ожидание синхронизации. Первое отклонение подсказывает,
+что проверить. Последующие фазы тоже могут содержать ошибки.</p>
+<h2>Все фазы и варианты кодирования</h2>
+<p>Указаны медиана и диапазон FPS по часам, худшие P99 в мс,
+число шагов сверх бюджета и статусы по порядку файлов. Пропуски и ошибки
+исключают весь тест из расчёта. Каждый прогон содержит 180 измеренных шагов на тест.</p>
+<section><table><thead><tr><th>Клип</th><th>Фаза</th><th>FPS</th><th>Мин–макс</th>
+<th>H.264</th><th>Подготовка</th><th>Шаг</th><th>Сверх</th><th>Статусы</th></tr></thead><tbody>''')
+    for s in report['summary']:
+        lines.append(f"<tr><td>{s['clip']}</td><td>{s['mode']}</td>")
+        if 'median_wall_fps' in s:
+            p = s['worst_p99_us']
+            lines.append(f"<td>{s['median_wall_fps']:.2f}</td>"
+                         f"<td>{s['min_wall_fps']:.2f}–{s['max_wall_fps']:.2f}</td>"
+                         f"<td>{p['execute_us']/1000:.2f}</td><td>{p['prepare_us']/1000:.2f}</td>"
+                         f"<td>{p['total_us']/1000:.2f}</td><td>{s['over_budget']}/{180*count}</td>")
+        else:
+            lines.append('<td colspan="6">—</td>')
+        css = 'within' if s['state'] == 'within' else 'alert'
+        lines.append(f"<td class='{css}'>{' · '.join(s['statuses'])}<br>{STATES[s['state']]}</td></tr>")
+    lines.append('''</tbody></table></section>
+<p>c1 — CABAC, c0 — CAVLC, s — число срезов, r — предел опорных кадров.
+Варианты проверены только в decode. Базовые профили используют c1s1r1.
+Время H.264 входит в подготовку, а подготовка входит в шаг.</p>
+<p>absent означает незаписанный тест, setup — отказ запуска, decode — ошибку обработки,
+missing — отсутствие результата. Режим ТВ и размеры кадров сверены по CSV.
+Высота буфера ТВ не подтверждает разрешение HDMI. Проверьте, что использовалась одна сборка и одна консоль. CSV не содержит их идентификаторов.</p>
+<p>Локальный тест не измеряет сеть, потери кадров на экране и задержку ввода.
+Проверьте выбранный режим в игре с камерой.</p></html>''')
+    page = Path(str(prefix) + '.html')
+    Path(str(prefix) + '.json').write_text(json.dumps(report, indent=2), encoding='utf8')
+    page.write_text(''.join(lines), encoding='utf8')
+    return page
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description='WarpU · Один CSV декодера или три и более для сравнения')
+    parser.add_argument('csv', nargs='+', type=Path)
+    parser.add_argument('--out', default='WarpU-Decoder', help='Префикс имён HTML и JSON')
+    args = parser.parse_args()
+    try:
+        print(save(args.csv[0], args.out) if len(args.csv) == 1 else save_comparison(args.csv, args.out))
+    except (OSError, ValueError) as error:
+        parser.error(str(error))

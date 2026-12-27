@@ -15,6 +15,10 @@ with tempfile.TemporaryDirectory() as d:
     assert a['baseline_complete'] and len(a['cases'])==28
     assert a['cases'][0]['wall_fps']==100 and a['cases'][0]['execute_us']['p95']==9000
     assert a['cases'][-1]['over_budget']==180
+    assert (p/'decoder-005.csv').read_bytes()==b'keep'
+    assert decoder_report.compare([p/f'decoder-{i:03}.csv' for i in (4,6,7)])['complete']
+    assert len((p/'decoder-010.csv').read_text().splitlines())==1
+    assert not (p/'decoder-011.csv').exists()
     assert not decoder_report.analyze(p/'decoder-002.csv')['baseline_complete']
     assert all(c['status']=='decode' for c in decoder_report.analyze(p/'decoder-003.csv')['cases'])
     subprocess.run([sys.executable,root/'tools/autolab.py','decoder',p/'decoder-001.csv'],cwd=p,check=True)
