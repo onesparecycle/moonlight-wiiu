@@ -41,6 +41,7 @@ jobs:
           sh tests/proc/run.sh
           python tests/hbl/test.py
           python tests/quick/routes.py
+          sh tests/autolab/field_suite.sh
           python tests/autolab/studio_test.py
           python tests/autolab/input.py
           python tests/autolab/research_test.py
