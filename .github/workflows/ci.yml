@@ -23,6 +23,13 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 tests/network/test_replay.py
+      - run: python3 tests/network/test_report.py
+      - run: python3 tools/network_lab/report.py --out study
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WarpU-Network-Lab
+          path: study/
+          if-no-files-found: error
   optical:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
