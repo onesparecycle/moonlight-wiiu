@@ -102,6 +102,7 @@ typedef struct _STREAM_CONFIGURATION {
     char remoteInputAesIv[16];
     // WarpU: optional feedback is enabled only for this acknowledged stream.
     unsigned int homeTrialID;
+    bool homeNetwork;
 } STREAM_CONFIGURATION, *PSTREAM_CONFIGURATION;
 
 // Use this function to zero the stream configuration when allocated on the stack or heap

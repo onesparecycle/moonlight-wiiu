@@ -274,6 +274,24 @@ static bool supportsIdrFrameRequest;
 #define LOSS_REPORT_INTERVAL_MS 50
 #define PERIODIC_PING_INTERVAL_MS 100
 
+#ifdef __WIIU__
+#include "../../../src/wiiu/home_network.h"
+static PLT_MUTEX networkMutex;
+static HomeNetwork networkWindow;
+void homeRecordBlock(unsigned expected, unsigned received, bool success) {
+    if (!StreamConfig.homeNetwork) return;
+    PltLockMutex(&networkMutex);
+    home_network_block(&networkWindow, expected, received, success);
+    PltUnlockMutex(&networkMutex);
+}
+void homeRecordFrame(uint32_t frame, uint32_t timestamp, uint32_t arrival) {
+    if (!StreamConfig.homeNetwork) return;
+    PltLockMutex(&networkMutex);
+    home_network_frame(&networkWindow, frame, timestamp, arrival);
+    PltUnlockMutex(&networkMutex);
+}
+#endif
+
 // Initializes the control stream
 int initializeControlStream(void) {
     stopping = false;
@@ -282,6 +300,10 @@ int initializeControlStream(void) {
     LbqInitializeLinkedBlockingQueue(&frameFecStatusQueue, 8); // Limits number of frame status reports per periodic ping interval
     LbqInitializeLinkedBlockingQueue(&asyncCallbackQueue, 30);
     PltCreateMutex(&enetMutex);
+#ifdef __WIIU__
+    PltCreateMutex(&networkMutex);
+    networkWindow = (HomeNetwork){0};
+#endif
 
     encryptedControlStream = APP_VERSION_AT_LEAST(7, 1, 431);
 
@@ -358,6 +380,9 @@ void destroyControlStream(void) {
     freeBasicLbqList(LbqDestroyLinkedBlockingQueue(&asyncCallbackQueue));
 
     PltDeleteMutex(&enetMutex);
+#ifdef __WIIU__
+    PltDeleteMutex(&networkMutex);
+#endif
 }
 
 static void queueFrameInvalidationTuple(uint32_t startFrame, uint32_t endFrame) {
@@ -387,6 +412,13 @@ static void queueFrameInvalidationTuple(uint32_t startFrame, uint32_t endFrame) 
 
 // Request an IDR frame on demand by the decoder
 void LiRequestIdrFrame(void) {
+#ifdef __WIIU__
+    if (StreamConfig.homeNetwork) {
+        PltLockMutex(&networkMutex);
+        ++networkWindow.idr;
+        PltUnlockMutex(&networkMutex);
+    }
+#endif
     // Any reference frame invalidation requests should be dropped now.
     // We require a full IDR frame to recover.
     freeBasicLbqList(LbqFlushQueueItems(&invalidReferenceFrameTuples));
@@ -1351,6 +1383,14 @@ static void lossStatsThreadFunc(void* context) {
                 if (encryptedControlStream && StreamConfig.homeTrialID) {
                     unsigned char report[56];
                     if (home_feedback_pack(metrics_window(), StreamConfig.homeTrialID, &lastHomeWindow, report)) {
+                        if (StreamConfig.homeNetwork) {
+                            unsigned char net[40];
+                            PltLockMutex(&networkMutex);
+                            home_network_pack(&networkWindow, StreamConfig.homeTrialID, lastHomeWindow, net);
+                            PltUnlockMutex(&networkMutex);
+                            (void)sendMessageEnet(0x55a2, sizeof(net), net,
+                                                  CTRL_CHANNEL_GENERIC, ENET_PACKET_FLAG_UNSEQUENCED, true);
+                        }
                         // Best effort only. The regular ping below flushes the channel.
                         (void)sendMessageEnet(0x55a1, sizeof(report), report,
                                               CTRL_CHANNEL_GENERIC, ENET_PACKET_FLAG_UNSEQUENCED, true);

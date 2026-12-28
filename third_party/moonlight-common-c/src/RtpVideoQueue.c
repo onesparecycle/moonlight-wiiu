@@ -1,5 +1,8 @@
 #include "Limelight-internal.h"
 #include "rs.h"
+#ifdef __WIIU__
+#include "../../../src/wiiu/home_network.h"
+#endif
 
 #if defined(LC_DEBUG) && !defined(LC_FUZZING)
 // This enables FEC validation mode with a synthetic drop
@@ -592,6 +595,9 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
     if (queue->pendingFecBlockList.count == 0 || queue->currentFrameNumber != nvPacket->frameIndex ||
             queue->multiFecCurrentBlockNumber != fecCurrentBlockNumber) {
         if (queue->pendingFecBlockList.count != 0) {
+#ifdef __WIIU__
+            homeRecordBlock(queue->bufferDataPackets, queue->receivedDataPackets, false);
+#endif
             // Report the final status of the FEC queue before dropping this frame
             reportFinalFrameFecStatus(queue);
 
@@ -691,6 +697,9 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
         connectionSawFrame(queue->currentFrameNumber);
         
         queue->bufferFirstRecvTimeMs = PltGetMillis();
+#ifdef __WIIU__
+        homeRecordFrame(queue->currentFrameNumber, packet->timestamp, (uint32_t)queue->bufferFirstRecvTimeMs);
+#endif
         queue->bufferLowestSequenceNumber = U16(packet->sequenceNumber - fecIndex);
         queue->nextContiguousSequenceNumber = queue->bufferLowestSequenceNumber;
         queue->receivedDataPackets = 0;
@@ -766,6 +775,9 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
         // Try to submit this frame. If we haven't received enough packets,
         // this will fail and we'll keep waiting.
         if (reconstructFrame(queue) == 0) {
+#ifdef __WIIU__
+            homeRecordBlock(queue->bufferDataPackets, queue->receivedDataPackets, true);
+#endif
             // Stage the complete FEC block for use once reassembly is complete
             stageCompleteFecBlock(queue);
             

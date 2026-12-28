@@ -729,6 +729,7 @@ int gs_start_app(GS_CLIENT hnd, PSERVER_DATA server, STREAM_CONFIGURATION *confi
     append_param(url, sizeof(url), "additionalStates", "1");
     append_param(url, sizeof(url), "sops", "%d", sops);
     config->homeTrialID = 0;
+    config->homeNetwork = false;
     bool requestFeedback = server->homeFeedbackV1 && server->requestHomeFeedback && server->paired && !is_gfe;
     if (requestFeedback) append_param(url, sizeof(url), "warpuFeedback", "%d", 1);
     server->homeTVTest = -1;
@@ -773,6 +774,11 @@ int gs_start_app(GS_CLIENT hnd, PSERVER_DATA server, STREAM_CONFIGURATION *confi
         if (xml_search(data->memory, data->size, "WarpUTrialID", &trial) == GS_OK) {
             config->homeTrialID = home_trial_id(trial);
             free(trial);
+            char *network = NULL;
+            if (config->homeTrialID && xml_search(data->memory, data->size, "WarpUNetwork", &network) == GS_OK) {
+                config->homeNetwork = network && !strcmp(network, "1");
+                free(network);
+            }
         }
     }
     if (requestTV) {

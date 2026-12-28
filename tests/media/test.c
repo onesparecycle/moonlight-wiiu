@@ -387,6 +387,17 @@ static void test_auto_delivery(void)
   wiiu_stream_draw();
   assert(lastFrame==20 && budgetChanges==3 && !cadence.budget_us);
   media_config.latest_frame=false;
+  wiiu_reset_frames();
+  int baseline=dropped;
+  unsigned drawn=0;
+  for (unsigned i=1;i<=200000;++i) {
+    auto_output(i%211==0 ? 500 : (i/300)%2 ? 33 : 16, i);
+    if (i%3) { wiiu_stream_draw(); ++drawn; }
+    assert(dropped-baseline+drawn+readyCount==i);
+  }
+  assert(ageCuts>cuts+1);
+  while (readyCount) wiiu_release_texture(take_oldest());
+  for (unsigned i=0;i<NUM_BUFFERS;i++) assert(!textures[i].in_use);
   wiiu_display_age_ms=0;
 }
 
@@ -537,7 +548,7 @@ int main(void)
   test_expiry();
   test_auto_delivery();
   test_decode();
-  puts("PASS 400000 frame transitions, IDR recovery, texture ownership, FIFO/latest, "
+  puts("PASS 600000 frame transitions, IDR recovery, texture ownership, FIFO/latest, "
        "GamePad-only output, audio queue, input shortcuts, view-only mode and rumble.");
   return 0;
 }
