@@ -41,3 +41,5 @@ warpu.conf.good*
 /WarpU-*.zip
 
 /.venv/
+
+/tools/network_lab/rtplab.exe

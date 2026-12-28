@@ -7,6 +7,22 @@ on:
 permissions:
   contents: read
 jobs:
+  network-windows:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: ./tools/network_lab/windows.ps1
+  network:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 tests/network/test_replay.py
   optical:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
