@@ -20,7 +20,7 @@ static void send_frame(int i)
   metrics_decode(&du, 4001, t, 0);
   metrics_input(i % 2);
   metrics_audio(12, i == 3);
-  metrics_present(i, t, t,0,0);
+  metrics_present(i, t, t,100+i,i==4);
 }
 
 int main(void)
@@ -76,6 +76,11 @@ int main(void)
     assert(home_network_take(&transport,1,stalled.window,&lastTransport,report));
     assert(report[8]==i && report[12]==100 && report[20]==40);
   }
+  DECODE_UNIT recovery={.frameNumber=10,.fullLength=100};
+  for (int status=1;status<=4;status++) metrics_decode(&recovery,0,metrics_us(),status);
+  atomic_store(&fake_us,clock+4000000);
+  for (int j=0;j<100 && metrics_window().window<4;j++) usleep(10000);
+  assert(metrics_window().submitted==4 && metrics_window().errors==3);
   metrics_stop();
   atomic_store(&fake_us,clock);
   metrics_start(2,1,854,480,60,3500,1392);

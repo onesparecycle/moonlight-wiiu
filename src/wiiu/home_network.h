@@ -30,6 +30,10 @@ static inline void home_network_frame(HomeNetwork *n, uint32_t frame, uint32_t t
             n->jitterSum+=delta*1000/90;
             ++n->intervals;
         }
+    } else if (frame>1 && frame<=1001) {
+        // Negotiated Home capture starts at one. Ignore unknown or wrapped
+        // origins beyond the receiver's 1000-gap report range.
+        n->gaps+=frame-1;
     }
     n->started=true;
     n->frame=frame;

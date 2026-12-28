@@ -8,6 +8,10 @@ int main(void) {
     assert(!home_network_incomplete(0,20,7,7,1,1));
     assert(!home_network_incomplete(1,20,7,7,1,2));
     assert(!home_network_incomplete(0,0,7,8,0,0));
+    HomeNetwork start={0};
+    home_network_frame(&start,4,0,0);
+    home_network_frame(&start,4,0,1);
+    assert(start.gaps==3 && !start.intervals);
     HomeNetwork n={0};
     unsigned char b[40];
     home_network_frame(&n,UINT32_MAX,UINT32_MAX-899,UINT32_MAX-9);

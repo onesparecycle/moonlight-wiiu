@@ -223,7 +223,7 @@ static void logs_open(Logs *log)
   if (session.logs == 2) {
     log->frames = open_log(base, "frames",
       "elapsed_us,kind,frame,bytes,idr,host_tenth_ms,assembly_ms,queue_ms,pending,"
-      "decode_us,status,gx2_wait_us,draw_us\n");
+      "decode_us,status,gx2_wait_us,draw_us,held_us,stale_drops\n");
   }
   log->failed = !log->events || !log->summary || (session.logs == 2 && !log->frames);
 }
@@ -251,12 +251,12 @@ static void detail(Logs *log, const Sample *s)
   if (!log->frames) return;
   int n;
   if (s->kind == DECODE) {
-    n = fprintf(log->frames, "%" PRIu64 ",decode,%u,%u,%d,%u,%u,%u,%u,%u,%d,,\n",
+    n = fprintf(log->frames, "%" PRIu64 ",decode,%u,%u,%d,%u,%u,%u,%u,%u,%d,,,,\n",
                 s->us, s->frame, s->bytes, s->key, s->host_tenth_ms, s->assembly,
                 s->queue, s->depth, s->decode, s->status);
   } else {
-    n = fprintf(log->frames, "%" PRIu64 ",present,%u,,,,,,,,,%u,%u\n",
-                s->us, s->frame, s->wait, s->render);
+    n = fprintf(log->frames, "%" PRIu64 ",present,%u,,,,,,,,,%u,%u,%u,%u\n",
+                s->us, s->frame, s->wait, s->render, s->queue, s->depth);
   }
   if (n < 0) {
     log->failed = true;
@@ -295,7 +295,7 @@ static uint32_t p95(Distribution *d)
 
 typedef struct {
   uint32_t submitted, bytes, peak, idr, assembly, queue, depth;
-  uint32_t oversized, errors, dropped, audio_peak, trims;
+  uint32_t oversized, errors, resync, dropped, audio_peak, trims;
   Distribution decode, wait, render;
 } Window;
 
@@ -347,6 +347,7 @@ static void consume(Logs *log, Window *w, const Sample *s, uint64_t playback_end
         w->oversized++;
         event(log, s->us, "oversize_bytes", s->bytes);
       } else if (s->status == 3) {
+        w->resync++;
         event(log, s->us, "backlog_resync_frame", s->frame);
       } else {
         w->errors++;
@@ -463,7 +464,7 @@ static void summarize(Logs *log, Window *w, uint64_t now, uint64_t span, bool do
   session.live=(LiveWindow){
     .window=session.live.window+1,.fps=fps,.decode_us=dec,.p95_us=dec95,.draw_us=draw,
     .queue_us=(uint64_t)w->queue*1000/frames,.audio_ms=w->audio_peak,
-    .drops=w->dropped,.errors=w->errors,.loss=lost,
+    .drops=w->dropped,.errors=w->errors+w->oversized+w->resync,.loss=lost,
     .submitted=w->submitted,.decoded=w->decode.n,.assembly_us=(uint64_t)w->assembly*1000/frames,.span_ms=span/1000
   };
   OSFastMutex_Unlock(&session.lock);

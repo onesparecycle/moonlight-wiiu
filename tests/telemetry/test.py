@@ -34,6 +34,8 @@ with tempfile.TemporaryDirectory() as folder:
     assert sum(int(r["presented"]) for r in records(first)) == 65
     frames = records(sorted((tmp / "logs").glob("*-frames.csv"))[0])
     assert len(frames) == 130
+    assert frames[7]["held_us"]=="104" and frames[7]["stale_drops"]=="1"
+    assert all(not r["held_us"] and not r["stale_drops"] for r in frames[::2])
     assert [r["frame"] for r in frames[::2]] == [r["frame"] for r in frames[1::2]]
     events = [records(p) for p in sorted((tmp / "logs").glob("*-events.csv"))]
     assert any(r["event"] == "disconnect" and r["value"] == "-1" for r in events[0])
