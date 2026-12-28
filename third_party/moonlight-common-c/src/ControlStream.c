@@ -284,6 +284,12 @@ void homeRecordBlock(unsigned expected, unsigned received, bool success) {
     home_network_block(&networkWindow, expected, received, success);
     PltUnlockMutex(&networkMutex);
 }
+void homeRecordIncomplete(void) {
+    if (!StreamConfig.homeNetwork) return;
+    PltLockMutex(&networkMutex);
+    ++networkWindow.gaps;
+    PltUnlockMutex(&networkMutex);
+}
 void homeRecordFrame(uint32_t frame, uint32_t timestamp, uint32_t arrival) {
     if (!StreamConfig.homeNetwork) return;
     PltLockMutex(&networkMutex);
@@ -1344,7 +1350,7 @@ static void controlReceiveThreadFunc(void* context) {
 
 static void lossStatsThreadFunc(void* context) {
 #ifdef __WIIU__
-    uint32_t lastHomeWindow = 0;
+    uint32_t lastHomeWindow = 0, lastNetworkWindow = 0;
 #endif
     BYTE_BUFFER byteBuffer;
 
@@ -1381,16 +1387,22 @@ static void lossStatsThreadFunc(void* context) {
                 }
 #ifdef __WIIU__
                 if (encryptedControlStream && StreamConfig.homeTrialID) {
+                    LiveWindow window = metrics_window();
                     unsigned char report[56];
-                    if (home_feedback_pack(metrics_window(), StreamConfig.homeTrialID, &lastHomeWindow, report)) {
-                        if (StreamConfig.homeNetwork) {
-                            unsigned char net[40];
-                            PltLockMutex(&networkMutex);
-                            home_network_pack(&networkWindow, StreamConfig.homeTrialID, lastHomeWindow, net);
-                            PltUnlockMutex(&networkMutex);
+                    // Loss may prevent every decode submission. Transport reports
+                    // must keep flowing while playback reports are suppressed.
+                    if (StreamConfig.homeNetwork) {
+                        unsigned char net[40];
+                        PltLockMutex(&networkMutex);
+                        bool ready = home_network_take(&networkWindow, StreamConfig.homeTrialID,
+                                                       window.window, &lastNetworkWindow, net);
+                        PltUnlockMutex(&networkMutex);
+                        if (ready) {
                             (void)sendMessageEnet(0x55a2, sizeof(net), net,
                                                   CTRL_CHANNEL_GENERIC, ENET_PACKET_FLAG_UNSEQUENCED, true);
                         }
+                    }
+                    if (home_feedback_pack(window, StreamConfig.homeTrialID, &lastHomeWindow, report)) {
                         // Best effort only. The regular ping below flushes the channel.
                         (void)sendMessageEnet(0x55a1, sizeof(report), report,
                                               CTRL_CHANNEL_GENERIC, ENET_PACKET_FLAG_UNSEQUENCED, true);

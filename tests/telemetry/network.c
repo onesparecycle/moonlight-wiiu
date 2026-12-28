@@ -1,6 +1,13 @@
 #include <assert.h>
 #include "../../src/wiiu/home_network.h"
 int main(void) {
+    // Block 0 completed, expecting block 1. Its absence is visible only
+    // when a later block or the next frame arrives.
+    assert(home_network_incomplete(0,20,7,7,1,2));
+    assert(home_network_incomplete(0,20,7,8,1,0));
+    assert(!home_network_incomplete(0,20,7,7,1,1));
+    assert(!home_network_incomplete(1,20,7,7,1,2));
+    assert(!home_network_incomplete(0,0,7,8,0,0));
     HomeNetwork n={0};
     unsigned char b[40];
     home_network_frame(&n,UINT32_MAX,UINT32_MAX-899,UINT32_MAX-9);

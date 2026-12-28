@@ -594,6 +594,13 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
     // if we can't finish a frame before receiving the next one.
     if (queue->pendingFecBlockList.count == 0 || queue->currentFrameNumber != nvPacket->frameIndex ||
             queue->multiFecCurrentBlockNumber != fecCurrentBlockNumber) {
+#ifdef __WIIU__
+        if (home_network_incomplete(queue->pendingFecBlockList.count, queue->completedFecBlockList.count,
+                                    queue->currentFrameNumber, nvPacket->frameIndex,
+                                    queue->multiFecCurrentBlockNumber, fecCurrentBlockNumber)) {
+            homeRecordIncomplete();
+        }
+#endif
         if (queue->pendingFecBlockList.count != 0) {
 #ifdef __WIIU__
             homeRecordBlock(queue->bufferDataPackets, queue->receivedDataPackets, false);

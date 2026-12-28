@@ -37,6 +37,14 @@ static inline void home_network_frame(HomeNetwork *n, uint32_t frame, uint32_t t
     n->arrival=arrival;
 }
 
+// Only a previously staged prefix with no pending shards can conceal a
+// completely absent continuation block. A partial block already has residuals.
+static inline bool home_network_incomplete(uint32_t pending, uint32_t staged,
+                                           uint32_t frame, uint32_t nextFrame,
+                                           unsigned block, unsigned nextBlock) {
+    return !pending && staged && (frame!=nextFrame || block!=nextBlock);
+}
+
 static inline void home_network_pack(HomeNetwork *n, uint32_t trial, uint32_t window, unsigned char out[40]) {
     const uint32_t fields[]={1,trial,window,n->expected,n->repaired,n->residual,n->gaps,n->idr,
         n->intervals ? n->jitterSum/n->intervals : 0,n->intervals};
@@ -45,7 +53,17 @@ static inline void home_network_pack(HomeNetwork *n, uint32_t trial, uint32_t wi
     n->expected=n->repaired=n->residual=n->gaps=n->idr=n->jitterSum=n->intervals=0;
 }
 
+// Caller holds the transport lock. Never reset counters on a repeated poll.
+static inline bool home_network_take(HomeNetwork *n, uint32_t trial, uint32_t window,
+                                     uint32_t *last, unsigned char out[40]) {
+    if (!trial || window<=*last) return false;
+    home_network_pack(n,trial,window,out);
+    *last=window;
+    return true;
+}
+
 #ifdef __WIIU__
 void homeRecordBlock(unsigned expected, unsigned received, bool success);
+void homeRecordIncomplete(void);
 void homeRecordFrame(uint32_t frame, uint32_t timestamp, uint32_t arrival);
 #endif

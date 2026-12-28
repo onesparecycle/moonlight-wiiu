@@ -1,5 +1,7 @@
 // Host-only integration smoke test. Wii U thread and texture calls are mocked.
 #include "mock.h"
+#include "home_network.h"
+#include "home_feedback.h"
 #include "../../src/wiiu/metrics.c"
 #include <assert.h>
 
@@ -58,6 +60,23 @@ int main(void)
   // A virtual 60 Hz session. Reset after an initial presentation, then
   // suppress the final second. Stopping must count all 60 seconds.
   const uint64_t clock=5000000000ULL;
+  atomic_store(&fake_us,clock);
+  metrics_start(1,0,854,480,60,3500,1392);
+  HomeNetwork transport={0};
+  uint32_t lastPlayback=0, lastTransport=0;
+  for (uint32_t i=1;i<=3;i++) {
+    home_network_block(&transport,100,60,false);
+    atomic_store(&fake_us,clock+i*1000000);
+    for (int j=0;j<100 && metrics_window().window<i;j++) usleep(10000);
+    LiveWindow stalled=metrics_window();
+    assert(stalled.window==i && !stalled.submitted);
+    unsigned char report[56];
+    assert(!home_feedback_pack(stalled,1,&lastPlayback,report));
+    assert(!home_network_take(&transport,1,i-1,&lastTransport,report));
+    assert(home_network_take(&transport,1,stalled.window,&lastTransport,report));
+    assert(report[8]==i && report[12]==100 && report[20]==40);
+  }
+  metrics_stop();
   atomic_store(&fake_us,clock);
   metrics_start(2,1,854,480,60,3500,1392);
   assert(metrics_trial_progress()==TRIAL_WAITING);
