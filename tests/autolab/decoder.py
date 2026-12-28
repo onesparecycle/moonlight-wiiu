@@ -13,13 +13,44 @@ with tempfile.TemporaryDirectory() as d:
     subprocess.run([p/'bench'],cwd=p,check=True,timeout=30)
     a=decoder_report.analyze(p/'decoder-001.csv')
     assert a['baseline_complete'] and len(a['cases'])==52
+    assert a['schema_version']==2
+    assert all(c['first_output_at']==1 and c['lag_frames']==0 and c['pending_tail']==0
+               and c['output_us']==c['prepare_us'] for c in a['cases'])
     assert a['cases'][0]['wall_fps']==100 and a['cases'][0]['execute_us']['p95']==9000
     assert a['cases'][0]['clip']=='360p30-c1s1r1'
     assert a['cases'][-1]['over_budget']==180
     assert (p/'decoder-005.csv').read_bytes()==b'keep'
-    assert decoder_report.compare([p/f'decoder-{i:03}.csv' for i in (4,6,7)])['complete']
+    repeated=[p/f'decoder-{i:03}.csv' for i in (4,6,7)]
+    result=decoder_report.compare(repeated)
+    assert result['complete']
+    assert all(c['first_output_at']==[2]*3 and c['max_lag_frames']==1 and c['pending_tail']==3
+               and c['worst_output_p99_us']==(20006 if c['mode']=='decode' else 28006)
+               for c in result['summary'])
+    assert result['summary'][1]['over_budget']==0 and result['summary'][1]['output_over_budget']==540
+    assert '28.01' in decoder_report.save_comparison(repeated,p/'compare').read_text()
+    # Submission 61 returns the final warm-up surface. Submission 240 is pending.
+    rows=repeated[0].read_text().splitlines()
+    assert rows[1].endswith(',ok,61,60,20002,2,0')
+    assert rows[180].endswith(',ok,240,239,20002,2,1')
+    # Invalid IDs, timing underflow, unaccounted time and a fabricated tail.
+    for line,column,value in [(1,11,62),(1,12,61),(1,13,9),(2,13,20001),(2,13,20003),
+                              (1,14,3),(3,14,1),(4,15,1),(180,15,0)]:
+        cells=rows[line].split(',')
+        cells[column]=str(value)
+        invalid=rows[:181]
+        invalid[line]=','.join(cells)
+        bad=p/'invalid.csv'
+        bad.write_text('\n'.join(invalid))
+        try:
+            decoder_report.analyze(bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError((line,column,value))
     assert len((p/'decoder-010.csv').read_text().splitlines())==1
-    assert not (p/'decoder-011.csv').exists()
+    assert all(c['status']=='missing' and c['failed_at']==121
+               for c in decoder_report.analyze(p/'decoder-011.csv')['cases'])
+    assert not (p/'decoder-012.csv').exists()
     assert not decoder_report.analyze(p/'decoder-002.csv')['baseline_complete']
     assert all(c['status']=='decode' for c in decoder_report.analyze(p/'decoder-003.csv')['cases'])
     subprocess.run([sys.executable,root/'tools/autolab.py','decoder',p/'decoder-001.csv'],cwd=p,check=True)

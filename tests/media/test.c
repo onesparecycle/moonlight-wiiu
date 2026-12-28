@@ -492,6 +492,25 @@ static void test_decode(void)
     assert(!readyCount);
     for (unsigned i = 0; i < NUM_BUFFERS; i++) assert(!textures[i].in_use);
   }
+  // Exercise the real bench wrapper, including a callback naming the prior
+  // framebuffer. A submission number alone cannot identify the output.
+  void *surface;
+  unsigned exec, output_id;
+  outputMode = 0;
+  assert(bench_submit(entry.data, 1, 60, &exec, &surface, &output_id) == DR_OK);
+  assert(output_id == 60 && surface && !readyCount);
+  wiiu_release_texture(surface);
+  outputMode = 1;
+  assert(bench_submit(entry.data, 1, 61, &exec, &surface, &output_id) == DR_OK);
+  assert(!output_id && !surface && !readyCount);
+  outputMode = 8;
+  assert(bench_submit(entry.data, 1, 62, &exec, &surface, &output_id) == DR_OK);
+  assert(output_id == 61 && surface && !readyCount);
+  wiiu_release_texture(surface);
+  outputMode = 3;
+  assert(bench_submit(entry.data, 1, 63, &exec, &surface, &output_id) == DR_NEED_IDR);
+  assert(!output_id && !surface && !readyCount);
+  for (unsigned i = 0; i < NUM_BUFFERS; i++) assert(!textures[i].in_use);
   outputMode = 0;
   pending = 3;
   wiiu_backlog_ms = 50;

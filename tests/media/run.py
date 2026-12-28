@@ -24,6 +24,7 @@ REGIONS = [
     ("wiiu.c", "void wiiu_stream_draw(void)", "void wiiu_stream_fini"),
     ("decode.c", "#define DECODER_BUFFER_SIZE", "static bool createYUVTextures"),
     ("decode.c", "static int wiiu_decoder_submit_decode_unit", "DECODER_RENDERER_CALLBACKS decoder_callbacks_wiiu"),
+    ("decode.c", "int bench_submit(", None),
     ("input.c", "static atomic_uint rumbleCommand", "static short probe_slots"),
     ("audio.c", "static short* pcmBuffer", "static void sdl_renderer_cleanup(void);"),
     ("audio.c", "static void sdl_renderer_decode_and_play_sample", "AUDIO_RENDERER_CALLBACKS audio_callbacks_wiiu"),
@@ -37,7 +38,7 @@ def run():
             for name, first, last in REGIONS:
                 source = (CLIENT / name).read_text()
                 start = source.index(first)
-                end = source.index(last, start)
+                end = source.index(last, start) if last else len(source)
                 line = source.count("\n", 0, start) + 1
                 print(f'#line {line} "src/wiiu/{name}"', file=out)
                 print(source[start:end], file=out)

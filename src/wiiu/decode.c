@@ -398,7 +398,8 @@ DECODER_RENDERER_CALLBACKS decoder_callbacks_wiiu = {
 
 // Only called by the local lab with no streaming session or worker active.
 // Return the confirmed image to the caller, bypassing the presentation queue.
-int bench_submit(char *data, int length, int number, unsigned *execute_us, void **out)
+int bench_submit(char *data, int length, int number, unsigned *execute_us,
+                 void **out, unsigned *output_id)
 {
   LENTRY entry = {.length=length,.data=data};
   DECODE_UNIT du = {.bufferList=&entry,.fullLength=length,.frameNumber=number};
@@ -408,5 +409,9 @@ int bench_submit(char *data, int length, int number, unsigned *execute_us, void 
   int rc = wiiu_decoder_submit_decode_unit(&du);
   bench_timer = NULL;
   bench_output = NULL;
+  // The framebuffer confirmed by frame_callback can belong to the preceding
+  // submission. Copy its identity before the lab releases the surface.
+  const yuv_texture_t *completed = *out;
+  *output_id = completed ? completed->frame_number : 0;
   return rc;
 }

@@ -119,6 +119,32 @@ class Comparison(unittest.TestCase):
         with self.assertRaises(ValueError):
             lab.compare([files[0]]*3)
 
+    def test_surface_sequence_and_versions(self):
+        files = self.inputs(stop=1)
+        old = self.root / 'v1.csv'
+        old.write_bytes(files[0].read_bytes())
+        with files[0].open() as stream:
+            rows = list(csv.reader(stream))[1:]
+        # A 5 ms main-loop gap does not change the duration of a submission.
+        with files[0].open('w', newline='') as stream:
+            writer = csv.writer(stream)
+            writer.writerow(lab.HEADER_V2)
+            for i, row in enumerate(rows):
+                row[9] = str(8000*180+5000)
+                writer.writerow(row + [i+61, i+60, 15000+5000*(i==44), 2, int(i==179)])
+        case = lab.analyze(files[0])['cases'][0]
+        self.assertEqual(case['output_us']['p100'], 20000)
+        self.assertEqual(case['total_us']['p100'], 8000)
+        with self.assertRaisesRegex(ValueError, 'версии'):
+            lab.compare(files)
+        with files[0].open() as stream:
+            stripped = [row[:len(lab.HEADER)] for row in csv.reader(stream)]
+        with old.open('w', newline='') as stream:
+            csv.writer(stream).writerows(stripped)
+        with self.assertRaisesRegex(ValueError, 'повторяет'):
+            lab.compare([files[0], old, files[2]])
+        self.assertNotIn('output_us', lab.analyze(old)['cases'][0])
+
     def test_conditions(self):
         files = self.inputs(stop=6)
         for opts in [dict(expanded=True),dict(extended=True),dict(tv=720),dict(size=42),dict(stop=0)]:

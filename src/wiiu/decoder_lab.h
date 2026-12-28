@@ -12,6 +12,7 @@ typedef struct {
     unsigned index,count,frames,failed,completed;
     unsigned pass,passes,files[3],prior_failed;
     int fps_tenths, p99_us;
+    unsigned output_p99_us, lag_frames;
     bool running;
 } DecoderLab;
 extern DecoderLab bench;
@@ -22,4 +23,6 @@ void bench_tick(void);
 void bench_stop(void);
 void bench_draw(void *texture, unsigned phase);
 unsigned bench_tv_height(void);
-int bench_submit(char *data, int length, int number, unsigned *execute_us, void **out);
+// output_id is the ID of the confirmed surface, or zero when no picture arrived.
+int bench_submit(char *data, int length, int number, unsigned *execute_us,
+                 void **out, unsigned *output_id);

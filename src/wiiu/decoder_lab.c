@@ -23,8 +23,9 @@ static LENTRY units[GOP];
 static bool opened;
 static unsigned phase,depth,index_in_pack;
 static const char *const modes[]={"decode","gx2","tv","mirror"};
-static struct Sample { unsigned exec,prepare,total,bytes; } samples[SAMPLES];
-static uint64_t wall_start;
+static struct Sample { unsigned exec,prepare,total,bytes,output_id,output_us; } samples[SAMPLES];
+static uint64_t wall_start,previous_start;
+static unsigned first_output_at;
 static const DecoderCase *current(void) { return &bench_cases[index_in_pack]; }
 static bool baseline(void) { return strstr(current()->name,"-c1s1r1")!=NULL; }
 
@@ -87,6 +88,8 @@ static bool next_case(void)
             bench.mode=modes[phase];
             bench.index=index_in_pack;
             bench.frames=0;
+            first_output_at=0;
+            previous_start=0;
             return true;
         }
         index_in_pack++;
@@ -100,6 +103,7 @@ static void begin_pass(void)
     bench.running=true;
     bench.completed=bench.failed=bench.count=0;
     bench.fps_tenths=bench.p99_us=0;
+    bench.output_p99_us=bench.lag_frames=0;
     bench.pass++;
     while (next_case()) { bench.count++; index_in_pack++; }
     index_in_pack=phase=0;
@@ -116,7 +120,8 @@ static void begin_pass(void)
         break;
     }
     if (!logfile) { fail("SD open"); return; }
-    fprintf(logfile,"clip,mode,tv_height,run,frame,bytes,execute_us,prepare_us,total_us,wall_us,status\n");
+    fprintf(logfile,"clip,mode,tv_height,run,frame,bytes,execute_us,prepare_us,total_us,wall_us,status,"
+                    "submit_id,output_id,output_us,first_output_at,pending_tail\n");
     if (fflush(logfile) || ferror(logfile)) fail("SD write");
 }
 
@@ -142,7 +147,7 @@ static void finish(const char *status)
     const DecoderCase *c=current();
     if (status) {
         bench.failed++;
-        fprintf(logfile,"%s,%s,%u,0,%u,0,0,0,0,0,%s\n",c->name,bench.mode,
+        fprintf(logfile,"%s,%s,%u,0,%u,0,0,0,0,0,%s,0,0,0,0,0\n",c->name,bench.mode,
                 bench_tv_height(),bench.frames,status);
     } else {
         unsigned sorted[SAMPLES];
@@ -151,13 +156,20 @@ static void finish(const char *status)
             struct Sample v=samples[i];
             sorted[i]=v.total;
             total+=v.total;
-            fprintf(logfile,"%s,%s,%u,%u,%u,%u,%u,%u,%u,%llu,ok\n",c->name,bench.mode,
+            unsigned submit_id=WARM+i+1;
+            // Cleanup may flush a final surface. It has no timed delivery.
+            unsigned pending_tail=(i+1==n) ? submit_id-v.output_id : 0;
+            fprintf(logfile,"%s,%s,%u,%u,%u,%u,%u,%u,%u,%llu,ok,%u,%u,%u,%u,%u\n",c->name,bench.mode,
                     bench_tv_height(),1+i/GOP,i%GOP,v.bytes,v.exec,v.prepare,v.total,
-                    (unsigned long long)wall);
+                    (unsigned long long)wall,submit_id,v.output_id,v.output_us,first_output_at,pending_tail);
         }
         qsort(sorted,n,sizeof *sorted,cmp);
         bench.fps_tenths=total ? (10000000ULL*n)/total : 0;
         bench.p99_us=sorted[(99*n+99)/100-1];
+        for (unsigned i=0;i<n;i++) sorted[i]=samples[i].output_us;
+        qsort(sorted,n,sizeof *sorted,cmp);
+        bench.output_p99_us=sorted[(99*n+99)/100-1];
+        bench.lag_frames=first_output_at-1;
         bench.completed++;
     }
     if (fflush(logfile) || ferror(logfile)) { fail("SD write"); return; }
@@ -190,18 +202,36 @@ void bench_tick(void)
         unsigned i=bench.frames;
         LENTRY *unit=&units[i%GOP];
         void *tex=NULL;
-        unsigned exec=0;
+        unsigned exec=0,output_id=0;
         uint64_t begin=metrics_us();
         if (i==WARM) wall_start=begin;
-        int rc=bench_submit(unit->data,unit->length,i+1,&exec,&tex);
-        unsigned prepare=metrics_us()-begin;
-        if (rc!=DR_OK || (!tex && i)) { finish(rc!=DR_OK ? "decode" : "missing"); return; }
+        int rc=bench_submit(unit->data,unit->length,i+1,&exec,&tex,&output_id);
+        uint64_t ready=metrics_us();
+        if (tex && !first_output_at) first_output_at=i+1;
+        // The live decoder retains at most one destination. After priming,
+        // every call must confirm the next surface, including across GOPs.
+        bool confirmed=tex ? output_id==i+2-first_output_at : i==0 && output_id==0;
+        if (rc!=DR_OK || !confirmed) {
+            if (tex) wiiu_release_texture(tex);
+            finish(rc!=DR_OK ? "decode" : "missing");
+            return;
+        }
+        // A delayed picture spans the preceding draw and main-loop gap.
+        // Use the original start, including the last warm-up submission.
+        uint64_t original=tex && output_id!=i+1 ? previous_start : begin;
+        previous_start=begin;
         if (tex) {
             if (phase) bench_draw(tex,phase);
             wiiu_release_texture(tex);
         }
-        unsigned elapsed=metrics_us()-begin;
-        if (i>=WARM) samples[i-WARM]=(struct Sample){exec,prepare,elapsed,unit->length};
+        uint64_t elapsed=metrics_us()-begin;
+        if (original>begin || ready-original>UINT32_MAX || elapsed>UINT32_MAX) {
+            fail("Timer range");
+            return;
+        }
+        if (i>=WARM) samples[i-WARM]=(struct Sample){
+            exec,ready-begin,elapsed,unit->length,output_id,ready-original
+        };
         if (++bench.frames==WARM+SAMPLES) { finish(NULL); return; }
     }
 }

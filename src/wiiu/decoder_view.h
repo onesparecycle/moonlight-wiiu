@@ -20,7 +20,7 @@ static void decoder_draw(void)
               ru ? "Ошибок за серию" : "Failures in series",bench.failed+bench.prior_failed);
         for (unsigned i=0;i<3;i++) if (bench.files[i])
             label(115+345*i,382,24,330,TAG,"decoder-%03u.csv",bench.files[i]);
-        paragraph(115,464,24,1050,MUTED,bench.running ?
+        paragraph(115,484,24,1050,MUTED,bench.running ?
             (ru ? "B остановит всю серию. Не извлекайте SD." : "B stops all passes. Keep the SD card inserted.") :
             bench.error || bench_cancelled ?
             (ru ? "Серия неполная. Проверьте SD и повторите тест." : "Incomplete series. Check SD and retry.") :
@@ -31,9 +31,9 @@ static void decoder_draw(void)
               ru ? "Ошибки" : "Failed",bench.failed);
         if (bench.fps_tenths)
             label(115,382,26,1060,TAG,"%s  %d.%d fps    P99  %d us",
-                  ru ? "Последний успех" : "Last success",bench.fps_tenths/10,
+                  ru ? "Шаг обработки" : "Processing step",bench.fps_tenths/10,
                   bench.fps_tenths%10,bench.p99_us);
-        paragraph(115,464,24,1050,MUTED,bench.running ?
+        paragraph(115,484,24,1050,MUTED,bench.running ?
             (ru ? "B остановит тест даже во время показа видео." : "Press B to stop even during playback.") :
             (ru ? "Откройте CSV с SD в WarpU Studio. Папка wiiu/apps/warpu." :
                   "Open the SD report in WarpU Studio from wiiu/apps/warpu."));
@@ -44,6 +44,14 @@ static void decoder_draw(void)
         paragraph(115,420,24,1050,MUTED,ru ?
             "X добавит CAVLC, срезы и опорные кадры. Y запустит три расширенных прогона. Нужна SD с папкой decoder." :
             "X adds CAVLC, slices and references. Y runs three extended passes. Requires decoder folder on SD.");
+    }
+    if (bench.completed) {
+        unsigned tenths=(bench.output_p99_us/10+5)/10;
+        label(115,427,24,1060,INK,"%s  %u.%u %s     %s",
+              ru ? "Последний успех · текстура P99" : "Last success · texture P99",
+              tenths/10,tenths%10,ru ? "мс" : "ms",
+              bench.lag_frames ? (ru ? "Отставание на 1 кадр" : "One frame behind") :
+                                 (ru ? "Без сдвига" : "Same submission"));
     }
     const struct key_hint keys[]={{"B",bench.running ? "Stop" : "Back"},{"A",ru ? "Базовый 44" : "Standard 44"},
                                   {"X",ru ? "Полный 52" : "Full 52"},{"Y","3x"}};
