@@ -43,7 +43,7 @@ static inline const char *tr_lab(const char *text)
         {"Newest frame","Свежий кадр"},
         {"Show the newest decoded frame. Older completed frames may be skipped.","Показывать самый свежий готовый кадр. Более старые кадры можно пропустить."},
         {"Frame age","Возраст кадра"},
-        {"Drop an old picture only if a newer one is ready. Try 20 ms at 60 fps.","Пропускать старый кадр, если готов новый. При 60 кадр/с попробуйте 20 мс."},
+        {"Auto skips old frames after 20 or 40 ms only if a newer frame is ready.","Авто пропускает кадр через 20 или 40 мс, только если готов новый."},
         {"Backlog recovery","При отставании"},
         {"Ask for a keyframe after three late P frames. Recovery can cause a pause.","Если три P-кадра опоздали, запросить ключевой кадр. Возможна пауза."},
         {"GamePad only","Только GamePad"},

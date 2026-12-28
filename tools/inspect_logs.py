@@ -161,7 +161,13 @@ def queue_lines(r):
             lines.append("Video waits from decode output through the GX2 flip wait. Audio samples the software queue in whole milliseconds. Physical A/V sync requires an external measurement.")
         if "av_stale" in e:
             lines.append(f"Age evictions {e['av_stale']} during the trial")
-    if "display_age_ms" in e:
+    if e.get("display_age_ms") == -1:
+        if e.get("latest_frame"):
+            lines.append("Auto age disabled by Newest frame")
+        else:
+            budget = e.get("delivery_budget_us")
+            lines.append("Auto age" + (f" · last budget {budget/1000:g} ms" if budget else ""))
+    elif "display_age_ms" in e:
         lines.append(f"Age limit {e['display_age_ms']} ms (0 disables age eviction)")
     if "audio_backend_ax" in e:
         lines.append("Audio renderer " + {0:"SDL", 1:"AX"}.get(e["audio_backend_ax"], "unknown"))

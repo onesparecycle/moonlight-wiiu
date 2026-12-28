@@ -16,7 +16,7 @@ enum LabID {
 enum { LAB_ROWS=5, LAB_PAGES=(F_COUNT+LAB_ROWS-1)/LAB_ROWS };
 static int lab,draft_disabled,draft_slop,draft_channels,draft_quit,draft_protocol;
 static bool lab_confirm;
-static const int ages[]={0,8,12,16,20,25,33,40,50,67,100,150,200,250};
+static const int ages[]={-1,0,8,12,16,20,25,33,40,50,67,100,150,200,250};
 static const int backlog[]={0,34,40,50,60,67,80,100,125,150,200,250};
 static const int buffers[]={0,128,256,512,768,1024,1280,1536,1792,2048,2304,2560,2816};
 static const int slop[]={0,1,2,3,4,5,6,8,10,12,16,20,24};
@@ -43,7 +43,7 @@ typedef struct {
 #define FLAG(name,key,desc,value) FIELD(name,key,desc,value,binary,"",onoff)
 static const LabField lab_fields[F_COUNT]={
     FLAG("Newest frame","latest_frame","Show the newest decoded frame. Older completed frames may be skipped.",draft.latest_frame),
-    FIELD("Frame age","display_age_ms","Drop an old picture only if a newer one is ready. Try 20 ms at 60 fps.",draft.display_age_ms,ages,"ms",NULL),
+    FIELD("Frame age","display_age_ms","Auto skips old frames after 20 or 40 ms only if a newer frame is ready.",draft.display_age_ms,ages,"ms",NULL),
     FIELD("Backlog recovery","backlog_ms","Ask for a keyframe after three late P frames. Recovery can cause a pause.",draft.backlog_ms,backlog,"ms",NULL),
     FLAG("GamePad only","gamepad_only","Skip TV video during play. The menu still uses both displays.",draft.gamepad_only),
     FIELD("Frame rate","fps","Use 60 for motion or try 30 to reduce decoder load.",draft.stream.fps,rates,"fps",NULL),
@@ -183,6 +183,7 @@ static void lab_value(int id,char *out,size_t cap)
     const LabField *f=&lab_fields[id];
     int v=*f->value;
     if (id==F_SIZE) snprintf(out,cap,"%d x %d",v,draft.stream.height);
+    else if (id==F_AGE && v==-1) snprintf(out,cap,"%s",tr("Auto"));
     else if (f->labels && v>=0 && v<f->n) snprintf(out,cap,"%s",tr(f->labels[v]));
     else if (!v && !f->labels) snprintf(out,cap,"%s",tr(id==F_BUFFER ? "Default" : "Off"));
     else snprintf(out,cap,"%d %s",v,tr(f->unit));

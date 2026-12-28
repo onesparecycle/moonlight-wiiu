@@ -305,6 +305,11 @@ int main(int argc, char **argv) {
   assert(c.warnings==2 && c.audio_ax && c.display_age_ms==8);
   assert(config_select_host(&c,1) && !c.audio_ax && c.display_age_ms==11);
   clear(&c);
+  write_config("[general]\ndisplay_age_ms=-1\n[host.one]\naddress=desk.local\ndisplay_age_ms=-2\n[host.two]\naddress=other.local\ndisplay_age_ms=0\n");
+  config_parse(0,NULL,&c);
+  assert(c.warnings==1 && c.display_age_ms==-1);
+  assert(config_select_host(&c,1) && c.display_age_ms==0);
+  clear(&c);
   discovered_profiles();
   write_config("address=good.local\napp=Saved\nfps=60\nautostream=yes\nmouse_mode=absolute\n"
                "video_levels=legacy\nvideo_matrix=bt709\n");

@@ -59,6 +59,8 @@ static void lab_flows(void)
     assert(c.stream.colorRange==original.stream.colorRange);
     KEY(PLUS); KEY(X); KEY(RIGHT); KEY(DOWN); KEY(RIGHT);
     assert(lab_note(lab).fix && draft.latest_frame && draft.display_age_ms);
+    KEY(LEFT); KEY(LEFT); assert(draft.display_age_ms==-1 && visible("Auto"));
+    KEY(RIGHT); KEY(RIGHT); assert(draft.display_age_ms==8);
     shot("39-age"); KEY(Y); assert(lab_confirm); KEY(B);assert(draft.latest_frame);
     KEY(Y);KEY(X); assert(!draft.latest_frame && !lab_confirm);
     KEY(R);KEY(RIGHT);KEY(UP); KEY(RIGHT);assert(draft.audio_ax && lab_note(F_AX).fix);

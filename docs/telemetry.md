@@ -32,7 +32,7 @@ The optional events below precede the version 1 trial trailer. They refer to the
 
 - `av_video_mean_us` measures average time between publishing a decoded texture and choosing it for display after the flip wait. `av_audio_mean_us` averages the software queue reported by the audio backend after packet handling. The sound samples have whole-millisecond resolution, reported in microseconds for comparison.
 - A full trial can include `av_video_first_us`, `av_video_last_us`, `av_audio_first_us` and `av_audio_last_us`. These are sample means for the first and last ten seconds. A growing queue can explain increasing delay. The two paths have different sampling clocks and omit later hardware stages. Use synchronized click and flash recordings to establish physical A/V offset.
-- `av_stale` counts expiry skips at selection. These frames also contribute to display drops. An expiry uses the newer decoded frame only if the previous one is strictly older than `display_age_ms`. An age of zero disables this check. With `latest_frame` enabled, the ready queue has only one entry.
+- `av_stale` counts expiry skips at selection. These frames also contribute to display drops. An expiry uses the newer decoded frame only if the previous one is strictly older than `display_age_ms`. An age of zero disables this check. With Auto (`display_age_ms = -1`), expiry uses the current budget described below. With `latest_frame` enabled, the ready queue has only one entry.
 - `audio_backend_ax` reports the opened backend. A value of 1 means AX, 0 means SDL. `audio_ax_fallback` identifies an AX setup error. AX underruns, silent frames and resyncs cover the entire session. Check them along with trims and the measured interval.
 
 ## Overlay
@@ -85,3 +85,32 @@ The first returned H.264 picture records output dimensions, stride, status and G
 The optional backlog_ms guard triggers only on Sunshine. Three consecutive late P frames must each have two or more other pending frames. The client then requests a reference refresh with a one-second cooldown. Compare logs at zero and 50 ms. The newest-frame switch operates after decode and works independently.
 
 The input worker sends one neutral GamePad report after a 100 ms gap. pad_gap_ms measures delays over 25 ms between fresh reports. The adaptive option temporarily shortens a slower poll interval to 4 ms for 500 ms after activity. An audio_queue_empty observation means SDL had no queued bytes after playback began. It cannot prove a physical underrun. sd_flush_us times explicit periodic flushes on the writer thread and excludes buffered writes elsewhere. Steam now drains audio independently of video.
+
+
+## Automatic frame age on Wii U
+
+In Feature lab, turn off **Newest frame** and move left from **Off** on
+**Frame age** to select **Auto**. Save for this host or apply for one run.
+The configuration equivalent is `latest_frame = false` and `display_age_ms = -1`.
+Choosing **Off** restores the default FIFO. No Home feedback or server support
+is required. Manual values of 1–250 ms still set a fixed limit.
+
+The Wii U starts at 40 ms. Every seven gaps between completed decoder outputs,
+a median at or below 21 ms selects 20 ms, a median at or above 26 ms selects
+40 ms, and intermediate values keep the previous budget. A gap above 125 ms
+or a clock reversal restarts sampling at 40 ms. The event `delivery_budget_us`
+records the initial choice and changes. Newest frame takes precedence and
+disables this sampling.
+
+After the flip wait, a decoded frame strictly older than the budget is skipped
+only when another completed frame is ready. This does not evict decoder-held
+surfaces, alter H.264 references or impose a hard bound on latency. With only
+one frame ready the renderer always draws it. The thresholds target 30 and
+60 fps and are experimental.
+
+For a hardware comparison use the same scene, host, resolution, network and
+audio settings. Alternate Off and Auto for three one-minute trials each at
+30 and 60 fps. Include a short interruption and verify recovery. Compare
+`av_video_mean_us`, `av_stale`, total drops and p99 presentation gaps. A shorter
+queue can trade smoothness for freshness. Measure input-to-display latency
+separately before claiming an improvement.

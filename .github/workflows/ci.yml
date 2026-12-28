@@ -22,6 +22,17 @@ jobs:
           name: WarpU-menu
           path: previews/home-*.png
           if-no-files-found: error
+  frame-delivery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check decoded frame ownership, age policy and reports
+        run: |
+          CFLAGS="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all" python3 tests/media/run.py
+          python3 tests/trial/inspect.py
   packages:
     runs-on: ubuntu-latest
     steps:

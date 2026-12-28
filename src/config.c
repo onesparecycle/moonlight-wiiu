@@ -109,7 +109,7 @@ enum option_type { NUMBER, ZERO_OR_RANGE, BITRATE, POWER_OF_TWO, BOOLEAN, REMOTE
   X(localaudio, c->localaudio, BOOLEAN, 0, 0, 0, 1) \
   X(auto_discover, c->auto_discover, BOOLEAN, 1, 0, 0, 1) \
   X(audio_ax, c->audio_ax, BOOLEAN, 0, 0, 0, 1) \
-  X(display_age_ms, c->display_age_ms, ZERO_OR_RANGE, 0, 1, 250, 1) \
+  X(display_age_ms, c->display_age_ms, NUMBER, 0, -1, 250, 1) \
   X(video_levels, c->video_levels, LEVELS, VIDEO_LEVELS_AUTO, 0, 0, 1) \
   X(video_matrix, c->video_matrix, MATRIX, VIDEO_MATRIX_AUTO, 0, 0, 1) \
   X(chroma_filter, c->chroma_filter, NUMBER, 2, 0, 2, 1) \

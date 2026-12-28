@@ -2,6 +2,7 @@
 #include "decoder_lab.h"
 #include "metrics.h"
 #include "quick.h"
+#include "delivery.h"
 #include <coreinit/event.h>
 #include <coreinit/time.h>
 
@@ -58,6 +59,7 @@ static OSFastMutex queueMutex;
 static OSEvent frameReady;
 static yuv_texture_t* queued[NUM_BUFFERS];
 static unsigned readyCount;
+static delivery_cadence_t cadence;
 static unsigned nextTexture;
 static unsigned tvClears;
 static uint64_t last_video;
@@ -66,6 +68,7 @@ void wiiu_reset_frames(void)
 {
   // Called before the first decode of each session, when there are no users.
   readyCount = nextTexture = 0;
+  cadence = (delivery_cadence_t){0};
   last_video = 0;
   tvClears = media_config.gamepad_only ? 3 : 0;
   OSResetEvent(&frameReady);
@@ -183,9 +186,16 @@ void wiiu_queue_frame(yuv_texture_t* tex)
     ++dropped;
   }
   tex->queued_us = metrics_us();
+  unsigned changed = 0;
+  if (wiiu_display_age_ms == -1 && !media_config.latest_frame) {
+    unsigned previous = cadence.budget_us;
+    unsigned budget = delivery_observe(&cadence, tex->queued_us);
+    if (previous != budget) changed = budget;
+  }
   queued[readyCount++] = tex;
   OSFastMutex_Unlock(&queueMutex);
   OSSignalEvent(&frameReady);
+  if (changed) metrics_event("delivery_budget_us", (int)changed);
   if (dropped)
     metrics_drop(dropped);
 }
@@ -251,8 +261,10 @@ void wiiu_stream_draw(void)
   OSFastMutex_Lock(&queueMutex);
   uint64_t pick = metrics_us();
   unsigned stale = 0;
-  while (wiiu_display_age_ms && readyCount > 1 && pick >= queued[0]->queued_us &&
-         pick - queued[0]->queued_us > (unsigned)wiiu_display_age_ms * 1000u) {
+  unsigned budget = wiiu_display_age_ms == -1 ? cadence.budget_us :
+                    (unsigned)wiiu_display_age_ms * 1000u;
+  while (budget && readyCount > 1 && pick >= queued[0]->queued_us &&
+         pick - queued[0]->queued_us > budget) {
     take_oldest()->in_use = false;
     ++stale;
   }

@@ -7,6 +7,7 @@
 #include <string.h>
 #include "video_color.h"
 #include "quick.h"
+#include "delivery.h"
 
 #ifdef NDEBUG
 #error Enable assertions for this test
@@ -38,7 +39,7 @@ typedef int SDL_AudioDeviceID;
 #define H264_ERROR_INVALID_SPS 26
 
 static uint64_t now;
-static int ageCuts, heldUs;
+static int ageCuts, heldUs, budgetEvent, budgetChanges;
 static int dropped, status, decoderRc, sent, motor;
 static int disable_gamepad, state, drawTV, drawDRC, lastFrame;
 static uint32_t audioBytes, audioMs, audioTrims;
@@ -72,6 +73,7 @@ static int VPADControlMotor(int c, uint8_t* pattern, int len)
   return 0;
 }
 static void metrics_event(const char* label, int value) {
+  if (!strcmp(label, "delivery_budget_us")) { budgetEvent=value; ++budgetChanges; }
   if (!strcmp(label, "effective_levels")) ++levelsEvents;
   if (!strcmp(label, "effective_matrix")) ++matrixEvents;
 }
@@ -313,6 +315,65 @@ static void test_expiry(void)
   wiiu_display_age_ms=0;
 }
 
+static void auto_output(unsigned interval, unsigned number)
+{
+  now += interval;
+  yuv_texture_t *tex = wiiu_acquire_texture(textures);
+  assert(tex);
+  tex->frame_number = number;
+  wiiu_queue_frame(tex);
+}
+
+static void test_auto_delivery(void)
+{
+  wiiu_display_age_ms = -1;
+  wiiu_reset_frames();
+  int before = dropped, cuts = ageCuts;
+  auto_output(0,1);
+  assert(budgetEvent==40000 && budgetChanges==1);
+  wiiu_stream_draw();
+  unsigned jitter[] = {17,30,3,16,17,17,16};
+  for (unsigned i=0;i<7;i++) {
+    auto_output(jitter[i],2+i);
+    wiiu_stream_draw();
+  }
+  assert(budgetEvent==20000 && budgetChanges==2);
+  // A replacement arriving during the flip wait is eligible. A reserved
+  // decoder surface must never be treated as a completed replacement.
+  yuv_texture_t *reserved = wiiu_acquire_texture(textures);
+  auto_output(17,9);
+  now+=21;
+  nextFrameOnWait=10;
+  wiiu_stream_draw();
+  assert(lastFrame==10 && heldUs==0 && ageCuts==cuts+1 && dropped==before+1);
+  assert(reserved->in_use && !readyCount);
+  wiiu_release_texture(reserved);
+  for (unsigned i=0;i<5;i++) {
+    auto_output(33,11+i);
+    wiiu_stream_draw();
+  }
+  assert(budgetEvent==40000 && budgetChanges==3);
+  auto_output(33,16);
+  auto_output(33,17);
+  wiiu_stream_draw();
+  assert(lastFrame==16 && heldUs==33000);
+  now+=500;
+  wiiu_stream_draw();
+  assert(lastFrame==17 && heldUs==500000 && ageCuts==cuts+1);
+  auto_output(0,18);
+  assert(!cadence.count);
+  wiiu_stream_draw();
+  wiiu_reset_frames();
+  assert(!cadence.budget_us);
+  media_config.latest_frame=true;
+  auto_output(17,19);
+  auto_output(1,20);
+  wiiu_stream_draw();
+  assert(lastFrame==20 && budgetChanges==3 && !cadence.budget_us);
+  media_config.latest_frame=false;
+  wiiu_display_age_ms=0;
+}
+
 static void test_color(DECODE_UNIT *du)
 {
   H264DecodedVuiParameters signal = {1, 1, 1, 1};
@@ -380,6 +441,7 @@ static void test_decode(void)
   assert(wiiu_decoder_submit_decode_unit(&du) == DR_NEED_IDR && status == 2);
   assert(!readyCount);
   decoderRc = 0;
+  wiiu_display_age_ms = -1;
   outputMode = 1;
   du.frameNumber = 41;
   assert(wiiu_decoder_submit_decode_unit(&du) == DR_OK && !readyCount && status == 4);
@@ -395,6 +457,7 @@ static void test_decode(void)
   vuiPresent = 0;
   vui = NULL;
   wiiu_release_texture(delayed);
+  wiiu_display_age_ms = 0;
   outputMode = 2;
   assert(wiiu_decoder_submit_decode_unit(&du) == DR_NEED_IDR && !readyCount && flushes);
   for (outputMode = 3; outputMode <= 7; ++outputMode) {
@@ -456,6 +519,7 @@ int main(void)
   test_audio();
   test_presentation();
   test_expiry();
+  test_auto_delivery();
   test_decode();
   puts("PASS 400000 frame transitions, IDR recovery, texture ownership, FIFO/latest, "
        "GamePad-only output, audio queue, input shortcuts, view-only mode and rumble.");

@@ -70,6 +70,8 @@ with tempfile.TemporaryDirectory() as tmp:
           "0,display_age_ms,20\n0,av_stale,1\n0,av_video_mean_us,6789\n0,av_video_first_us,4000\n"
           "0,av_video_last_us,8000\n0,av_audio_mean_us,15000\n0,av_audio_first_us,5000\n"
           "0,av_audio_last_us,27000\n0,audio_ax_underruns,2\n0,audio_ax_silent_frames,960\n0,audio_ax_resyncs,0\n")
+    check(events().replace(prefix, prefix+"0,display_age_ms,-1\n0,delivery_budget_us,40000\n1,delivery_budget_us,20000\n"),
+          "Auto age · last budget 20 ms", absent=("Age limit -1",))
     check(events().replace(prefix, prefix+av), "Video queue mean 6.79 ms", "Audio queue mean 15.00 ms",
           "change +22.00 ms", "change +4.00 ms", "Age limit 20 ms", "Age evictions 1",
           "Audio renderer AX", "underruns 2", "inserted silence 20.00 ms", "resyncs 0")
