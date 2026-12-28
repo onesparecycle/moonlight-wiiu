@@ -84,7 +84,7 @@ jobs:
           path: WarpU-*-HBL.zip
           if-no-files-found: error
   mac-bridge:
-    if: github.repository == 'onesparecycle/moonlight-wiiu' && github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/release/') || github.ref == 'refs/heads/feature/decoder-benchmark')
+    if: github.repository == 'onesparecycle/moonlight-wiiu' && github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/release/') || github.ref == 'refs/heads/feature/decoder-benchmark' || startsWith(github.ref, 'refs/heads/feature/p1-'))
     strategy:
       fail-fast: false
       matrix:
