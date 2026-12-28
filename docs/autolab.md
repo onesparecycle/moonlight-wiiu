@@ -1,4 +1,8 @@
-# WarpU Studio · Field Lab · RC3.9.8
+# WarpU Studio · Network Lab · RC3.9.9
+
+**RC3.9.9** · [Network Lab и парная проверка с WarpU Home](network-lab.md). Для отчёта без Wii U откройте WarpU-Network-Lab.html из релиза. В архиве Network Lab находятся исходные таблицы и инструменты для повторного прогона. Decoder 2.0 различает длительность вызова и задержку появления подтверждённой текстуры. CSV старой версии открывайте отдельно.
+
+**Offline receiver lab** · [Replay and paired Home setup](network-lab.md). Open the standalone WarpU-Network-Lab.html report locally. Decoder 2.0 separates the current step from confirmed output latency. Keep legacy runs in a separate series.
 
 ## С чего начать
 
