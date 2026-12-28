@@ -21,6 +21,7 @@ if __name__=='__main__':
         print(save_decoder(opts.csv,opts.out))
         raise SystemExit(0)
 
+import color_decision as color
 from optics import Lamp, Pacing, spatial, summarize_spatial, MTF
 import av
 import cv2 as cv
@@ -151,10 +152,13 @@ class Capture(CaptureEdges):
             xy,H,mode=tagged[0]
             if mode=='cadence':
                 self.experiment='cadence'
-                if len(self.boards)==2 and self.boards[1][2]==mode:
+                if (len(self.boards)==2 and self.boards[1][2]==mode and
+                        abs(self.boards[0][0][1]-self.boards[1][0][1])<frame.shape[0]*.12):
                     for k,(_,warp,_) in enumerate(self.boards):
                         self.cadence.add(k,t,event_id(rectify(frame,warp)))
                 else:
+                    for k in (0,1):
+                        self.cadence.add(k,t,None)
                     self.rejected+=1
                 return
             if mode in MTF:
@@ -208,7 +212,8 @@ class Capture(CaptureEdges):
         timing_ok = .003<=step<=.010 and out['gaps']<.01*self.frames
         if self.experiment=='cadence':
             d=self.cadence.report(step)
-            out.update(cadence=d,complete=bool(timing_ok and d['valid']))
+            # Only gaps within the target sequence affect pacing evidence.
+            out.update(cadence=d,complete=d['valid'])
             return out
         if self.experiment=='spatial':
             d=summarize_spatial(self.detail)
@@ -254,24 +259,23 @@ class Capture(CaptureEdges):
 
 
 def evaluate(samples):
-    stable = {}
+    stable, noise = {}, {}
     report = dict(valid=False,modes={})
     for name,rows in samples.items():
         # Discard both boundaries, including delayed desktop updates.
         interior = [v for t,v in rows if rows[0][0]+.35<t<rows[-1][0]-.2]
-        if len(interior)>=5:
-            rgb = np.median(interior,axis=0)
-            noise = float(np.percentile(abs(np.array(interior)-rgb),95))
-            if noise<=7:
-                stable[name] = rgb
+        try:
+            stable[name], noise[name] = color.summarize(interior, 5)
+        except color.MeasurementError as exc:
+            report.setdefault('rejected', {})[name] = exc.reason
     missing = [m for m in MODES if m not in stable]
     if missing:
         return dict(report,missing=missing)
-    ref = (stable['native']+stable['endref'])/2
-    drift = abs(stable['native']-stable['endref'])
-    report.update(drift_p95=float(np.percentile(drift,95)),reference_rgb=ref.tolist(),cells=CELLS)
-    if report['drift_p95']>6 or (ref[CELLS.index(48)]-ref[0]).min()<120:
-        return dict(report,error='Exposure drift or insufficient contrast')
+    try:
+        ref, drift = color.reference(stable['native'], stable['endref'])
+    except color.MeasurementError as exc:
+        return dict(report,error=str(exc),reason=exc.reason)
+    report.update(drift_p95=drift,reference_rgb=ref.tolist(),cells=CELLS)
     report['fields'] = {}
     for field in FIELDS:
         a,b = 'n'+field,'s'+field
@@ -284,18 +288,14 @@ def evaluate(samples):
                 native_spread=float(np.percentile(abs(local-np.median(local,axis=0)),95)))
     for name in MODES[1:-1]:
         delta = stable[name]-ref
-        err = abs(delta)
-        report['modes'][name] = dict(mae=float(err.mean()),p95=float(np.percentile(err,95)),
+        report['modes'][name] = dict(color.score(delta),
             bias_rgb=delta.mean(0).tolist(),delta_rgb=delta.tolist(),
-            shadow=float(delta[:4].mean()),highlight=float(delta[-4:].mean()))
-    scores = report['modes']
-    base = scores['base']
-    best = min(MODES[5:9],key=lambda m:scores[m]['mae'])
-    win = scores[best]
-    threshold = max(2,report['drift_p95'])
-    better = (base['mae']-win['mae']>threshold and win['p95']<=base['p95']
-              and all(abs(win[k])<=abs(base[k])+threshold for k in ('shadow','highlight')))
-    report.update(valid=True,recommendation=best if better else 'base')
+            shadow=float(delta[color.DARK].mean()),highlight=float(delta[color.LIGHT].mean()))
+    relevant = ('native', 'endref', 'base', *color.CHOICES)
+    decision = color.decide(report['modes'], drift, max(noise[m] for m in relevant))
+    best = decision['candidate']
+    better = decision['reason']=='better'
+    report.update(valid=True,decision=decision,recommendation=best if better else 'base')
     if better:
         report['candidate'] = dict(video_levels='limited' if best.startswith('lim') else 'full',
                                    video_matrix='bt'+best[-3:])
@@ -391,13 +391,30 @@ def save(report,prefix):
             page.append('<p>Partial data. Repeat with all corners visible and locked focus.</p>')
         if 'cadence' in report:
             d=report['cadence']
+            if d.get('camera_fps'):
+                page.append(f'<p>Recording · {d["camera_fps"]:.1f} fps by timestamp · '
+                            f'{d["active_gaps"]} gaps during the trial · unreadable samples '
+                            f'{d["unread_samples"][0]} monitor / {d["unread_samples"][1]} GamePad</p>')
+            if 'reason' in d:
+                page.append(f'<p><b>Inconclusive.</b> {d["reason"]}</p>')
             if 'matched' in d:
-                page.append(f'<p>Matched {d["matched"]} / {d["host_ids"]} · unseen IDs {d["missing_ids"]} · longer holds in ms {d["longer_holds_ms"]}</p>')
-                page.append('<p>Unreadable frames can resemble losses. Compare with the camera sampling interval.</p>')
+                page.append(f'<p>Matched {d["matched"]} / {d["host_ids"]} monitor IDs.</p>')
+                def ids(values):
+                    return ', '.join(map(str,values)) or 'none'
+                if d.get('host_unseen_ids'):
+                    page.append(f'<p>Excluded · IDs unseen on the monitor {ids(d["host_unseen_ids"])}</p>')
+                if d.get('valid') and 'likely_skipped_ids' in d:
+                    page.append(f'<p><b>Likely skipped on GamePad</b> · {ids(d["likely_skipped_ids"])}</p>')
+                    holds=(f'#{i} (+{v:.1f} ms)' for i,v in d['longer_holds_ms'].items())
+                    page.append(f'<p><b>Longer holds than monitor</b> · {ids(holds)}</p>')
+                page.append(f'<p>Uncertain · unseen IDs {ids(d.get("uncertain_ids",d["missing_ids"]))}'
+                            f' · possible holds {ids(d.get("uncertain_hold_ids",[]))}</p>')
+                page.append('<p>Only uninterrupted transitions count as evidence. '
+                            'A camera can miss a short presentation. This test cannot locate the cause of a skip.</p>')
+                if d['interval_ms']:
+                    page.append('<h3>GamePad intervals · continuous observations only</h3>')
                 for i,v in enumerate(d['interval_ms']):
                     page.append(f'<i title="{i}: {v} ms" style="display:inline-block;width:6px;margin:1px;height:{min(180,v*3)}px;background:{"#ff9b67" if v>25 else "#61e5e0"}"></i>')
-            else:
-                page.append(d['reason'])
         else:
             for name,d in report['spatial'].items():
                 page.append(f'<h3>{name} · MTF50 {d["mtf50_cyc_per_sample"]:.3f} cycles/sample (cap 0.5)</h3>')
@@ -437,6 +454,11 @@ def save(report,prefix):
         page.append('Rejected · '+c.get('error',', '.join(c.get('missing',[]))))
     else:
         page.append(f"<b>{c['recommendation']}</b> · reference drift p95 {c['drift_p95']:.1f} · mean absolute channel error per tile (0–255). Hover for signed RGB.")
+        if 'decision' in c:
+            d = c['decision']
+            page.append(f"<p>{d['message']} Gain over base {d['gain']:.2f} · "
+                        f"margin required &gt; {d['threshold']:.2f} · {d['candidate']} vs "
+                        f"{d['runner_up']} gap {d['separation']:.2f}.</p>")
         for field in FIELDS:
             if field not in c['fields']:
                 page.append('<p>Missing field · '+field+'</p>')

@@ -10,11 +10,13 @@ typedef struct {
     const char *mode,*error;
     char filename[48];
     unsigned index,count,frames,failed,completed;
+    unsigned pass,passes,files[3],prior_failed;
     int fps_tenths, p99_us;
     bool running;
 } DecoderLab;
 extern DecoderLab bench;
 extern const DecoderCase bench_cases[];
+enum { BENCH_STANDARD, BENCH_EXTENDED, BENCH_REPEAT };
 void bench_start(unsigned depth);
 void bench_tick(void);
 void bench_stop(void);

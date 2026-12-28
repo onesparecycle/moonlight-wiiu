@@ -94,12 +94,13 @@ static bool next_case(void)
     return false;
 }
 
-void bench_start(unsigned extended)
+static void begin_pass(void)
 {
-    bench_stop();
     phase=index_in_pack=0;
-    depth=extended;
-    bench=(DecoderLab){.running=true};
+    bench.running=true;
+    bench.completed=bench.failed=bench.count=0;
+    bench.fps_tenths=bench.p99_us=0;
+    bench.pass++;
     while (next_case()) { bench.count++; index_in_pack++; }
     index_in_pack=phase=0;
     next_case();
@@ -111,11 +112,20 @@ void bench_start(unsigned extended)
         if (stat(path,&st)==0) continue;
         if (errno!=ENOENT) break;
         logfile=fopen(path,"w");
+        if (logfile) bench.files[bench.pass-1]=i;
         break;
     }
     if (!logfile) { fail("SD open"); return; }
     fprintf(logfile,"clip,mode,tv_height,run,frame,bytes,execute_us,prepare_us,total_us,wall_us,status\n");
     if (fflush(logfile) || ferror(logfile)) fail("SD write");
+}
+
+void bench_start(unsigned extended)
+{
+    bench_stop();
+    depth=extended;
+    bench=(DecoderLab){.passes=extended==BENCH_REPEAT ? 3u : 1u};
+    begin_pass();
 }
 
 static int cmp(const void *a,const void *b)
@@ -152,7 +162,15 @@ static void finish(const char *status)
     }
     if (fflush(logfile) || ferror(logfile)) { fail("SD write"); return; }
     index_in_pack++;
-    if (!next_case()) bench_stop();
+    if (!next_case()) {
+        bench_stop();
+        // Only a completed pass may advance. User cancellation, HOME,
+        // checksum errors and failed SD flushes all stop the entire series.
+        if (!bench.error && bench.pass<bench.passes) {
+            bench.prior_failed+=bench.failed;
+            begin_pass();
+        }
+    }
 }
 
 void bench_tick(void)

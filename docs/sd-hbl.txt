@@ -1,5 +1,6 @@
-WarpU RC3.9.7  /  Homebrew Launcher  /  RPX test
-Auto Lab  /  Down > ZR > Plus > X  /  copy decoder/ with the executable
+WarpU RC3.9.8  /  Homebrew Launcher  /  RPX test
+Auto Lab  /  Down > ZR > Plus > Y  /  3 x 52  /  copy all 19 decoder clips
+Studio  /  Репетиция — без консоли. Проверка GamePad — с одной камерой.
 
 Desktop/WarpU-Studio.cmd  (Windows)  /  Desktop/WarpU-Studio.command  (macOS)
 RU / EN  Desktop/docs/autolab.md  ·  Desktop/tools/autolab.py

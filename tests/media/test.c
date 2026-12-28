@@ -47,6 +47,7 @@ static int nextFrameOnWait;
 static int volume = 100, quickDraws;
 static bool panel, preview;
 static int optical;
+static void *gatedShader;
 static int prepareCount, hudCount, levelsEvents, matrixEvents;
 static const float *tvUniforms, *drcUniforms;
 int quick_volume(void) { return volume; }
@@ -254,6 +255,21 @@ static void test_presentation(void)
     assert(prepareCount == 1 && tvUniforms == drcUniforms);
     assert(tvUniforms == (preview ? video_legacy_uniforms : sample->color_uniforms));
     assert(hudCount == 2 * i && quickDraws == 6 + 2 * i);
+  }
+  int drawn = quickDraws;
+  now += 180;
+  optical=2;
+  wiiu_stream_draw();
+  assert(quickDraws==drawn);
+  for (optical=5; optical<=27; optical+=22) {
+    for (int available=0;available<=1;available++) {
+      gatedShader=available ? &drawn : NULL;
+      sample=wiiu_acquire_texture(textures);
+      wiiu_queue_frame(sample);
+      wiiu_stream_draw();
+      drawn+=2*available;
+      assert(quickDraws==drawn);
+    }
   }
   panel = false;
   for (optical=3; optical<=9; optical++) {

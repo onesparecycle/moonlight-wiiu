@@ -7,50 +7,45 @@ from pathlib import Path
 import socket
 import time
 
-from autolab import cv,np,locate,rectify,colors,target
+from autolab import cv,locate,rectify,colors,target
 from optics import MTF,edge_target,lamp_card
 from warpu_qa import Client,Driver,Failure,PORT,private_ip,read_key
+from color_decision import CHOICES, MESSAGES, MeasurementError, summarize, reference, score, decide
 
 
 def optimize(measure):
     """Two passes with independent references, reversed order on confirmation."""
     rows=[]
-    def get(mode):
-        samples=np.array(measure(mode),float)
-        if samples.ndim!=3 or samples.shape[1:]!=(55,3) or len(samples)<6 or not np.isfinite(samples).all():
-            raise Failure('Need six complete samples per setting.')
-        median=np.median(samples,axis=0)
-        if np.percentile(abs(samples-median),95)>6:
-            raise Failure('Camera unstable. Lock exposure, focus and white balance.')
-        return median
-
     def phase(modes):
-        ref=get('native')
-        measured={mode:get(mode) for mode in modes}
-        after=get('endref')
-        drift=float(np.percentile(abs(after-ref),95))
-        if drift>6 or (ref.max(0)-ref.min(0)).min()<120:
-            raise Failure('Exposure drift or insufficient reference contrast.')
-        reference=(ref+after)*.5
-        scores={}
-        for name,value in measured.items():
-            error=abs(value-reference)
-            scores[name]=dict(mae=float(error.mean()),p95=float(np.percentile(error,95)),
-                extremes=float(np.concatenate((error[:4],error[-4:])).mean()))
-        rows.append(dict(drift=drift,scores=scores))
-        return scores,max(2.,drift)
+        data={name:summarize(measure(name),6) for name in ('native',*modes,'endref')}
+        ref,drift=reference(data['native'][0],data['endref'][0])
+        deltas={name:data[name][0]-ref for name in modes}
+        scores={name:score(delta) for name,delta in deltas.items()}
+        row=decide(scores,drift,max(noise for _,noise in data.values()))
+        rows.append(dict(row,scores=scores))
+        return ref,row,deltas
 
-    def gain(scores,mode,limit):
-        a,b=scores['base'],scores[mode]
-        return (a['mae']-b['mae']>limit and b['p95']<=a['p95'] and
-                b['extremes']<=a['extremes']+limit)
-
-    choices=['lim601','lim709','full601','full709']
-    first,limit=phase(['base']+choices)
-    winner=min(choices,key=lambda k:first[k]['mae'])
-    check,threshold=phase([winner,'base'])
-    ok=gain(first,winner,limit) and gain(check,winner,threshold)
-    result=dict(passes=rows,candidate=winner,confirmed=bool(ok),selected=winner if ok else 'base')
+    before,first,initial=phase(['base',*CHOICES])
+    winner=first['candidate']
+    reason=first['reason']
+    if reason=='better':
+        after,check,repeat=phase([winner,'base'])
+        # A camera reset between passes can evade both within-pass checks.
+        try:
+            reference(before,after)
+        except MeasurementError as exc:
+            reason=exc.reason
+        else:
+            reason=check['reason']
+            if reason=='better':
+                # A benefit in both passes is insufficient if the stream
+                # itself changed color while the reference stayed stable.
+                changes=[score(delta-initial[name])['p95'] for name,delta in repeat.items()]
+                rows[-1]['repeat_p95']=max(changes)
+                reason='unstable' if max(changes)>6 else 'confirmed'
+    ok=reason=='confirmed'
+    result=dict(passes=rows,candidate=winner,confirmed=ok,selected=winner if ok else 'base',
+                reason=reason,message=MESSAGES[reason])
     if ok:
         result['settings']=dict(video_matrix='bt'+winner[-3:],
             video_levels='limited' if winner.startswith('lim') else 'full')
@@ -70,8 +65,9 @@ def display(image,seconds):
 def consensus(primary,secondary):
     primary=dict(primary)
     primary['second_camera']=secondary
-    if not secondary['confirmed'] or secondary['selected']!=primary['selected']:
-        primary.update(selected='base',confirmed=False)
+    if primary['confirmed'] and (not secondary['confirmed'] or secondary['selected']!=primary['selected']):
+        primary.update(selected='base',confirmed=False,reason='camera_disagreement',
+                       message=MESSAGES['camera_disagreement'])
         primary.pop('settings',None)
     return primary
 
@@ -148,14 +144,15 @@ def run(driver,mode,camera,secondary=None):
                 # choose another finalist there is no independent confirmation.
                 other=iter(recordings)
                 def replay(name):
-                    actual,groups=next(other)
-                    if actual!=name:
+                    record=next(other,None)
+                    if record is None or record[0]!=name:
                         raise Failure('Camera candidates disagree')
-                    return groups[1]
+                    return record[1]
                 try:
                     second=optimize(replay)
                 except Failure as e:
-                    second=dict(confirmed=False,selected='base',reason=str(e))
+                    second=dict(confirmed=False,selected='base',message=str(e),
+                                reason=getattr(e,'reason','camera_disagreement'))
                 result=consensus(result,second)
             change(result['selected'])
             display(chart,2)

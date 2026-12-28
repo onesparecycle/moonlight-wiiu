@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Relative optical measurements in rectified 640 x 360 coordinates."""
+from bisect import bisect_right
 from collections import defaultdict
 import cv2 as cv
 import numpy as np
@@ -72,41 +73,110 @@ def summarize_spatial(samples):
 
 
 class Pacing:
+    """Compare visible IDs, keeping unobserved camera intervals out of the evidence."""
     def __init__(self):
-        self.times=[defaultdict(list),defaultdict(list)]
-        self.unread=[0,0]
-        self.last=[0,0]
+        self.samples=[[],[]]
 
     def add(self,k,t,v):
-        if v is None or v<1 or v>110 or v<self.last[k]:
-            self.unread[k]+=1
-            return
-        self.last[k]=v
-        self.times[k][v].append(t)
+        self.samples[k].append((t,v))
+
+    @staticmethod
+    def _timeline(samples):
+        # A corrupt high ID with correct parity must not invalidate the entire
+        # remaining clip. Retain the longest nondecreasing subsequence. Indices
+        # preserve every hole in the sequence, including rejected codes.
+        tails,ends,previous=[],[],{}
+        for j,(_,v) in enumerate(samples):
+            if v is None or not 1<=v<=110:
+                continue
+            n=bisect_right(tails,v)
+            previous[j]=ends[n-1] if n else None
+            if n==len(tails):
+                tails.append(v)
+                ends.append(j)
+            else:
+                tails[n]=v
+                ends[n]=j
+        keep=[]
+        j=ends[-1] if ends else None
+        while j is not None:
+            keep.append(j)
+            j=previous[j]
+        visible=defaultdict(list)
+        for j in reversed(keep):
+            visible[samples[j][1]].append(j)
+        return visible,len(samples)-len(keep)
 
     def report(self,step):
-        host,pad=self.times
+        (host,hu),(pad,pu)=map(self._timeline,self.samples)
+        # A long outage is more damaging than a single absent camera frame.
+        gaps=[b[0]-a[0] for a,b in zip(self.samples[0],self.samples[0][1:]) if b[0]-a[0]>step*1.6]
+        lost=sum(round(g/step)-1 for g in gaps) if step>0 else 0
+        result=dict(valid=False,unread_samples=[hu,pu],active_gaps=len(gaps),
+                    estimated_gap_samples=lost,
+                    camera_fps=round(1/step,1) if step>0 else None)
         if min(len(host),len(pad))<40:
-            return dict(valid=False,reason='Need both screens and more distinct frames')
+            return dict(result,reason='Need both screens and more distinct frames')
         lo=max(min(host),min(pad))+1
         hi=min(max(host),max(pad))-1
         observed=[i for i in host if lo<=i<=hi]
         if len(observed)<40:
-            return dict(valid=False,reason='Short overlap')
+            return dict(result,reason='Short overlap')
         missing=[i for i in observed if i not in pad]
         common=[i for i in observed if i in pad]
-        holds={}
+        if not .003<=step<=1/114:
+            result['reason']='Use an original 120 or 240 fps recording with capture timestamps.'
+        elif lost>=.01*len(self.samples[0]):
+            result['reason']='Too many camera or target tracking gaps.'
+        elif len(common)<40 or max(hu,pu)>=.3*len(observed):
+            result['reason']='Too few matched IDs or too many unreadable samples. Check focus and exposure.'
+        valid='reason' not in result
+
+        # A continuous run needs every camera sample, including both boundaries.
+        # Absolute durations have two uncertain edges. Subtract the largest
+        # possible host duration from the smallest possible GamePad duration
+        # before calling a difference positive.
+        def windows(samples,visible):
+            ids=list(visible)
+            runs={}
+            for prev,i,nxt in zip(ids,ids[1:],ids[2:]):
+                left,right=visible[prev][-1],visible[nxt][0]
+                first,last=visible[i][0],visible[i][-1]
+                clean=(right-left==len(visible[i])+1 and all(
+                    0<samples[j][0]-samples[j-1][0]<=1.6*step for j in range(left+1,right+1)))
+                low=samples[last][0]-samples[first][0]
+                high=samples[right][0]-samples[left][0]
+                runs[i]=(clean,low,high)
+            return runs
+
+        h,p=map(windows,self.samples,(host,pad))
+        likely=[]
+        pad_ids=list(pad)
+        for i in missing:
+            n=bisect_right(pad_ids,i)
+            before,after=pad[pad_ids[n-1]],pad[pad_ids[n]]
+            a,b=before[-1],after[0]
+            if (valid and min(len(host[i]),len(before),len(after))>=2 and h[i][0] and b==a+1 and
+                    0<self.samples[1][b][0]-self.samples[1][a][0]<=1.6*step):
+                likely.append(i)
+        holds,uncertain={},[]
         for i in common:
-            # Only compare unbroken runs. Never bridge unreadable samples.
-            if any(len(d[i])>1 and max(np.diff(d[i]))>step*1.6 for d in self.times):
-                continue
-            extra=(pad[i][-1]-pad[i][0])-(host[i][-1]-host[i][0])
+            extra=p[i][1]-h[i][1]
             if extra>=.012:
-                holds[i]=round(extra*1000,2)
-        return dict(valid=len(common)>=40 and max(self.unread)<.3*len(observed),
-                    host_ids=len(observed),matched=len(common),missing_ids=missing,
-                    longer_holds_ms=holds,unread_samples=self.unread,
-                    interval_ms=[round((pad[j][0]-pad[i][0])*1000,2) for i,j in zip(common,common[1:])])
+                if valid and p[i][0] and h[i][0] and p[i][1]-h[i][2]>1e-6:
+                    holds[i]=round(extra*1000,2)
+                else:
+                    uncertain.append(i)
+        # Never turn the time between two nonadjacent matched IDs into a stall.
+        intervals=[]
+        for i,j in zip(common,common[1:]):
+            if valid and p[i][0] and pad[i][-1]+1==pad[j][0]:
+                intervals.append(round((self.samples[1][pad[j][0]][0]-self.samples[1][pad[i][0]][0])*1000,2))
+        return dict(result,valid=valid,host_ids=len(observed),matched=len(common),
+                    host_unseen_ids=[i for i in range(lo,hi+1) if i not in host],
+                    missing_ids=missing,likely_skipped_ids=likely,
+                    uncertain_ids=[i for i in missing if i not in likely],
+                    longer_holds_ms=holds,uncertain_hold_ids=uncertain,interval_ms=intervals)
 
 
 def lamp_card():
